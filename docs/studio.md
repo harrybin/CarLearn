@@ -14,8 +14,6 @@ CarLearn Studio ist die lokale Content-Pipeline. Sie läuft in Python 3.12 (uv) 
 | Signatur | Ed25519 über das Manifest | M2 |
 | Pairing + API | HTTPS mit selbst-signiertem Zertifikat, QR-Code `carlearn://pair?host=&port=&fp=&token=`, Fingerprint-Pinning in der App | M3 |
 
-## Entwicklung
-
 ## Bibliotheks-API
 
 CLI, HTTPS-Auftrag und Hermes-Integration verwenden dieselbe synchrone API:
@@ -37,8 +35,11 @@ gemeldet, niemals als erfolgreiches Ergebnis.
 `detect_language(url)` liefert den Sprachcode eines expliziten Learn-Locales
 (z. B. `de` oder `en`) oder `None`; eine unbekannte Sprache muss beim Auftrag
 ausgewählt werden. Zunächst unterstützt die Sprachsynthese Deutsch und Englisch.
-Die öffentliche Signatur ist festgelegt; die Pipeline-Implementierung folgt im
-selben Meilenstein. Fremde Domains sind weiterhin durch die Allowlist gesperrt.
+Fremde Domains sind weiterhin durch die Allowlist gesperrt. `SourceAdapter`
+in `carlearn_studio.crawler` ist der Erweiterungspunkt für weitere geprüfte
+Quellenadapter; derzeit ist ausschließlich Microsoft Learn freigegeben.
+
+## Entwicklung
 
 ```powershell
 cd studio
@@ -49,9 +50,47 @@ uv run ruff check . ; uv run ruff format --check . ; uv run mypy ; uv run pytest
 
 Die CI (`studio-ci.yml`) führt diese Prüfungen unter Windows, Linux und macOS aus. Tests laufen **ohne Netz und ohne echte KI**: Copilot wird durch einen Fake ersetzt, Learn-Seiten durch Fixtures. Die Coverage-Schwelle liegt bei 80 %.
 
-## Pairing (M3, geplant)
+Die Offline-TTS verwendet ausdrücklich `sherpa-onnx==1.12.40`: In Version 2
+wurde das integrierte Piper/espeak-Frontend entfernt. Ein ungeprüftes Update
+würde leeres Audio erzeugen; Studio lehnt inkompatible Runtimes ab.
+Die deutschen und englischen Standardarchive werden gegen fest hinterlegte
+upstream SHA-256-Digests geprüft. `media.load_voice(cache, language, model=...)`
+akzeptiert alternativ eine `VoiceModel`-Konfiguration mit explizitem Digest.
+Jeder Paketbau besitzt eine eigene Voice-Instanz; Dateisperren koordinieren den
+gemeinsamen Download-/Extraktionscache auch über Prozessgrenzen hinweg.
+
+Studio ordnet Module anhand der gewichteten Skills-measured-Überschriften zu
+(Titelwörter werden stärker als Fließtext gewichtet) und priorisiert höher
+gewichtete Bereiche. Die Unit-Reihenfolge innerhalb eines Moduls bleibt erhalten.
+Die Zuordnung ist eine Heuristik, keine offizielle Microsoft-Prüfungszuordnung;
+der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
+
+## Pairing
 
 1. `carlearn-studio serve` erzeugt beim ersten Start ein selbst-signiertes TLS-Zertifikat und einen Ed25519-Schlüssel (unter `%LOCALAPPDATA%\carlearn\`) und zeigt einen QR-Code an.
-2. Der QR-Code enthält Host, Port, den SHA-256-Fingerprint des Zertifikats und ein Einmal-Pairing-Token. Die App parst ihn mit `core:studio/PairingPayload`.
-3. Die App pinnt den Fingerprint und speichert das Token im Android Keystore. Jeder spätere Auftrag nutzt das Token als Bearer-Token.
+2. Der QR-Code enthält Host, Port, den SHA-256-Fingerprint der DER-Zertifikatsbytes und ein Einmal-Pairing-Token. Die App parst ihn mit `core:studio/PairingPayload`.
+3. `GET /pair` prüft das Einmal-Token und liefert `{publicKey, token}`. Das neue
+   Auftragstoken ersetzt das QR-Token. Die App pinnt den Fingerprint und speichert
+   das Auftragstoken mit dem Android Keystore. Jeder spätere Auftrag nutzt es
+   als Bearer-Token.
 4. Die Firewall-Freigabe gilt nur für das private Netzwerkprofil.
+
+Studio bindet standardmäßig nur `127.0.0.1`. Für das Handy muss `--host` eine
+konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
+`CARLEARN_STUDIO_HOME` kann den privaten Datenordner überschreiben.
+
+## HTTPS-API
+
+Alle Endpunkte benötigen `Authorization: Bearer <token>`.
+`POST /jobs` nimmt `{url, language}` an (`language`: `de` oder `en`) und liefert
+HTTP 202 mit `{id, status, progress, message, packageReady}`.
+`GET /jobs/<id>` liefert denselben Status; Zustände sind `queued`, `running`,
+`completed` und `failed`. `GET /jobs/<id>/package` liefert das fertige `.clpkg`.
+`GET /models` liefert `{models: [{id, name}]}` aus dem echten Copilot SDK.
+`POST /preview` nimmt `{url, language}` an und liefert vor dem eigentlichen
+Auftrag Titel, Sprache, Kapitelzahl, Units, Skills measured und eine ausdrücklich
+geschätzte Hördauer. Wegen des Crawl-Rate-Limits kann die Vorschau mehrere
+Minuten benötigen; sie erzeugt noch keinen KI-Auftrag.
+Aufträge laufen seriell, höchstens drei gleichzeitig wartend/laufend.
+Status und Pakete bleiben lokal erhalten; nach einem Neustart unterbrochene
+Aufträge werden ausdrücklich als fehlgeschlagen markiert.

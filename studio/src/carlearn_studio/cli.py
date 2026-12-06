@@ -1,15 +1,19 @@
-"""Command line entry point. The actual pipeline (crawl → Copilot → visuals → TTS → .clpkg) arrives in M2."""
+"""Command-line entry points for the shared local content pipeline."""
 
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from carlearn_studio import PACKAGE_FORMAT_VERSION, __version__
 from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.language import detect_language, validate_language
+from carlearn_studio.pipeline import ProgressEvent, build_package
+from carlearn_studio.server import serve
 
 EXIT_OK = 0
 EXIT_USAGE = 2
-EXIT_NOT_IMPLEMENTED = 3
+EXIT_FAILURE = 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,9 +26,16 @@ def build_parser() -> argparse.ArgumentParser:
     build = sub.add_parser("build", help="Build a .clpkg course package from a Microsoft Learn URL")
     build.add_argument("url", help="https://learn.microsoft.com/... certification or learning path URL")
     build.add_argument("-o", "--output", default="course.clpkg", help="output package path")
+    build.add_argument("--language", choices=["de", "en"], help="speech and source language")
 
-    sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
+    server = sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
+    server.add_argument("--host", default="127.0.0.1", help="specific private LAN IPv4 address")
+    server.add_argument("--port", type=int, default=8765)
     return parser
+
+
+def report_progress(event: ProgressEvent) -> None:
+    print(f"{event.progress:3d}% {event.stage}: {event.message}", file=sys.stderr, flush=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -33,10 +44,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not is_allowed_url(args.url):
             print(f"error: URL not allowed (https://learn.microsoft.com only): {args.url}", file=sys.stderr)
             return EXIT_USAGE
-        print(f"build {args.url} -> {args.output}: pipeline not implemented yet (milestone M2)", file=sys.stderr)
-        return EXIT_NOT_IMPLEMENTED
-    print("serve: pairing server not implemented yet (milestone M3)", file=sys.stderr)
-    return EXIT_NOT_IMPLEMENTED
+        language = args.language or detect_language(args.url)
+        if language is None:
+            if not sys.stdin.isatty():
+                print("error: language is ambiguous; specify --language de or en", file=sys.stderr)
+                return EXIT_USAGE
+            language = input("Sprache / language (de/en): ").strip()
+        try:
+            language = validate_language(language)
+            output = Path(args.output).resolve()
+            result = build_package(args.url, language, output.parent, progress=report_progress)
+            if result.package_path != output:
+                result.package_path.replace(output)
+            print(f"{output}\nSHA-256: {result.sha256}")
+            return EXIT_OK
+        except (ValueError, RuntimeError, OSError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILURE
+    try:
+        serve(args.host, args.port)
+    except (ValueError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILURE
+    return EXIT_OK
 
 
 if __name__ == "__main__":

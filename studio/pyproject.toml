@@ -4,7 +4,21 @@ version = "0.1.0"
 description = "CarLearn Studio – local content pipeline: Microsoft Learn URL → audiobook chapters (.clpkg) with synced visuals."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "httpx>=0.28",
+    "beautifulsoup4>=4.12",
+    "github-copilot-sdk>=1.0.35,<2",
+    "pydantic>=2.10",
+    "Pillow>=11",
+    "numpy>=2.1",
+    "sherpa-onnx==1.12.40",
+    "lameenc>=1.7",
+    "mutagen>=1.47",
+    "cryptography>=44",
+    "PyYAML>=6",
+    "qrcode>=8",
+    "filelock>=3.20",
+]
 
 [project.scripts]
 carlearn-studio = "carlearn_studio.cli:main"
@@ -15,6 +29,9 @@ dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "ruff>=0.8",
+    "types-beautifulsoup4",
+    "types-PyYAML",
+    "types-qrcode",
 ]
 
 [build-system]

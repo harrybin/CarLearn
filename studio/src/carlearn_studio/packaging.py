@@ -1,0 +1,234 @@
+"""Build signed v1 packages from validated chapter drafts and local media."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import threading
+import uuid
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.media import Voice, load_voice, synthesize_chapter
+from carlearn_studio.models import ChapterDraft, safe_text
+from carlearn_studio.renderer import render_drive, render_phone
+
+
+def public_key_base64(private_key: Ed25519PrivateKey) -> str:
+    raw = private_key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return base64.b64encode(raw).decode("ascii")
+
+
+def protect_private_file(path: Path) -> None:
+    if os.name != "nt":
+        path.chmod(0o600)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    convert = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    convert.restype = wintypes.BOOL
+    set_security = advapi.SetFileSecurityW
+    set_security.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+    set_security.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    descriptor = ctypes.c_void_p()
+    # Protected DACL: SYSTEM and the file's owner only, no inherited group access.
+    if not convert("D:P(A;;FA;;;SY)(A;;FA;;;OW)", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not set_security(str(path.resolve()), 0x80000004, descriptor):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def load_or_create_signing_key(path: Path) -> Ed25519PrivateKey:
+    """Persist a raw Ed25519 key exclusively, without ever overwriting an identity.
+
+    POSIX permissions are owner-only. Windows files receive a protected owner/
+    SYSTEM DACL before secret bytes are written.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError("Signing key must not be a symbolic link")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        if os.name != "nt" and path.stat().st_mode & 0o077:
+            raise ValueError("Signing key permissions must be owner-only") from None
+        protect_private_file(path)
+        return Ed25519PrivateKey.from_private_bytes(path.read_bytes())
+    key = Ed25519PrivateKey.generate()
+    raw = key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    try:
+        with os.fdopen(descriptor, "wb") as target:
+            protect_private_file(path)
+            target.write(raw)
+            target.flush()
+            os.fsync(target.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return key
+
+
+def _json(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def build_package(
+    source_url: str,
+    title: str,
+    chapters: list[tuple[str, ChapterDraft]],
+    output: Path,
+    private_key: Ed25519PrivateKey,
+    *,
+    voice: Voice | None = None,
+    model_cache: Path | None = None,
+    language: str = "de",
+    progress: Callable[[int, int], None] | None = None,
+    cancel: threading.Event | None = None,
+) -> Path:
+    """Generate a signed .clpkg; unit source URLs stay attached to every visual.
+
+    IDs from individual chapter drafts are namespaced by chapter index so the
+    language model may safely reuse its local segment/node/visual identifiers.
+    """
+    if not is_allowed_url(source_url):
+        raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
+    if language not in {"de", "en", "de-DE", "en-US"}:
+        raise ValueError("Supported speech languages are de and en")
+    safe_text(title)
+    if len(title) > 200 or not chapters or len(chapters) > 100:
+        raise ValueError("Course requires a short title and between one and one hundred chapters")
+    validated: list[tuple[str, ChapterDraft]] = []
+    for unit_url, draft in chapters:
+        if not is_allowed_url(unit_url):
+            raise ValueError("Unit source must be a Microsoft Learn HTTPS URL")
+        validated.append((unit_url, ChapterDraft.model_validate(draft.model_dump())))
+    if voice is None:
+        if model_cache is None:
+            raise ValueError("A model_cache directory or an injected voice is required")
+        voice = load_voice(model_cache, language)
+    files: dict[str, bytes] = {}
+    manifest_chapters: list[dict[str, Any]] = []
+    manifest_visuals: list[dict[str, Any]] = []
+    cues: dict[str, list[dict[str, str | int]]] = {}
+    for index, (unit_url, draft) in enumerate(validated, start=1):
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError("Package generation cancelled")
+        chapter_id = f"c{index}"
+        # Sequential IDs avoid overflowing the manifest's 64-character limit.
+        segment_ids = {segment.segmentId: f"{chapter_id}-s{i}" for i, segment in enumerate(draft.segments, start=1)}
+        data = draft.model_dump()
+        for segment in data["segments"]:
+            segment["segmentId"] = segment_ids[segment["segmentId"]]
+        for visual_index, visual in enumerate(data["visuals"], start=1):
+            visual["id"] = f"{chapter_id}-v{visual_index}"
+            visual["segmentIds"] = [segment_ids[identifier] for identifier in visual["segmentIds"]]
+        chapter = ChapterDraft.model_validate(data)
+        audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
+        audio_path = f"chapters/{chapter_id}.mp3"
+        files[audio_path] = audio.mp3
+        manifest_chapters.append(
+            {
+                "id": chapter_id,
+                "title": chapter.title,
+                "audio": audio_path,
+                "durationMs": audio.duration_ms,
+                "segments": [segment.as_manifest() for segment in audio.segments],
+                "keyTakeaways": chapter.keyTakeaways,
+            }
+        )
+        by_id = {segment.id: segment for segment in audio.segments}
+        chapter_cues: list[dict[str, str | int]] = []
+        for visual in chapter.visuals:
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Package generation cancelled")
+            image_path = f"visuals/{visual.id}.png"
+            drive_path = f"visuals/{visual.id}_drive.png"
+            files[image_path] = render_phone(visual)
+            files[drive_path] = render_drive(visual)
+            manifest_visuals.append(
+                {
+                    "id": visual.id,
+                    "kind": visual.kind,
+                    "title": visual.title,
+                    "image": image_path,
+                    "drivingImage": drive_path,
+                    "caption": visual.caption,
+                    "segmentIds": visual.segmentIds,
+                    "sourceUrl": unit_url,
+                }
+            )
+            referenced = [by_id[identifier] for identifier in visual.segmentIds]
+            chapter_cues.append(
+                {
+                    "visualId": visual.id,
+                    "startMs": min(segment.start_ms for segment in referenced),
+                    "endMs": max(segment.end_ms for segment in referenced),
+                }
+            )
+        cues[chapter_id] = sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
+        if progress is not None:
+            progress(index, len(validated))
+    files["cues.json"] = _json({"chapters": cues})
+    manifest = _json(
+        {
+            "formatVersion": 1,
+            "id": "learn-" + hashlib.sha256(source_url.encode("utf-8")).hexdigest()[:24],
+            "title": title,
+            "subtitle": "Microsoft Learn · Hörkurs"
+            if language in {"de", "de-DE"}
+            else "Microsoft Learn · Audio course",
+            "language": "de-DE" if language in {"de", "de-DE"} else "en-US",
+            "version": "1.0.0",
+            "source": {
+                "url": source_url,
+                "title": title,
+                "license": "CC BY 4.0",
+                "attribution": "Microsoft Learn",
+            },
+            "chapters": manifest_chapters,
+            "visuals": manifest_visuals,
+            "files": {path: hashlib.sha256(content).hexdigest() for path, content in sorted(files.items())},
+        }
+    )
+    if len(manifest) > 4 * 1024 * 1024 or len(files["cues.json"]) > 4 * 1024 * 1024:
+        raise ValueError("Package metadata exceeds the v1 JSON size limit")
+    if len(files) + 2 > 2000 or any(len(content) > 200 * 1024 * 1024 for content in files.values()):
+        raise ValueError("Package exceeds the v1 entry limits")
+    if sum(map(len, files.values())) + len(manifest) > 1024 * 1024 * 1024:
+        raise ValueError("Package exceeds the v1 total size limit")
+    signature = base64.b64encode(private_key.sign(hashlib.sha256(manifest).digest()))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = output.with_name(output.name + f".{uuid.uuid4().hex}.partial")
+    try:
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError("Package generation cancelled")
+        with staging.open("xb") as target:
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as package:
+                package.writestr("manifest.json", manifest)
+                package.writestr("signature.ed25519", signature)
+                for path, content in sorted(files.items()):
+                    compression = zipfile.ZIP_STORED if path.endswith((".png", ".mp3")) else zipfile.ZIP_DEFLATED
+                    package.writestr(path, content, compress_type=compression)
+            target.flush()
+            os.fsync(target.fileno())
+        staging.replace(output)
+    finally:
+        staging.unlink(missing_ok=True)
+    return output

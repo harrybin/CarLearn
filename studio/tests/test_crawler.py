@@ -1,0 +1,79 @@
+import json
+
+import httpx
+import pytest
+
+from carlearn_studio.crawler import LearnCrawler, UnitSource, clean_html, prioritize_units
+from carlearn_studio.language import detect_language
+
+BASE = "https://learn.microsoft.com"
+CERT = BASE + "/de-de/credentials/certifications/test/"
+MODULE = BASE + "/de-de/training/modules/test/"
+UNIT = MODULE + "1-introduction/"
+
+
+def test_catalog_discovers_units_and_removes_hidden_content() -> None:
+    catalog = {
+        "certifications": [{"uid": "cert", "url": CERT, "study_guide": [{"uid": "path"}]}],
+        "learningPaths": [{"uid": "path", "modules": ["module"]}],
+        "modules": [{"uid": "module", "url": MODULE, "units": ["unit"]}],
+        "levels": [{"id": "beginner"}],
+    }
+    pages = {
+        "/robots.txt": "User-agent: *\n",
+        "/api/catalog": json.dumps(catalog),
+        "/de-de/credentials/certifications/test/": "<h1>Test</h1>",
+        "/de-de/training/modules/test/": f'<a href="{UNIT}">Unit</a>',
+        "/de-de/training/modules/test/1-introduction/": (
+            "<main><h1>Unit</h1><p>Real content</p><script>attack</script><p hidden>secret</p></main>"
+        ),
+    }
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=pages[r.url.path]))) as client:
+        result = LearnCrawler(client, interval=0).crawl(CERT)
+    assert len(result.units) == 1
+    assert result.units[0].text == "Unit Real content"
+
+
+def test_redirect_rechecked_before_fetch() -> None:
+    requested: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *")
+        return httpx.Response(302, headers={"location": "https://evil.example/"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client, pytest.raises(ValueError, match="Blocked"):
+        LearnCrawler(client, interval=0).fetch(CERT)
+    assert not any("evil" in url for url in requested)
+
+
+def test_robots_blocks_page() -> None:
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, text="User-agent: *\nDisallow: /de-de/"))
+        ) as client,
+        pytest.raises(ValueError, match="robots"),
+    ):
+        LearnCrawler(client, interval=0).fetch(CERT)
+
+
+@pytest.mark.parametrize(("url", "language"), [(CERT, "de"), (BASE + "/en-us/x", "en"), (BASE + "/training/x", None)])
+def test_language_detection(url: str, language: str | None) -> None:
+    assert detect_language(url) == language
+
+
+def test_cleans_markup_and_navigation() -> None:
+    assert clean_html("<nav>skip</nav><main><p>Keep</p><style>skip</style></main>") == "Keep"
+
+
+def test_weighted_domains_order_modules_but_preserve_unit_dependencies() -> None:
+    units = [
+        UnitSource(BASE + "/de-de/training/modules/agents/1/", "Agents", "Business agents"),
+        UnitSource(BASE + "/de-de/training/modules/prompts/1/", "Prompt introduction", "Prompt engineering"),
+        UnitSource(BASE + "/de-de/training/modules/prompts/2/", "Prompt detail", "Effective prompts"),
+    ]
+    result = prioritize_units(units, [("Agents", 20), ("Prompt engineering", 30)])
+    assert [unit.url for unit in result] == [units[1].url, units[2].url, units[0].url]
+    assert result[0].skill_weight == 30
+    assert result[0].skill_domain == "Prompt engineering"
