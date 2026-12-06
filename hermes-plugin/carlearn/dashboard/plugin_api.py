@@ -89,22 +89,36 @@ def _error(exc: Any) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content=exc.to_dict())
 
 
+def _key_to_api(key: dict[str, str]) -> dict[str, str]:
+    return {"algorithm": key["algorithm"], "publicKey": key["public_key"], "fingerprint": key["fingerprint"]}
+
+
+def _usage_to_api(usage: dict[str, int]) -> dict[str, int]:
+    return {"count": usage["count"], "bytes": usage["bytes"], "quotaBytes": usage["quota_bytes"]}
+
+
 @router.get("/info")
 def info() -> dict[str, Any]:
-    svc = service()
-    return {"apiVersion": API_VERSION, **svc.info()}
+    raw = service().info()
+    return {
+        "apiVersion": API_VERSION,
+        "plugin": raw["plugin"],
+        "languages": raw["languages"],
+        "allowedHosts": raw["allowed_hosts"],
+        "storage": _usage_to_api(raw["storage"]),
+        "signingKey": _key_to_api(raw["signing_key"]),
+    }
 
 
 @router.get("/signing-key")
 def signing_key() -> dict[str, str]:
-    result: dict[str, str] = service().signing_key()
-    return result
+    return _key_to_api(service().signing_key())
 
 
 @router.get("/packages")
 def list_packages() -> dict[str, Any]:
     svc = service()
-    return {"packages": [core.package_to_api(p) for p in svc.packages()], "storage": svc.store.usage()}
+    return {"packages": [core.package_to_api(p) for p in svc.packages()], "storage": _usage_to_api(svc.store.usage())}
 
 
 @router.get("/packages/{package_id}", response_model=None)

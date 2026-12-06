@@ -37,7 +37,9 @@ def test_full_app_flow(client: tuple[TestClient, CarLearnService]) -> None:
     assert info["apiVersion"] == 1
     assert info["languages"]["de"] == "Deutsch"
     key = http.get("/api/plugins/carlearn/signing-key").json()
-    assert key == info["signing_key"]
+    assert key == info["signingKey"]
+    assert set(key) == {"algorithm", "publicKey", "fingerprint"}
+    assert info["allowedHosts"] == ["learn.microsoft.com"]
 
     job = http.post("/api/plugins/carlearn/jobs", json={"url": MS_URL}).json()
     assert job["language"] == "de"
@@ -48,6 +50,7 @@ def test_full_app_flow(client: tuple[TestClient, CarLearnService]) -> None:
     listing = http.get("/api/plugins/carlearn/packages").json()
     package = listing["packages"][0]
     assert listing["storage"]["count"] == 1
+    assert "quotaBytes" in listing["storage"]
     assert package["id"] == job["id"]
     assert http.get(f"/api/plugins/carlearn/packages/{package['id']}").json()["title"] == "AB-730 Grundlagen"
 

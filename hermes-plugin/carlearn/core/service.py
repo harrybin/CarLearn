@@ -74,6 +74,7 @@ class CarLearnService:
             secrets=secrets,
             extra_env=self.settings.extra_env,
             llm=llm,
+            studio_home=self.data_dir / "studio",
         )
 
     # --- commands ------------------------------------------------------------------------------

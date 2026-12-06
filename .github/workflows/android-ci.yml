@@ -2,10 +2,10 @@ name: android-ci
 
 on:
   pull_request:
-    paths-ignore: ["studio/**", "docs/**", "**.md"]
+    paths-ignore: ["studio/**", "hermes-plugin/**", "docs/**", "**.md"]
   push:
     branches: [main]
-    paths-ignore: ["studio/**", "docs/**", "**.md"]
+    paths-ignore: ["studio/**", "hermes-plugin/**", "docs/**", "**.md"]
   workflow_dispatch:
 
 permissions:

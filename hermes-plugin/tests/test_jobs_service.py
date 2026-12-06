@@ -171,6 +171,7 @@ def test_default_builder_wiring(tmp_path: Path) -> None:
     builder: Any = service._default_builder()
     assert builder.secrets == {"COPILOT_GITHUB_TOKEN": "ghp_secret"}
     assert builder.llm is None
+    assert builder.environment()["CARLEARN_STUDIO_HOME"] == str(tmp_path / "studio")
     assert builder.python == "/py"
     assert builder.timeout_seconds == 90 * 60
     hermes = CarLearnService(tmp_path, Settings(model_backend="hermes"))

@@ -84,6 +84,7 @@ class SubprocessBuilder:
         extra_env: tuple[str, ...] = (),
         llm: LlmHandler | None = None,
         runner: Path = RUNNER,
+        studio_home: Path | None = None,
     ) -> None:
         self.python = python
         self.timeout_seconds = timeout_seconds
@@ -91,10 +92,14 @@ class SubprocessBuilder:
         self.extra_env = extra_env
         self.llm = llm
         self.runner = runner
+        self.studio_home = studio_home
 
     def environment(self) -> dict[str, str]:
         env = {k: os.environ[k] for k in (*_BASE_ENV, *self.extra_env) if k in os.environ}
         env.update({k: v for k, v in self.secrets.items() if v})
+        if self.studio_home is not None:
+            # Studio keeps its draft cache and Piper voices here, so they survive container rebuilds.
+            env["CARLEARN_STUDIO_HOME"] = str(self.studio_home)
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         return env
