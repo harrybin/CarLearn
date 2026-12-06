@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.harrybin.carlearn.core.designsystem.CarLearnTheme
 import de.harrybin.carlearn.core.playback.CarLearnGraph
+import de.harrybin.carlearn.feature.library.HermesScreen
 import de.harrybin.carlearn.feature.library.LibraryScreen
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerViewModel
@@ -46,6 +48,9 @@ private fun CarLearnRoot() {
     val player: PlayerViewModel = viewModel()
     val playerState by player.state.collectAsStateWithLifecycle()
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var showHermes by rememberSaveable { mutableStateOf(false) }
+    val hermes = remember(g) { (context.applicationContext as CarLearnApplication).hermes(g) }
+    val hermesState by hermes.state.collectAsStateWithLifecycle()
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -63,7 +68,10 @@ private fun CarLearnRoot() {
             }
         }
 
-    if (showPlayer) {
+    if (showHermes) {
+        BackHandler { showHermes = false }
+        HermesScreen(state = hermesState, actions = hermes, onBack = { showHermes = false })
+    } else if (showPlayer) {
         BackHandler { showPlayer = false }
         PlayerScreen(
             state = playerState,
@@ -82,6 +90,10 @@ private fun CarLearnRoot() {
             },
             onImport = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
             message = message,
+            onHermes = {
+                showHermes = true
+                if (hermesState.connected) hermes.refresh()
+            },
         )
     }
 }

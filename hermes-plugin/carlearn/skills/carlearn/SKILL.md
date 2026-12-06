@@ -23,7 +23,7 @@ Hörbuch für CarLearn / Android Auto haben möchte, z. B. „Mach mir daraus ei
    Sage dem Nutzer kurz, dass der Build einige Minuten dauert und der Fortschritt als Nachricht erscheint.
    Warte NICHT aktiv in einer Schleife auf das Ergebnis.
 4. **Status** nur auf Nachfrage mit `carlearn_job_status(job_id)`; Abbruch mit `cancel: true`.
-5. **Fertig:** Das Paket erscheint in der CarLearn-App unter „Paket importieren → Hermes“.
+5. **Fertig:** Das Paket erscheint in der CarLearn-App unter „Pakete von Hermes“ (Wolken-Symbol oben rechts).
 
 ## Weitere Tools
 

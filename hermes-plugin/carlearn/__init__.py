@@ -191,7 +191,7 @@ class CarLearnPlugin:
                 message=(
                     "Auftrag angenommen. Das Lernpaket wird im Hintergrund erstellt (meist 5-20 Minuten). "
                     "Der Fortschritt erscheint als Nachricht; danach ist es in der CarLearn-App unter "
-                    "'Paket importieren → Hermes' verfügbar."
+                    "'Pakete von Hermes' (Wolken-Symbol) verfügbar."
                 ),
             )
         except ServiceError as exc:

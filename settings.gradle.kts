@@ -23,6 +23,7 @@ include(
     ":core:playback",
     ":core:designsystem",
     ":core:studio",
+    ":core:hermes",
     ":feature:library",
     ":feature:player",
 )
