@@ -42,6 +42,8 @@ FAKE_PIPELINE = textwrap.dedent(
         progress(Event("crawl", 20, "Seiten laden"))
         if "fail" in url:
             raise RuntimeError("Token ghp_abcdefghijklmnopqrstuvwxyz0123 abgelehnt")
+        if "noauth" in url:
+            raise RuntimeError("Copilot authentication failed: Not authenticated")
         if "slow" in url:
             for _ in range(200):
                 if cancel.is_set():
@@ -116,6 +118,11 @@ def test_pipeline_error_is_redacted(studio: Path) -> None:
         _build(_builder(), "https://learn.microsoft.com/fail", studio / "out")
     assert "ghp_" not in str(info.value)
     assert "***" in str(info.value)
+
+
+def test_copilot_auth_failure_points_to_token_secret(studio: Path) -> None:
+    with pytest.raises(BuildError, match="CARLEARN_COPILOT_TOKEN"):
+        _build(_builder(), "https://learn.microsoft.com/noauth", studio / "out")
 
 
 def test_result_outside_out_dir_is_rejected(studio: Path) -> None:

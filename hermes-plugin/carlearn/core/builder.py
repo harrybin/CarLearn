@@ -144,6 +144,8 @@ class SubprocessBuilder:
             raise BuildError(f"Zeitlimit von {int(self.timeout_seconds // 60)} Minuten überschritten.")
         if error or result is None or process.returncode != 0:
             detail = error or _tail(log_path) or f"Exit-Code {process.returncode}"
+            if "Copilot authentication failed" in detail:
+                detail += " - Hermes-Secret CARLEARN_COPILOT_TOKEN setzen (siehe docs/hermes.md)."
             raise BuildError(redact(detail)[:1000])
         package = Path(result)
         if not package.is_absolute():
