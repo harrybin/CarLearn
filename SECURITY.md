@@ -21,4 +21,4 @@ Unterstützt wird jeweils die neueste veröffentlichte Version (App und Studio).
 | Supply Chain | kompromittierte Abhängigkeiten | Dependabot (Gradle, uv, Actions), CodeQL (Kotlin + Python, `security-extended`), Secret Scanning + Push Protection, uv-Lockfile, R8 |
 | Signierschlüssel | Diebstahl | Play App Signing; Upload-Key nur als Secret im Environment `play-internal`, im Workflow nach dem Build gelöscht |
 
-Secrets gehören nie ins Repository oder in Logs. `.gitignore` schließt `*.jks`, `*.keystore`, `keystore.properties`, `.env` und `play-service-account.json` aus.
+Secrets gehören nie ins Repository oder in Logs. `.gitignore` schließt `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore.properties`, `.env` und `play-service-account.json` aus.

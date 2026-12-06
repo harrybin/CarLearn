@@ -184,7 +184,12 @@ class CarLearnPlaybackService : MediaLibraryService() {
         val item = player.currentMediaItem ?: return
         val (courseId, chapterId) = BrowseTree.parseChapterId(item.mediaId) ?: return
         lastSavedAt = System.currentTimeMillis()
+        val before = graph.listening.state.value.lastPlayed
         graph.listening.savePosition(courseId, chapterId, player.currentPosition)
+        if (before?.courseId != courseId || before.chapterId != chapterId) {
+            // Android Auto caches browse results; without this, "Weiterhören" stays stale.
+            session?.notifyChildrenChanged(BrowseTree.CONTINUE, 1, null)
+        }
     }
 
     private inner class PlayerListener : Player.Listener {
