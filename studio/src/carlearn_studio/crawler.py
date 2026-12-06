@@ -1,0 +1,257 @@
+"""Bounded Microsoft Learn crawler, with catalog discovery and HTML fallback."""
+
+import logging
+import re
+import time
+from dataclasses import dataclass, replace
+from typing import Protocol
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.robotparser import RobotFileParser
+
+import httpx
+from bs4 import BeautifulSoup
+from pydantic import BaseModel, ConfigDict, Field
+
+from carlearn_studio import __version__
+from carlearn_studio.allowlist import is_allowed_url
+
+LOG = logging.getLogger(__name__)
+ORIGIN = "https://learn.microsoft.com"
+MAX_SOURCE = 18000
+
+
+def canonical_url(url: str) -> str:
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") + "/", "", ""))
+
+
+def clean_html(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for element in soup.select("script,style,nav,header,footer,[hidden],[aria-hidden=true],.display-none"):
+        element.decompose()
+    root = soup.select_one("main,article,#main,.content") or soup
+    return root.get_text(" ", strip=True)
+
+
+class CatalogItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    uid: str
+    title: str = ""
+    url: str = ""
+    modules: list[str] = Field(default_factory=list)
+    units: list[str] = Field(default_factory=list)
+    study_guide: list[dict[str, str]] = Field(default_factory=list)
+
+
+class LearnCatalog(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    certifications: list[CatalogItem] = Field(default_factory=list)
+    courses: list[CatalogItem] = Field(default_factory=list)
+    learningPaths: list[CatalogItem] = Field(default_factory=list)  # noqa: N815
+    modules: list[CatalogItem] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class UnitSource:
+    url: str
+    title: str
+    text: str
+    skill_weight: float = 0
+    skill_domain: str = ""
+
+
+@dataclass(frozen=True)
+class CourseSource:
+    url: str
+    title: str
+    skills: str
+    units: list[UnitSource]
+
+
+class SourceAdapter(Protocol):
+    def crawl(self, url: str) -> CourseSource: ...
+
+
+def prioritize_units(units: list[UnitSource], domains: list[tuple[str, float]]) -> list[UnitSource]:
+    """Keep unit dependencies within modules; order modules by matched exam weight."""
+    ignored = {"micro", "copil", "verwa", "under", "using", "grund", "manag"}
+
+    def keywords(text: str) -> set[str]:
+        return {word[:5] for word in re.findall(r"[^\W\d_]{5,}", text.casefold())} - ignored
+
+    grouped: dict[str, list[UnitSource]] = {}
+    for unit in units:
+        module = unit.url.rstrip("/").rsplit("/", 1)[0]
+        grouped.setdefault(module, []).append(unit)
+    ranked: list[tuple[float, list[UnitSource]]] = []
+    for module_units in grouped.values():
+        titles = keywords(" ".join(unit.title for unit in module_units))
+        content = keywords(" ".join(unit.title + " " + unit.text for unit in module_units))
+        matches = [
+            (
+                (3 * len(titles & keywords(title)) + len(content & keywords(title))) / max(1, len(keywords(title))),
+                title,
+                weight,
+            )
+            for title, weight in domains
+        ]
+        match = max(matches, key=lambda item: item[0], default=(0, "", 0))
+        title, weight = (match[1], match[2]) if match[0] > 0 else ("", 0)
+        ranked.append((weight, [replace(unit, skill_weight=weight, skill_domain=title) for unit in module_units]))
+    return [unit for _, module in sorted(ranked, key=lambda item: -item[0]) for unit in module]
+
+
+class LearnCrawler:
+    def __init__(
+        self, client: httpx.Client, *, language: str = "de", interval: float = 1.0, max_pages: int = 500
+    ) -> None:
+        self.client = client
+        self.interval = max(interval, 0.0)
+        self.max_pages = max_pages
+        self.pages = 0
+        self.last_request = 0.0
+        self.robots: RobotFileParser | None = None
+        self.cache: dict[str, str] = {}
+        self.locale = "de-de" if language == "de" else "en-us"
+
+    def _request(self, url: str, *, max_bytes: int = 48_000_000) -> str:
+        for _ in range(6):
+            if not is_allowed_url(url):
+                raise ValueError(f"Blocked Learn URL or redirect: {url}")
+            wait = self.interval - (time.monotonic() - self.last_request)
+            if wait > 0:
+                time.sleep(wait)
+            self.last_request = time.monotonic()
+            with self.client.stream(
+                "GET", url, follow_redirects=False, headers={"User-Agent": f"CarLearnStudio/{__version__}"}
+            ) as response:
+                if response.is_redirect:
+                    url = urljoin(url, response.headers["location"])
+                    if self.robots is not None and not self.robots.can_fetch("CarLearnStudio", url):
+                        raise ValueError(f"robots.txt blocks redirect: {url}")
+                    continue
+                response.raise_for_status()
+                data = bytearray()
+                for chunk in response.iter_bytes():
+                    data.extend(chunk)
+                    if len(data) > max_bytes:
+                        raise ValueError("Learn response exceeds size limit")
+                return data.decode("utf-8")
+        raise ValueError("Too many Learn redirects")
+
+    def fetch(self, url: str) -> str:
+        if not is_allowed_url(url):
+            raise ValueError(f"URL not allowed: {url}")
+        if self.robots is None:
+            robots = RobotFileParser()
+            robots.parse(self._request(ORIGIN + "/robots.txt", max_bytes=100_000).splitlines())
+            self.robots = robots
+            self.interval = max(self.interval, float(robots.crawl_delay("CarLearnStudio") or 0))
+        if not self.robots.can_fetch("CarLearnStudio", url):
+            raise ValueError(f"robots.txt blocks URL: {url}")
+        if url not in self.cache:
+            self.pages += 1
+            if self.pages > self.max_pages:
+                raise ValueError("Course exceeds crawler page limit")
+            self.cache[url] = self._request(url)
+        return self.cache[url]
+
+    def catalog(self) -> dict[str, CatalogItem]:
+        try:
+            raw = self.fetch(ORIGIN + "/api/catalog?locale=" + self.locale)
+            groups = LearnCatalog.model_validate_json(raw)
+        except (httpx.HTTPError, ValueError) as error:
+            LOG.warning("Learn Catalog unavailable; using HTML fallback: %s", error)
+            return {}
+        return {
+            item.uid: item
+            for items in (groups.certifications, groups.courses, groups.learningPaths, groups.modules)
+            for item in items
+        }
+
+    def crawl(self, url: str) -> CourseSource:
+        url = canonical_url(url)
+        parts = urlsplit(url)
+        path = re.sub(r"^/[a-z]{2,3}-[a-z]{2}/", f"/{self.locale}/", parts.path, flags=re.IGNORECASE)
+        url = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+        html = self.fetch(url)
+        soup = BeautifulSoup(html, "html.parser")
+        title = (soup.h1 or soup.title or soup).get_text(" ", strip=True)
+        catalog = self.catalog()
+        seeds = [item.uid for item in catalog.values() if item.url and canonical_url(item.url) == url]
+        seeds.extend(str(tag["data-learn-uid"]) for tag in soup.select("[data-learn-uid]"))
+        queue = list(dict.fromkeys(seeds))
+        module_urls: list[str] = []
+        seen: set[str] = set()
+        while queue:
+            uid = queue.pop(0)
+            if uid in seen:
+                continue
+            seen.add(uid)
+            item = catalog.get(uid)
+            if item is None:
+                LOG.warning("Catalog relationship missing: %s", uid)
+                continue
+            queue.extend(x["uid"] for x in item.study_guide if "uid" in x)
+            queue.extend(item.modules)
+            if item.units and item.url:
+                module_urls.append(canonical_url(item.url))
+        if not module_urls:
+            queue_urls = self._links(html, url, "/training/")
+            seen_urls: set[str] = set()
+            while queue_urls:
+                link = queue_urls.pop(0)
+                if link in seen_urls:
+                    continue
+                seen_urls.add(link)
+                if "/training/modules/" in link:
+                    module_urls.append(link)
+                else:
+                    queue_urls.extend(self._links(self.fetch(link), link, "/training/"))
+        if "/training/modules/" in url:
+            module_urls.append(url)
+        unit_urls: list[str] = []
+        for module_url in dict.fromkeys(module_urls):
+            module_html = self.fetch(module_url)
+            links = self._links(module_html, module_url, urlsplit(module_url).path.rstrip("/") + "/")
+            unit_urls.extend(link for link in links if link != module_url)
+        units: list[UnitSource] = []
+        for unit_url in dict.fromkeys(unit_urls):
+            unit_html = self.fetch(unit_url)
+            unit_soup = BeautifulSoup(unit_html, "html.parser")
+            text = clean_html(unit_html)
+            if not text:
+                raise ValueError(f"Empty Learn unit: {unit_url}")
+            if len(text) > MAX_SOURCE:
+                raise ValueError(f"Learn unit exceeds {MAX_SOURCE} characters: {unit_url}")
+            units.append(
+                UnitSource(unit_url, (unit_soup.h1 or unit_soup.title or unit_soup).get_text(strip=True), text)
+            )
+        if not units:
+            raise ValueError("No Learn units found; certification page cannot be treated as a complete course")
+        skills = ""
+        domains: list[tuple[str, float]] = []
+        exam = re.search(r"course\.([a-z]+-\d+)t", " ".join(seeds), re.IGNORECASE)
+        guide_links = self._links(html, url, "/credentials/certifications/resources/study-guides/")
+        if exam:
+            guide_links.append(
+                ORIGIN + f"/{self.locale}/credentials/certifications/resources/study-guides/" + exam[1].lower()
+            )
+        for guide in dict.fromkeys(guide_links):
+            guide_html = self.fetch(guide)
+            skills += clean_html(guide_html) + "\n"
+            for heading in BeautifulSoup(guide_html, "html.parser").select("h2,h3"):
+                match = re.search(
+                    r"^(.*?)\((\d{1,2})\s*[-\u2013\u2014]\s*(\d{1,2})\s*%\)", heading.get_text(" ", strip=True)
+                )
+                if match:
+                    domains.append((match[1].strip(), (int(match[2]) + int(match[3])) / 2))
+        if len(skills) > MAX_SOURCE:
+            raise ValueError("Skills measured exceed source limit")
+        return CourseSource(url, title, skills, prioritize_units(units, domains))
+
+    @staticmethod
+    def _links(html: str, base: str, path: str) -> list[str]:
+        soup = BeautifulSoup(html, "html.parser")
+        links = [urljoin(base, str(a["href"])) for a in soup.select("a[href]")]
+        return list(dict.fromkeys(canonical_url(link) for link in links if is_allowed_url(link) and path in link))

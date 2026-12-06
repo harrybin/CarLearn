@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import pytest
 
 from carlearn_studio import __version__
 from carlearn_studio.allowlist import is_allowed_url
-from carlearn_studio.cli import EXIT_NOT_IMPLEMENTED, EXIT_USAGE, main
+from carlearn_studio.cli import EXIT_USAGE, main
+from carlearn_studio.pipeline import BuildResult
 
 AB730 = "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/"
 
@@ -43,6 +46,22 @@ def test_build_rejects_disallowed_url() -> None:
     assert main(["build", "https://example.com/"]) == EXIT_USAGE
 
 
-def test_build_and_serve_are_stubs() -> None:
-    assert main(["build", AB730]) == EXIT_NOT_IMPLEMENTED
-    assert main(["serve"]) == EXIT_NOT_IMPLEMENTED
+def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
+        assert url == AB730
+        assert language == "de"
+        path = out_dir / "course.clpkg"
+        path.write_bytes(b"package")
+        return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
+
+    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    output = tmp_path / "test.clpkg"
+    assert main(["build", AB730, "-o", str(output)]) == 0
+    assert output.read_bytes() == b"package"
+
+
+def test_serve_uses_local_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[tuple[str, int]] = []
+    monkeypatch.setattr("carlearn_studio.cli.serve", lambda host, port: called.append((host, port)))
+    assert main(["serve"]) == 0
+    assert called == [("127.0.0.1", 8765)]

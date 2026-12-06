@@ -1,0 +1,369 @@
+"""Offline Piper speech, sample-based timing and local MP3 encoding."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+import re
+import tarfile
+import threading
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol, cast
+from urllib.parse import urlsplit
+
+import httpx
+import numpy as np
+import yaml
+from filelock import FileLock
+from mutagen import id3
+from mutagen import mp3 as mutagen_mp3
+from numpy.typing import NDArray
+
+from carlearn_studio.models import ChapterDraft
+
+OUT_RATE = 24_000
+PAUSE_MS = 450
+# LAME's encoder delay plus the MPEG decoder synthesis delay, in source samples.
+# lameenc emits no gapless Xing/LAME header; cues therefore include this delay.
+MP3_DELAY_SAMPLES = 576 + 529
+MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-high.tar.bz2"
+# Published GitHub release asset digest, verified via the public release API on 2026-12-06.
+# https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/tts-models
+MODEL_SHA256 = "dd4ed1b0d42c30a1a4862fc2b243e8044d52b8889c9ff3d1e99e92028888bc4a"
+MODEL_NAME = "vits-piper-de_DE-thorsten-high"
+ENGLISH_MODEL_NAME = "vits-piper-en_US-lessac-high"
+ENGLISH_MODEL_SHA256 = "8619d204c7005866fe4f420181dfa79622af6a6222389f0b0818d2af31e0db0e"
+_MODEL_LIMIT = 150 * 1024 * 1024
+_EXTRACT_LIMIT = 512 * 1024 * 1024
+Samples = NDArray[np.float32]
+
+
+@dataclass(frozen=True)
+class VoiceAudio:
+    samples: Samples
+    sample_rate: int
+
+
+@dataclass(frozen=True)
+class VoiceModel:
+    """Caller-configured public HTTPS archive with an independently supplied pin."""
+
+    name: str
+    filename: str
+    url: str
+    sha256: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", self.name):
+            raise ValueError("Voice model name must be a safe directory identifier")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.onnx", self.filename):
+            raise ValueError("Voice model filename must be a safe ONNX filename")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", self.sha256):
+            raise ValueError("Voice model requires an independently supplied pinned SHA-256")
+        try:
+            parsed = urlsplit(self.url)
+            valid = (
+                parsed.scheme == "https"
+                and bool(parsed.hostname)
+                and parsed.port in (None, 443)
+                and parsed.username is None
+                and parsed.password is None
+                and not parsed.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("Voice model archive requires a public HTTPS URL without credentials")
+        object.__setattr__(self, "sha256", self.sha256.lower())
+
+
+def _model(language: str) -> VoiceModel:
+    if language in {"de", "de-DE"}:
+        return VoiceModel(MODEL_NAME, "de_DE-thorsten-high.onnx", MODEL_URL, MODEL_SHA256)
+    if language in {"en", "en-US"}:
+        return VoiceModel(
+            ENGLISH_MODEL_NAME,
+            "en_US-lessac-high.onnx",
+            MODEL_URL.replace(MODEL_NAME, ENGLISH_MODEL_NAME),
+            ENGLISH_MODEL_SHA256,
+        )
+    raise ValueError("Supported speech languages are de and en")
+
+
+class Voice(Protocol):
+    def generate(self, text: str) -> VoiceAudio: ...
+
+
+@dataclass(frozen=True)
+class TimedSegment:
+    id: str
+    text: str
+    start_ms: int
+    end_ms: int
+
+    def as_manifest(self) -> dict[str, str | int]:
+        return {"id": self.id, "text": self.text, "startMs": self.start_ms, "endMs": self.end_ms}
+
+
+@dataclass(frozen=True)
+class ChapterAudio:
+    mp3: bytes
+    segments: list[TimedSegment]
+    duration_ms: int
+
+
+def _lexicon() -> dict[str, str]:
+    data: object = yaml.safe_load(Path(__file__).with_name("lexicon.de.yaml").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise ValueError("Invalid German pronunciation lexicon")
+    return dict(data)
+
+
+def normalize_german(text: str) -> str:
+    for term, pronunciation in sorted(_lexicon().items(), key=lambda item: -len(item[0])):
+        text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", pronunciation, text)
+    text = re.sub(r"(\d)\s*%", r"\1 Prozent", text)
+    return " ".join(text.split())
+
+
+def resample(samples: Samples, source_rate: int, target_rate: int = OUT_RATE) -> Samples:
+    if source_rate <= 0 or target_rate <= 0 or samples.ndim != 1 or not len(samples):
+        raise ValueError("Speech audio must be nonempty mono samples with a positive sample rate")
+    if not np.isfinite(samples).all():
+        raise ValueError("Speech audio contains nonfinite samples")
+    if source_rate == target_rate:
+        return samples.astype(np.float32)
+    length = max(1, round(len(samples) * target_rate / source_rate))
+    positions = np.arange(length, dtype=np.float64) * source_rate / target_rate
+    return np.interp(positions, np.arange(len(samples)), samples).astype(np.float32)
+
+
+def normalize_loudness(samples: Samples) -> Samples:
+    """Approximate -16 LUFS using gated RMS, with a -1 dBFS peak ceiling.
+
+    This intentionally is not a BS.1770 meter: speech-only mono output uses an
+    inexpensive energy approximation and leaves pauses out of the gain estimate.
+    """
+    active = samples[np.abs(samples) > 0.001]
+    if not len(active):
+        return samples
+    rms = float(np.sqrt(np.mean(active.astype(np.float64) ** 2)))
+    gain = 10 ** ((-16 + 0.691) / 20) / rms
+    peak = float(np.max(np.abs(samples)))
+    gain = min(gain, 10 ** (-1 / 20) / peak)
+    return (samples * gain).astype(np.float32)
+
+
+def _encode_mp3(samples: Samples, segments: list[TimedSegment], title: str) -> bytes:
+    import lameenc  # type: ignore[import-not-found]
+
+    encoder = lameenc.Encoder()
+    encoder.set_bit_rate(64)
+    encoder.set_in_sample_rate(OUT_RATE)
+    encoder.set_channels(1)
+    encoder.set_quality(2)
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
+    encoded = bytes(encoder.encode(pcm) + encoder.flush())
+    # mutagen's frame constructors are untyped; keep the dynamic boundary here.
+    frames = cast(Any, id3)
+    tags = frames.ID3()
+    tags.add(frames.TIT2(encoding=3, text=[title]))
+    for segment in segments:
+        tags.add(
+            frames.CHAP(
+                element_id=segment.id,
+                start_time=segment.start_ms,
+                end_time=segment.end_ms,
+                start_offset=0xFFFFFFFF,
+                end_offset=0xFFFFFFFF,
+                sub_frames=[frames.TIT2(encoding=3, text=[segment.text[:200]])],
+            )
+        )
+    tags.add(frames.CTOC(element_id="toc", flags=3, child_element_ids=[segment.id for segment in segments]))
+    output = io.BytesIO()
+    tags.save(output, v2_version=3)
+    output.write(encoded)
+    return output.getvalue()
+
+
+def synthesize_chapter(
+    voice: Voice,
+    chapter: ChapterDraft,
+    *,
+    language: str = "de",
+    cancel: threading.Event | None = None,
+) -> ChapterAudio:
+    _model(language)
+    chapter = ChapterDraft.model_validate(chapter.model_dump())
+    pieces: list[Samples] = []
+    timed: list[TimedSegment] = []
+    total = MP3_DELAY_SAMPLES
+    pause = np.zeros(OUT_RATE * PAUSE_MS // 1000, dtype=np.float32)
+    for segment in chapter.segments:
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError("Package generation cancelled")
+        text = normalize_german(segment.text) if language in {"de", "de-DE"} else " ".join(segment.text.split())
+        audio = voice.generate(text)
+        speech = resample(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate)
+        if len(speech) < OUT_RATE // 1000:
+            raise ValueError("Synthesized speech is shorter than one millisecond")
+        start = total
+        pieces.extend((speech, pause))
+        total += len(speech) + len(pause)
+        timed.append(TimedSegment(segment.segmentId, segment.text, start * 1000 // OUT_RATE, total * 1000 // OUT_RATE))
+    samples = normalize_loudness(np.concatenate(pieces))
+    mp3 = _encode_mp3(samples, timed, chapter.title)
+    duration = round(cast(Any, mutagen_mp3).MP3(io.BytesIO(mp3)).info.length * 1000)
+    if duration < timed[-1].end_ms:
+        raise ValueError("MP3 duration is shorter than the synthesized segment timeline")
+    return ChapterAudio(mp3, timed, duration)
+
+
+def _verified_archive(cache: Path, model: VoiceModel | None = None) -> Path:
+    model = model or _model("de")
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / f"{model.name}.tar.bz2"
+    if archive.is_symlink():
+        raise ValueError("Voice archive must not be a symbolic link")
+    if archive.is_file():
+        if archive.stat().st_size > _MODEL_LIMIT or hashlib.sha256(archive.read_bytes()).hexdigest() != model.sha256:
+            raise ValueError("Cached voice archive failed its pinned SHA-256 check; remove it and retry")
+        return archive
+    partial = cache / f"{model.name}.{uuid.uuid4().hex}.download"
+    try:
+        digest = hashlib.sha256()
+        total = 0
+        # Model assets are an explicit bootstrap exception to the course URL allowlist.
+        # Only the pinned, public upstream archive is fetched; redirects carry no credentials.
+        with (
+            httpx.Client(follow_redirects=True, timeout=120) as client,
+            client.stream("GET", model.url) as response,
+            partial.open("xb") as target,
+        ):
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                total += len(chunk)
+                if total > _MODEL_LIMIT:
+                    raise ValueError("Voice archive exceeds the download size limit")
+                digest.update(chunk)
+                target.write(chunk)
+        if digest.hexdigest() != model.sha256:
+            raise ValueError("Downloaded voice archive failed its pinned SHA-256 check")
+        partial.replace(archive)
+        return archive
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _extract_model(archive: Path, cache: Path, model: VoiceModel | None = None) -> Path:
+    model = model or _model("de")
+    destination = cache / model.name
+    expanded = 0
+    with tarfile.open(archive, mode="r:bz2") as source:
+        members = source.getmembers()
+        if len(members) > 10_000:
+            raise ValueError("Voice archive contains too many entries")
+        for member in members:
+            parts = member.name.split("/")
+            if (
+                parts[0] != model.name
+                or any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts)
+                or not (member.isfile() or member.isdir())
+            ):
+                raise ValueError("Unsafe voice archive entry")
+            expanded += member.size
+            if expanded > _EXTRACT_LIMIT:
+                raise ValueError("Voice archive exceeds its extraction limit")
+            target = cache.joinpath(*parts)
+            if target.is_symlink() or any(parent.is_symlink() for parent in target.parents if parent != cache.parent):
+                raise ValueError("Voice cache contains a symbolic link")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            payload = source.extractfile(member)
+            if payload is None:
+                raise ValueError("Missing voice archive data")
+            with payload:
+                if target.is_file() and target.stat().st_size == member.size:
+                    with target.open("rb") as existing:
+                        matches = True
+                        while block := payload.read(1024 * 1024):
+                            if existing.read(len(block)) != block:
+                                matches = False
+                                break
+                    if matches:
+                        continue
+                    payload.seek(0)
+                # Preserve verified cache bytes; replace altered files atomically so
+                # another package's loaded engine never observes a truncated file.
+                partial = target.with_name(f"{target.name}.{uuid.uuid4().hex}.extract")
+                try:
+                    with partial.open("xb") as output:
+                        while block := payload.read(1024 * 1024):
+                            output.write(block)
+                    partial.replace(target)
+                finally:
+                    partial.unlink(missing_ok=True)
+    for required in (model.filename, "tokens.txt", "espeak-ng-data"):
+        if not (destination / required).exists():
+            raise ValueError(f"Voice archive is missing {required}")
+    return destination
+
+
+class PiperVoice:
+    """One loaded engine per instance; synthesis is serialized for native safety."""
+
+    def __init__(self, model_dir: Path, filename: str = "de_DE-thorsten-high.onnx") -> None:
+        import sherpa_onnx  # type: ignore[import-untyped]
+
+        version = str(getattr(sherpa_onnx, "__version__", ""))
+        if not version.startswith("1."):
+            raise RuntimeError(
+                f"Piper requires sherpa-onnx==1.12.40 with its built-in eSpeak frontend; installed {version}"
+            )
+        config = sherpa_onnx.OfflineTtsConfig(
+            model=sherpa_onnx.OfflineTtsModelConfig(
+                vits=sherpa_onnx.OfflineTtsVitsModelConfig(
+                    model=str(model_dir / filename),
+                    tokens=str(model_dir / "tokens.txt"),
+                    data_dir=str(model_dir / "espeak-ng-data"),
+                ),
+                num_threads=max(1, min(4, os.cpu_count() or 1)),
+            )
+        )
+        self._engine = sherpa_onnx.OfflineTts(config)
+        self._lock = threading.Lock()
+
+    def generate(self, text: str) -> VoiceAudio:
+        with self._lock:
+            audio = self._engine.generate(text, sid=0, speed=1.0)
+        samples = np.asarray(audio.samples, dtype=np.float32)
+        rate = int(audio.sample_rate)
+        if samples.ndim != 1 or not len(samples) or rate <= 0 or not np.isfinite(samples).all():
+            raise RuntimeError(
+                "Piper produced invalid or empty audio; use sherpa-onnx==1.12.40 with its built-in eSpeak frontend"
+            )
+        return VoiceAudio(samples, rate)
+
+
+def load_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> Voice:
+    """Create one package-owned engine while sharing only verified files on disk.
+
+    The filesystem lock serializes download, verification, extraction and native
+    loading across threads and processes. The caller reuses the returned engine
+    for every chapter in its package; no engine or lock lives in global state.
+    """
+    default = _model(language)
+    model = model or default
+    cache = cache_dir.resolve()
+    cache.mkdir(parents=True, exist_ok=True)
+    lock_path = cache / f"{model.name}.lock"
+    if lock_path.is_symlink():
+        raise ValueError("Voice cache lock must not be a symbolic link")
+    with FileLock(lock_path, timeout=600):
+        archive = _verified_archive(cache, model)
+        return PiperVoice(_extract_model(archive, cache, model), model.filename)

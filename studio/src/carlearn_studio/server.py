@@ -1,0 +1,286 @@
+"""Authenticated, certificate-pinned local HTTPS pairing and build jobs."""
+
+import asyncio
+import base64
+import hashlib
+import ipaddress
+import json
+import logging
+import secrets
+import ssl
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import TypedDict
+from urllib.parse import urlencode
+
+import httpx
+import qrcode
+from copilot import CopilotClient
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
+
+from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.crawler import LearnCrawler
+from carlearn_studio.language import detect_language, validate_language
+from carlearn_studio.pipeline import ProgressEvent, build_package
+from carlearn_studio.state import signing_key, state_directory, write_secret
+
+LOG = logging.getLogger(__name__)
+
+
+class Job(TypedDict):
+    id: str
+    status: str
+    progress: int
+    message: str
+    packageReady: bool
+
+
+def tls_identity(root: Path, host: str) -> tuple[Path, Path, str]:
+    cert_path, key_path = root / "tls.pem", root / "tls.key"
+    regenerate = not cert_path.exists() or not key_path.exists()
+    if not regenerate:
+        cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
+        regenerate = cert.not_valid_after_utc < datetime.now(UTC) + timedelta(days=1)
+    if regenerate:
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "CarLearn Studio")])
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(UTC) - timedelta(minutes=5))
+            .not_valid_after(datetime.now(UTC) + timedelta(days=365))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        write_secret(
+            key_path,
+            key.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+            ),
+        )
+        cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    fingerprint = hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest()
+    return cert_path, key_path, fingerprint
+
+
+class StudioService:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.pair_token = secrets.token_urlsafe(32)
+        token_path = root / "access.token"
+        self.access_token = token_path.read_text() if token_path.exists() else secrets.token_urlsafe(32)
+        if not token_path.exists():
+            write_secret(token_path, self.access_token.encode())
+        self.paired = False
+        self.jobs: dict[str, Job] = {}
+        self.packages: dict[str, Path] = {}
+        self.lock = threading.Lock()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="carlearn-build")
+        self.cancel = threading.Event()
+        jobs_dir = root / "jobs"
+        jobs_dir.mkdir(exist_ok=True)
+        for path in jobs_dir.glob("*/status.json"):
+            job: Job = json.loads(path.read_text())
+            if job["status"] in {"queued", "running"}:
+                job.update({"status": "failed", "message": "Studio restarted; please submit the job again"})
+            self.jobs[job["id"]] = job
+            package = path.parent / "course.clpkg"
+            if job["status"] == "completed" and package.exists():
+                self.packages[job["id"]] = package
+            else:
+                job["packageReady"] = False
+
+    def authorized(self, header: str | None, *, pairing: bool = False) -> bool:
+        expected = self.pair_token if pairing else self.access_token
+        return header is not None and secrets.compare_digest(header, "Bearer " + expected)
+
+    def pair(self) -> dict[str, str]:
+        with self.lock:
+            if self.paired:
+                raise ValueError("Pairing token already used; restart Studio for a new QR code")
+            self.paired = True
+        key = signing_key(self.root)
+        public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        return {"publicKey": base64.b64encode(public).decode(), "token": self.access_token}
+
+    def submit(self, url: str, language: str) -> Job:
+        if not is_allowed_url(url):
+            raise ValueError("Only https://learn.microsoft.com URLs are supported")
+        language = validate_language(language)
+        with self.lock:
+            if sum(job["status"] in {"queued", "running"} for job in self.jobs.values()) >= 3:
+                raise ValueError("Studio queue is full")
+            job: Job = {"id": uuid.uuid4().hex, "status": "queued", "progress": 0, "message": "", "packageReady": False}
+            self.jobs[job["id"]] = job
+            directory = self.root / "jobs" / job["id"]
+            directory.mkdir()
+            self._save(job)
+        self.pool.submit(self._build, job["id"], url, language, directory)
+        return job.copy()
+
+    def preview(self, url: str, language: str) -> dict[str, object]:
+        if not is_allowed_url(url):
+            raise ValueError("Only https://learn.microsoft.com URLs are supported")
+        language = validate_language(language)
+        with httpx.Client(timeout=60) as http:
+            source = LearnCrawler(http, language=language).crawl(url)
+        words = sum(len(unit.text.split()) for unit in source.units)
+        return {
+            "title": source.title,
+            "language": language,
+            "chapterCount": len(source.units),
+            "estimatedDurationMinutes": max(1, words // 140),
+            "units": [{"title": unit.title, "url": unit.url} for unit in source.units],
+            "skills": source.skills,
+        }
+
+    def _save(self, job: Job) -> None:
+        path = self.root / "jobs" / job["id"] / "status.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(job), encoding="utf-8")
+        temporary.replace(path)
+
+    def _build(self, job_id: str, url: str, language: str, directory: Path) -> None:
+        def progress(event: ProgressEvent) -> None:
+            with self.lock:
+                job = self.jobs[job_id]
+                job.update({"status": "running", "progress": event.progress, "message": event.message})
+                self._save(job)
+
+        try:
+            result = build_package(url, language, directory, progress=progress, cancel=self.cancel)
+            with self.lock:
+                self.packages[job_id] = result.package_path
+                self.jobs[job_id].update(
+                    {"status": "completed", "progress": 100, "packageReady": True, "message": result.title}
+                )
+                self._save(self.jobs[job_id])
+        except Exception as error:
+            LOG.exception("Studio job failed: %s", job_id)
+            with self.lock:
+                self.jobs[job_id].update({"status": "failed", "message": str(error), "packageReady": False})
+                self._save(self.jobs[job_id])
+
+    def close(self) -> None:
+        self.cancel.set()
+        self.pool.shutdown(wait=True, cancel_futures=True)
+
+
+async def list_models() -> list[dict[str, str]]:
+    async with CopilotClient() as client:
+        status = await client.get_auth_status()
+        if not status.isAuthenticated:
+            raise RuntimeError(f"Copilot authentication failed: {status.statusMessage}")
+        return [{"id": model.id, "name": model.name} for model in await client.list_models()]
+
+
+def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            LOG.info("Studio HTTP: %s", format % args)
+
+        def _json(self, status: int, body: object) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            if not service.authorized(self.headers.get("Authorization"), pairing=self.path == "/pair"):
+                self._json(401, {"error": "Unauthorized"})
+                return
+            try:
+                if self.path == "/pair":
+                    self._json(200, service.pair())
+                elif self.path == "/models":
+                    self._json(200, {"models": asyncio.run(list_models())})
+                elif self.path.startswith("/jobs/"):
+                    parts = self.path.strip("/").split("/")
+                    with service.lock:
+                        job = service.jobs.get(parts[1])
+                        package = service.packages.get(parts[1])
+                        snapshot = job.copy() if job else None
+                    if snapshot is None:
+                        self._json(404, {"error": "Job not found"})
+                    elif len(parts) == 3 and parts[2] == "package" and package is not None:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("Content-Length", str(package.stat().st_size))
+                        self.end_headers()
+                        with package.open("rb") as stream:
+                            while chunk := stream.read(65536):
+                                self.wfile.write(chunk)
+                    elif len(parts) == 2:
+                        self._json(200, snapshot)
+                    else:
+                        self._json(404, {"error": "Package not ready"})
+                else:
+                    self._json(404, {"error": "Not found"})
+            except (ValueError, RuntimeError) as error:
+                self._json(400, {"error": str(error)})
+
+        def do_POST(self) -> None:
+            if not service.authorized(self.headers.get("Authorization")):
+                self._json(401, {"error": "Unauthorized"})
+                return
+            if self.path not in {"/jobs", "/preview"}:
+                self._json(404, {"error": "Not found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 8192:
+                    raise ValueError("Invalid request size")
+                body = json.loads(self.rfile.read(length))
+                url = body.get("url")
+                language = body.get("language") or (detect_language(url) if isinstance(url, str) else None)
+                if not isinstance(url, str) or not isinstance(language, str):
+                    raise ValueError("URL and an explicit or detectable language are required")
+                if self.path == "/preview":
+                    self._json(200, service.preview(url, language))
+                else:
+                    self._json(202, service.submit(url, language))
+            except (ValueError, TypeError, AttributeError) as error:
+                self._json(400, {"error": str(error)})
+            except httpx.HTTPError as error:
+                LOG.exception("Learn preview request failed")
+                self._json(502, {"error": str(error)})
+
+    return Handler
+
+
+def serve(host: str, port: int, *, root: Path | None = None) -> None:
+    address = ipaddress.ip_address(host)
+    if address.version != 4 or not (address.is_private or address.is_loopback) or address.is_unspecified:
+        raise ValueError("Studio must bind a specific private or loopback IPv4 address")
+    root = root or state_directory()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    cert, key, fingerprint = tls_identity(root, host)
+    service = StudioService(root)
+    uri = "carlearn://pair?" + urlencode({"host": host, "port": port, "fp": fingerprint, "token": service.pair_token})
+    qr = qrcode.QRCode()
+    qr.add_data(uri)
+    qr.make(fit=True)
+    qr.print_ascii()
+    print(uri, flush=True)
+    server = ThreadingHTTPServer((host, port), handler_for(service))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    try:
+        server.serve_forever()
+    finally:
+        service.close()
+        server.server_close()

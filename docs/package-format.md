@@ -9,7 +9,7 @@ course.clpkg
 ├── signature.ed25519      optional in v1 (Pflicht ab M2-Paketen aus Studio)
 ├── chapters/c1.mp3 …      MP3, 24 kHz mono 64 kbit/s
 ├── visuals/v1.png …       Handy-Visual (z. B. 1600×1000)
-├── visuals/v1_drive.png … Driving Visual (800×800, kontrastreich, ≤ ~6 Wörter)
+├── visuals/v1_drive.png … Driving Visual (512×512, kontrastreich, ≤ ~6 Wörter)
 └── cover.png              optional
 ```
 
@@ -68,7 +68,17 @@ Cues sind **halboffene** Intervalle `[startMs, endMs)`. Bei Überlappung gewinnt
 
 ## Signatur (ab M2)
 
-`signature.ed25519` enthält eine Ed25519-Signatur (Base64) über den SHA-256 von `manifest.json`. Da das Manifest die Hashes aller Mediendateien enthält, deckt sie damit das ganze Paket ab. Der öffentliche Schlüssel von Studio wird beim Pairing (QR-Code) übertragen und in der App gespeichert. In M1 wird die Datei toleriert, aber noch nicht geprüft. Die Prüfung kommt mit M3 (Pairing).
+`signature.ed25519` enthält eine Ed25519-Signatur (Base64) über den SHA-256
+der unveränderten UTF-8-Bytes von `manifest.json`. `files` enthält bei signierten
+Studio-Paketen auch den SHA-256 von `cues.json`, damit manipulierte Zeitmarken
+ebenso wie manipulierte Mediendateien erkannt werden. Der öffentliche Schlüssel
+(32 rohe Bytes, Base64) wird über den per QR-Fingerprint gepinnten
+Pairing-Endpunkt übertragen und in der App gespeichert. Benutzerimporte
+benötigen eine gültige Signatur eines gepairten Studios; nur das ausdrücklich
+vertrauenswürdige gebündelte Beispiel darf ohne Signatur geladen werden.
+
+`language` ist der BCP-47-Sprachcode der Inhalte, z. B. `de-DE` oder `en-US`.
+Die Pipeline-API nimmt dafür `de` oder `en` entgegen.
 
 ## Versionierung
 

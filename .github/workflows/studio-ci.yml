@@ -48,3 +48,6 @@ jobs:
 
       - name: Pytest (fake Copilot, fixtures – no network)
         run: uv run pytest
+
+      - name: Verify distributable wheel
+        run: uv build --wheel
