@@ -98,7 +98,7 @@ object ManifestParser {
         }
 
         manifest.files.forEach { (path, hash) ->
-            requirePath(path, allowedAudioExtensions + allowedImageExtensions)
+            if (path != "cues.json") requirePath(path, allowedAudioExtensions + allowedImageExtensions)
             require(sha256Pattern.matches(hash)) { "Invalid SHA-256 for $path" }
         }
         val referenced =

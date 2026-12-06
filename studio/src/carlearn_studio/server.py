@@ -6,6 +6,7 @@ import hashlib
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import ssl
 import threading
@@ -37,7 +38,7 @@ LOG = logging.getLogger(__name__)
 class Job(TypedDict):
     id: str
     status: str
-    progress: int
+    progress: float
     message: str
     packageReady: bool
 
@@ -84,6 +85,7 @@ class StudioService:
         self.paired = False
         self.jobs: dict[str, Job] = {}
         self.packages: dict[str, Path] = {}
+        self.submissions: dict[str, tuple[str, str]] = {}
         self.lock = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="carlearn-build")
         self.cancel = threading.Event()
@@ -94,6 +96,11 @@ class StudioService:
             if job["status"] in {"queued", "running"}:
                 job.update({"status": "failed", "message": "Studio restarted; please submit the job again"})
             self.jobs[job["id"]] = job
+            request_path = path.parent / "request.json"
+            if request_path.exists():
+                request = json.loads(request_path.read_text())
+                if request["idempotencyKey"] is not None:
+                    self.submissions[request["idempotencyKey"]] = (request["digest"], job["id"])
             package = path.parent / "course.clpkg"
             if job["status"] == "completed" and package.exists():
                 self.packages[job["id"]] = package
@@ -113,19 +120,48 @@ class StudioService:
         public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         return {"publicKey": base64.b64encode(public).decode(), "token": self.access_token}
 
-    def submit(self, url: str, language: str) -> Job:
+    def submit(self, url: str, language: str, model: str = "auto", idempotency_key: str | None = None) -> Job:
         if not is_allowed_url(url):
             raise ValueError("Only https://learn.microsoft.com URLs are supported")
         language = validate_language(language)
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", model):
+            raise ValueError("Invalid Copilot model ID")
+        if idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", idempotency_key):
+            raise ValueError("Invalid idempotency key")
+        digest = hashlib.sha256(json.dumps([url, language, model]).encode()).hexdigest()
         with self.lock:
+            if idempotency_key is not None and idempotency_key in self.submissions:
+                previous_digest, job_id = self.submissions[idempotency_key]
+                if previous_digest != digest:
+                    raise ValueError("Idempotency key was already used for another request")
+                return self.jobs[job_id].copy()
             if sum(job["status"] in {"queued", "running"} for job in self.jobs.values()) >= 3:
                 raise ValueError("Studio queue is full")
-            job: Job = {"id": uuid.uuid4().hex, "status": "queued", "progress": 0, "message": "", "packageReady": False}
+            job: Job = {
+                "id": uuid.uuid4().hex,
+                "status": "queued",
+                "progress": 0.0,
+                "message": "",
+                "packageReady": False,
+            }
             self.jobs[job["id"]] = job
             directory = self.root / "jobs" / job["id"]
             directory.mkdir()
+            (directory / "request.json").write_text(
+                json.dumps(
+                    {
+                        "idempotencyKey": idempotency_key,
+                        "digest": digest,
+                        "url": url,
+                        "language": language,
+                        "model": model,
+                    }
+                )
+            )
+            if idempotency_key is not None:
+                self.submissions[idempotency_key] = (digest, job["id"])
             self._save(job)
-        self.pool.submit(self._build, job["id"], url, language, directory)
+        self.pool.submit(self._build, job["id"], url, language, directory, model)
         return job.copy()
 
     def preview(self, url: str, language: str) -> dict[str, object]:
@@ -150,19 +186,19 @@ class StudioService:
         temporary.write_text(json.dumps(job), encoding="utf-8")
         temporary.replace(path)
 
-    def _build(self, job_id: str, url: str, language: str, directory: Path) -> None:
+    def _build(self, job_id: str, url: str, language: str, directory: Path, model: str = "auto") -> None:
         def progress(event: ProgressEvent) -> None:
             with self.lock:
                 job = self.jobs[job_id]
-                job.update({"status": "running", "progress": event.progress, "message": event.message})
+                job.update({"status": "running", "progress": event.progress / 100, "message": event.message})
                 self._save(job)
 
         try:
-            result = build_package(url, language, directory, progress=progress, cancel=self.cancel)
+            result = build_package(url, language, directory, progress=progress, cancel=self.cancel, model=model)
             with self.lock:
                 self.packages[job_id] = result.package_path
                 self.jobs[job_id].update(
-                    {"status": "completed", "progress": 100, "packageReady": True, "message": result.title}
+                    {"status": "completed", "progress": 1.0, "packageReady": True, "message": result.title}
                 )
                 self._save(self.jobs[job_id])
         except Exception as error:
@@ -250,7 +286,10 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                 if self.path == "/preview":
                     self._json(200, service.preview(url, language))
                 else:
-                    self._json(202, service.submit(url, language))
+                    model = body.get("model") or "auto"
+                    if not isinstance(model, str):
+                        raise ValueError("Model must be a Copilot model ID")
+                    self._json(202, service.submit(url, language, model, self.headers.get("Idempotency-Key")))
             except (ValueError, TypeError, AttributeError) as error:
                 self._json(400, {"error": str(error)})
             except httpx.HTTPError as error:

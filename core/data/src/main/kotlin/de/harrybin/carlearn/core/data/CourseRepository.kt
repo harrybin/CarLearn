@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.data
 
+import android.content.res.AssetManager
 import de.harrybin.carlearn.core.model.Course
 import de.harrybin.carlearn.core.model.ManifestParser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,11 @@ class CourseRepository(
 
     @Synchronized
     fun refresh(): List<Course> {
+        coursesDir.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(".backup-") }.forEach { backup ->
+            val target = File(coursesDir, backup.name.removePrefix(".backup-"))
+            if (!target.exists()) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
+            if (backup.exists()) backup.deleteRecursively()
+        }
         val errors = mutableMapOf<String, String>()
         val loaded =
             coursesDir
@@ -51,10 +57,22 @@ class CourseRepository(
     fun isInstalled(id: String): Boolean = File(File(coursesDir, id), PackageImporter.MANIFEST).isFile
 
     @Synchronized
-    fun import(input: InputStream): Course {
-        val course = importer.import(input)
+    fun import(
+        input: InputStream,
+        trustedPublicKey: ByteArray,
+        checkActive: () -> Unit = {},
+    ): Course {
+        val course = importer.import(input, trustedPublicKey, checkActive)
         refresh()
         return course
+    }
+
+    @Synchronized
+    fun installBundledSample(assets: AssetManager) {
+        if (!isInstalled("ab730")) {
+            assets.open("packages/ab730.clpkg").use { importer.importBundledSample(it) }
+            refresh()
+        }
     }
 
     @Synchronized

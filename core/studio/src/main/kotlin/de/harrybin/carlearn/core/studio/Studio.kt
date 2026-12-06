@@ -27,6 +27,13 @@ data class PairingPayload(
         fun parse(raw: String): PairingPayload {
             val uri = runCatching { URI(raw.trim()) }.getOrElse { throw IllegalArgumentException("Kein gültiger Pairing-Code") }
             require(uri.scheme == "carlearn" && uri.host == "pair") { "Kein CarLearn-Pairing-Code" }
+            require(uri.userInfo == null && uri.fragment == null && uri.path.isNullOrEmpty()) { "Ungültiger Pairing-Code" }
+            val keys =
+                uri.rawQuery
+                    .orEmpty()
+                    .split('&')
+                    .map { it.substringBefore('=') }
+            require(keys.size == 4 && keys.toSet() == setOf("host", "port", "fp", "token")) { "Ungültige Pairing-Parameter" }
             val params =
                 uri.rawQuery
                     .orEmpty()
@@ -70,16 +77,28 @@ sealed interface JobState {
     ) : JobState
 }
 
-/** Client for a paired CarLearn Studio on the local network. Implemented in M3. */
+/** Authenticated, certificate-pinned protocol for CarLearn Studio on the local network. */
 interface StudioClient {
-    suspend fun ping(): Boolean
+    suspend fun pair(): TrustedStudio
 
-    suspend fun submit(sourceUrl: String): String
+    suspend fun models(): List<StudioModel>
 
-    fun observe(jobId: String): kotlinx.coroutines.flow.Flow<JobState>
+    suspend fun preview(
+        url: String,
+        language: String,
+    ): StudioPreview
+
+    suspend fun submit(
+        url: String,
+        language: String,
+        model: String?,
+        idempotencyKey: String,
+    ): String
+
+    suspend fun job(id: String): StudioJob
 
     suspend fun download(
-        packageUrl: String,
+        id: String,
         target: java.io.File,
     )
 }

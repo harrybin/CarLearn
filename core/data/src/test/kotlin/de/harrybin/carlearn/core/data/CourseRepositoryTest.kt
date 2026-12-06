@@ -21,7 +21,7 @@ class CourseRepositoryTest {
             val repo = CourseRepository(dir)
             repo.courses.test {
                 assertTrue(awaitItem().isEmpty())
-                repo.import(TestPackages.validPackage().inputStream())
+                repo.import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
                 assertEquals(listOf("ab730"), awaitItem().map { it.id })
             }
             assertTrue(repo.isInstalled("ab730"))
@@ -37,7 +37,7 @@ class CourseRepositoryTest {
         File(dir, "broken/manifest.json").writeText("{}")
         File(dir, ".staging-1").mkdirs()
         val repo = CourseRepository(dir)
-        PackageImporter(dir).import(TestPackages.validPackage().inputStream())
+        PackageImporter(dir).import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
         val courses = repo.refresh()
         assertEquals(listOf("ab730"), courses.map { it.id })
         assertTrue("broken" in repo.loadErrors)
@@ -47,7 +47,7 @@ class CourseRepositoryTest {
     @Test
     fun `delete removes course`() {
         val repo = CourseRepository(dir)
-        repo.import(TestPackages.validPackage().inputStream())
+        repo.import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
         repo.delete("ab730")
         assertNull(repo.course("ab730"))
         assertFalse(File(dir, "ab730").exists())
@@ -57,8 +57,17 @@ class CourseRepositoryTest {
     @Test
     fun `resolve returns null when listed file was removed from disk`() {
         val repo = CourseRepository(dir)
-        repo.import(TestPackages.validPackage().inputStream())
+        repo.import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
         File(dir, "ab730/visuals/v1.png").delete()
         assertNull(repo.resolve("ab730", "visuals/v1.png"))
+    }
+
+    @Test
+    fun `refresh restores course if process died between replacement renames`() {
+        val repo = CourseRepository(dir)
+        repo.import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
+        assertTrue(File(dir, "ab730").renameTo(File(dir, ".backup-ab730")))
+        assertEquals(listOf("ab730"), CourseRepository(dir).refresh().map { it.id })
+        assertFalse(File(dir, ".backup-ab730").exists())
     }
 }

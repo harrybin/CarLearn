@@ -31,6 +31,8 @@ class PairingPayloadTest {
             "carlearn://pair?host=a&port=8765&fp=0000000000000000000000000000000000000000000000000000000000000000&token=short",
             "carlearn://pair?host=a%2Fb&port=8765",
             "::: not a uri",
+            "carlearn://pair?host=a&host=b&port=8765&fp=0000000000000000000000000000000000000000000000000000000000000000&token=abcdefghijklmnop",
+            "carlearn://pair?host=a&port=8765&fp=0000000000000000000000000000000000000000000000000000000000000000&token=abcdefghijklmnop#fragment",
         ],
     )
     fun `rejects invalid codes`(raw: String) {

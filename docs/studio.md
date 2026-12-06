@@ -32,6 +32,8 @@ ist ein `threading.Event`. `ProgressEvent` liefert `stage`, `progress` (0–100)
 gemeldet, niemals als erfolgreiches Ergebnis.
 `BuildResult` liefert `package_path`, `sha256`, `title`, `language`,
 `duration_ms` und `chapter_count`.
+Das rückwärtskompatible optionale Keyword `model="auto"` legt die Copilot-Modell-ID
+fest; CLI (`--model`) und App-Auswahl reichen diese unverändert weiter.
 `detect_language(url)` liefert den Sprachcode eines expliziten Learn-Locales
 (z. B. `de` oder `en`) oder `None`; eine unbekannte Sprache muss beim Auftrag
 ausgewählt werden. Zunächst unterstützt die Sprachsynthese Deutsch und Englisch.
@@ -84,6 +86,10 @@ konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
 Alle Endpunkte benötigen `Authorization: Bearer <token>`.
 `POST /jobs` nimmt `{url, language}` an (`language`: `de` oder `en`) und liefert
 HTTP 202 mit `{id, status, progress, message, packageReady}`.
+Der HTTP-Fortschritt liegt in `[0, 1]`; Bibliotheks-`ProgressEvent.progress`
+liegt dagegen in `[0, 100]`. Optionales `model` bestimmt die Copilot-Modell-ID.
+Ein `Idempotency-Key`-Header verhindert doppelte KI-Aufträge bei Netzwerk-
+oder WorkManager-Wiederholungen, auch nach einem Studio-Neustart.
 `GET /jobs/<id>` liefert denselben Status; Zustände sind `queued`, `running`,
 `completed` und `failed`. `GET /jobs/<id>/package` liefert das fertige `.clpkg`.
 `GET /models` liefert `{models: [{id, name}]}` aus dem echten Copilot SDK.

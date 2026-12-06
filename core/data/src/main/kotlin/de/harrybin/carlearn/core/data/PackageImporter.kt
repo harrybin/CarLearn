@@ -3,9 +3,12 @@ package de.harrybin.carlearn.core.data
 import de.harrybin.carlearn.core.model.Course
 import de.harrybin.carlearn.core.model.InvalidPackageException
 import de.harrybin.carlearn.core.model.ManifestParser
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.zip.ZipInputStream
 
 /**
@@ -29,17 +32,38 @@ class PackageImporter(
         val maxJsonBytes: Long = 4L * 1024 * 1024,
     )
 
-    fun import(input: InputStream): Course {
+    fun import(
+        input: InputStream,
+        trustedPublicKey: ByteArray,
+        checkActive: () -> Unit = {},
+    ): Course = install(input, trustedPublicKey, checkActive)
+
+    /** Only the APK's explicitly named, read-only sample asset may use this compatibility path. */
+    internal fun importBundledSample(input: InputStream): Course = install(input, null) {}
+
+    private fun install(
+        input: InputStream,
+        trustedPublicKey: ByteArray?,
+        checkActive: () -> Unit,
+    ): Course {
         coursesDir.mkdirs()
         val staging = File(coursesDir, ".staging-${System.nanoTime()}")
         try {
-            extract(input, staging)
-            val course = verify(staging)
+            extract(input, staging, checkActive)
+            checkActive()
+            val course = verify(staging, trustedPublicKey, checkActive)
+            checkActive()
             val target = File(coursesDir, course.id)
-            if (target.exists()) target.deleteRecursively()
+            val backup = File(coursesDir, ".backup-${course.id}")
+            if (backup.exists() && !target.exists()) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
+            if (backup.exists()) check(backup.deleteRecursively()) { "Kurssicherung nicht löschbar" }
+            val replaced = target.exists()
+            if (replaced) check(target.renameTo(backup)) { "Kurs nicht ersetzbar" }
             if (!staging.renameTo(target)) {
-                staging.copyRecursively(target, overwrite = true)
+                if (replaced) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
+                throw InvalidPackageException("Kurs konnte nicht installiert werden")
             }
+            backup.deleteRecursively()
             return course
         } finally {
             if (staging.exists()) staging.deleteRecursively()
@@ -49,6 +73,7 @@ class PackageImporter(
     private fun extract(
         input: InputStream,
         staging: File,
+        checkActive: () -> Unit,
     ) {
         staging.mkdirs()
         val stagingCanonical = staging.canonicalFile
@@ -57,9 +82,10 @@ class PackageImporter(
         val seen = mutableSetOf<String>()
         ZipInputStream(input).use { zip ->
             while (true) {
+                checkActive()
                 val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) continue
                 if (++entries > limits.maxEntries) throw InvalidPackageException("Too many entries")
+                if (entry.isDirectory) throw InvalidPackageException("Directory entries are not allowed")
                 val name = entry.name
                 if (!isAllowedEntry(name)) throw InvalidPackageException("Entry not allowed: $name")
                 if (!seen.add(name)) throw InvalidPackageException("Duplicate entry: $name")
@@ -90,15 +116,40 @@ class PackageImporter(
         name in metaFiles ||
             ManifestParser.isSafePath(name, ManifestParser.allowedAudioExtensions + ManifestParser.allowedImageExtensions)
 
-    private fun verify(staging: File): Course {
+    private fun verify(
+        staging: File,
+        trustedPublicKey: ByteArray?,
+        checkActive: () -> Unit,
+    ): Course {
         val manifest = File(staging, MANIFEST)
         val cues = File(staging, CUES)
         if (!manifest.isFile || !cues.isFile) throw InvalidPackageException("manifest.json or cues.json missing")
+        if (trustedPublicKey != null) {
+            val signature = File(staging, SIGNATURE)
+            if (!signature.isFile || signature.length() > 256) throw InvalidPackageException("Paketsignatur fehlt oder ist ungültig")
+            val valid =
+                runCatching {
+                    require(trustedPublicKey.size == 32)
+                    val bytes = Base64.getDecoder().decode(signature.readText().trim())
+                    require(bytes.size == 64)
+                    val digest = MessageDigest.getInstance("SHA-256").digest(manifest.readBytes())
+                    Ed25519Signer().run {
+                        init(false, Ed25519PublicKeyParameters(trustedPublicKey, 0))
+                        update(digest, 0, digest.size)
+                        verifySignature(bytes)
+                    }
+                }.getOrDefault(false)
+            if (!valid) throw InvalidPackageException("Paketsignatur stimmt nicht mit dem gekoppelten Studio überein")
+        }
         val course = ManifestParser.parse(manifest.readText(), cues.readText())
+        if (trustedPublicKey != null && CUES !in course.manifest.files) {
+            throw InvalidPackageException("cues.json ist nicht durch das signierte Manifest geschützt")
+        }
         course.manifest.files.forEach { (path, expected) ->
+            checkActive()
             val file = File(staging, path)
             if (!file.isFile) throw InvalidPackageException("Missing file $path")
-            if (sha256(file) != expected) throw InvalidPackageException("Checksum mismatch for $path")
+            if (sha256(file, checkActive) != expected) throw InvalidPackageException("Checksum mismatch for $path")
         }
         val unexpected =
             staging
@@ -117,11 +168,15 @@ class PackageImporter(
         const val SIGNATURE = "signature.ed25519"
         private val metaFiles = setOf(MANIFEST, CUES, SIGNATURE)
 
-        fun sha256(file: File): String {
+        fun sha256(
+            file: File,
+            checkActive: () -> Unit = {},
+        ): String {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
+                    checkActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     digest.update(buffer, 0, read)

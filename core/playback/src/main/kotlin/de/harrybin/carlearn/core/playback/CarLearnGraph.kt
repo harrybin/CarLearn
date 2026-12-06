@@ -22,19 +22,10 @@ class CarLearnGraph private constructor(
     }
 
     private fun installBundledPackages(context: Context) {
-        val assets = context.assets
-        val names = assets.list(BUNDLED_DIR).orEmpty().filter { it.endsWith(".clpkg") }
-        names.forEach { name ->
-            val id = name.removeSuffix(".clpkg")
-            if (!repository.isInstalled(id)) {
-                runCatching { assets.open("$BUNDLED_DIR/$name").use(repository::import) }
-            }
-        }
+        runCatching { repository.installBundledSample(context.assets) }
     }
 
     companion object {
-        private const val BUNDLED_DIR = "packages"
-
         @Volatile
         private var instance: CarLearnGraph? = null
 

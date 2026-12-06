@@ -38,6 +38,7 @@ def run_build(
     *,
     progress: Callable[[ProgressEvent], None] | None = None,
     cancel: threading.Event | None = None,
+    model: str = "auto",
 ) -> BuildResult:
     language = validate_language(language)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -60,7 +61,7 @@ def run_build(
             report("structure", 10, f"{len(source.units)} units discovered", total=len(source.units))
             cache = root / "drafts"
             cache.mkdir(exist_ok=True)
-            ai = StudioCopilot(client)
+            ai = StudioCopilot(client, model=model)
             semaphore = asyncio.Semaphore(2)
             completed = 0
 
@@ -77,6 +78,7 @@ def run_build(
                         "skillDomain": unit.skill_domain,
                         "skills": source.skills,
                         "language": language,
+                        "model": model,
                         "prefix": prefix,
                         "system": SYSTEM,
                         "schema": response_schema(),

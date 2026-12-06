@@ -32,7 +32,7 @@ class FakeClient:
 class FakeAI:
     calls = 0
 
-    def __init__(self, client: object) -> None:
+    def __init__(self, client: object, *, model: str = "auto") -> None:
         pass
 
     async def generate(self, unit: UnitSource, language: str, skills: str, prefix: str) -> ChapterDraft:

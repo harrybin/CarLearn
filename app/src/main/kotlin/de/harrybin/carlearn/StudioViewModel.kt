@@ -1,0 +1,282 @@
+package de.harrybin.carlearn
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import de.harrybin.carlearn.core.studio.PairingPayload
+import de.harrybin.carlearn.core.studio.PairingStore
+import de.harrybin.carlearn.core.studio.PinnedStudioClient
+import de.harrybin.carlearn.core.studio.StudioModel
+import de.harrybin.carlearn.core.studio.StudioPreview
+import de.harrybin.carlearn.core.studio.StudioRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+data class StudioUiState(
+    val pairedHost: String? = null,
+    val pairingCode: String = "",
+    val url: String = "",
+    val models: List<StudioModel> = emptyList(),
+    val model: String? = null,
+    val language: String? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val routeRequest: Int = 0,
+    val preview: StudioPreview? = null,
+    val busyMessage: String = "",
+)
+
+data class StudioWork(
+    val info: WorkInfo,
+    val request: StudioRequest?,
+)
+
+class StudioViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
+    private val store = PairingStore(application)
+    private val mutableState = MutableStateFlow(StudioUiState())
+    val state = mutableState.asStateFlow()
+    val workManager = WorkManager.getInstance(application)
+    val jobs =
+        workManager.getWorkInfosByTagFlow(TAG).map { work ->
+            withContext(Dispatchers.IO) {
+                work.map { StudioWork(it, runCatching { store.request(it.id.toString()) }.getOrNull()) }
+            }
+        }
+
+    init {
+        action {
+            val paired = withContext(Dispatchers.IO) { store.load() }
+            mutableState.value = mutableState.value.copy(pairedHost = paired?.pairing?.host)
+        }
+    }
+
+    fun editPairing(value: String) {
+        mutableState.value = mutableState.value.copy(pairingCode = value, error = null)
+    }
+
+    fun editUrl(value: String) {
+        mutableState.value =
+            mutableState.value.copy(url = value, language = PinnedStudioClient.sourceLanguage(value), preview = null, error = null)
+    }
+
+    fun selectModel(value: String?) {
+        mutableState.value = mutableState.value.copy(model = value)
+    }
+
+    fun selectLanguage(value: String) {
+        mutableState.value = mutableState.value.copy(language = value, preview = null, error = null)
+    }
+
+    fun receive(intent: Intent) {
+        if (intent.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_VIEW) && !intent.getBooleanExtra("studio", false)) return
+        mutableState.value = mutableState.value.copy(routeRequest = mutableState.value.routeRequest + 1)
+        when (intent.action) {
+            Intent.ACTION_SEND -> editUrl(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(4096))
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                if (uri.scheme == "carlearn") {
+                    editPairing(uri.toString())
+                } else if (uri.scheme == "content") {
+                    viewModelScope.launch {
+                        state.first { !it.busy }
+                        importFile(uri)
+                    }
+                }
+            }
+        }
+    }
+
+    fun pair() =
+        action {
+            val payload = PairingPayload.parse(mutableState.value.pairingCode)
+            val client = PinnedStudioClient(payload)
+            val trusted = client.pair()
+            withContext(Dispatchers.IO) { store.save(trusted) }
+            mutableState.value =
+                mutableState.value.copy(pairedHost = payload.host, pairingCode = "", models = emptyList(), model = null, preview = null)
+            mutableState.value = mutableState.value.copy(models = PinnedStudioClient(trusted.pairing).models())
+        }
+
+    fun reloadModels() =
+        action {
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            mutableState.value = mutableState.value.copy(models = PinnedStudioClient(trusted.pairing).models())
+        }
+
+    fun submit() =
+        action {
+            val url = mutableState.value.url.trim()
+            PinnedStudioClient.validateSourceUrl(url)
+            require(mutableState.value.language in setOf("de", "en")) { "Bitte eine Hörbuchsprache wählen" }
+            val preview = mutableState.value.preview ?: error("Bitte zuerst die Kursvorschau laden")
+            require(preview.sourceUrl == url && preview.language == mutableState.value.language) { "Bitte die aktuelle Kursvorschau laden" }
+            enqueue(url = url)
+        }
+
+    fun preview() =
+        action("Kursvorschau wird geladen. Große Kurse können mehrere Minuten dauern.") {
+            val url = mutableState.value.url.trim()
+            val language = mutableState.value.language ?: error("Bitte eine Hörbuchsprache wählen")
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            val preview = PinnedStudioClient(trusted.pairing).preview(url, language)
+            if (mutableState.value.url.trim() == url && mutableState.value.language == language) {
+                mutableState.value = mutableState.value.copy(preview = preview)
+            }
+        }
+
+    fun importFile(uri: Uri) =
+        action {
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Für signierte Dateien bitte zuerst mit dem Studio koppeln")
+            val file = File(getApplication<Application>().filesDir, "incoming-${UUID.randomUUID()}.clpkg")
+            try {
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 1024L * 1024 * 1024) { "Lernpaket zu groß" }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    } ?: error("Datei nicht lesbar")
+                }
+                enqueue(file = file.name, fingerprint = trusted.pairing.certSha256)
+            } catch (error: Exception) {
+                file.delete()
+                throw error
+            }
+        }
+
+    private suspend fun enqueue(
+        url: String? = null,
+        file: String? = null,
+        fingerprint: String? = null,
+        model: String? = mutableState.value.model,
+        language: String? = mutableState.value.language,
+        jobId: String? = null,
+        submissionId: String? = null,
+    ) {
+        val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+        val networkType = if (file == null) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
+        val metadata =
+            StudioRequest(
+                url,
+                file,
+                model,
+                language,
+                fingerprint ?: trusted.pairing.certSha256,
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString(trusted.publicKey),
+                submissionId ?: UUID.randomUUID().toString(),
+                System.currentTimeMillis(),
+                jobId,
+            )
+        val request =
+            OneTimeWorkRequestBuilder<StudioWorker>()
+                .addTag(TAG)
+                .setInputData(
+                    workDataOf(
+                        "url" to url,
+                        "file" to file,
+                        "model" to model,
+                        "language" to language,
+                        "fingerprint" to metadata.fingerprint,
+                        "publicKey" to metadata.publicKey,
+                        "jobId" to jobId,
+                        "submissionId" to metadata.submissionId,
+                    ),
+                ).setConstraints(
+                    Constraints
+                        .Builder()
+                        .setRequiredNetworkType(networkType)
+                        .build(),
+                ).setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                .build()
+        withContext(Dispatchers.IO) {
+            store.saveRequest(request.id.toString(), metadata)
+            workManager.enqueueUniqueWork("studio-${request.id}", ExistingWorkPolicy.KEEP, request).result.get()
+        }
+    }
+
+    fun cancel(id: UUID) {
+        action {
+            withContext(Dispatchers.IO) {
+                val request = store.request(id.toString())
+                workManager.cancelWorkById(id).result.get()
+                request?.file?.takeIf { Regex("incoming-[A-Za-z0-9-]+\\.clpkg").matches(it) }?.let {
+                    File(getApplication<Application>().filesDir, it).delete()
+                }
+            }
+        }
+    }
+
+    fun retry(work: StudioWork) =
+        action {
+            val request = work.request ?: error("Auftragsdaten fehlen; bitte URL oder Datei erneut eingeben")
+            val url = request.url ?: error("Bitte die signierte Datei erneut öffnen")
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            val sameStudio =
+                !work.info.outputData.getBoolean("newJob", false) &&
+                    trusted.pairing.certSha256 == request.fingerprint &&
+                    java.util.Base64
+                        .getEncoder()
+                        .encodeToString(trusted.publicKey) == request.publicKey
+            val jobId = if (sameStudio) withContext(Dispatchers.IO) { store.jobId(work.info.id.toString()) ?: request.jobId } else null
+            enqueue(
+                url = url,
+                model = request.model,
+                language = request.language,
+                jobId = jobId,
+                submissionId = if (sameStudio) request.submissionId else null,
+            )
+        }
+
+    private fun action(
+        message: String = "Vorgang läuft",
+        block: suspend () -> Unit,
+    ) {
+        if (mutableState.value.busy) return
+        mutableState.value = mutableState.value.copy(busy = true, error = null, busyMessage = message)
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(error = StudioWorker.safeError(error))
+            } finally {
+                mutableState.value = mutableState.value.copy(busy = false)
+            }
+        }
+    }
+
+    companion object {
+        const val TAG = "studio-job"
+    }
+}

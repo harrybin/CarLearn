@@ -57,6 +57,8 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:playback"))
+    implementation(project(":core:studio"))
+    implementation(libs.androidx.work.runtime)
     implementation(project(":feature:library"))
     implementation(project(":feature:player"))
     implementation(libs.androidx.activity.compose)

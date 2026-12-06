@@ -1,5 +1,7 @@
 package de.harrybin.carlearn
 
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,11 +9,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -23,19 +26,27 @@ import de.harrybin.carlearn.feature.library.LibraryScreen
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val studio: StudioViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { CarLearnTheme { CarLearnRoot() } }
+        if (savedInstanceState == null) studio.receive(intent)
+        setContent { CarLearnTheme { CarLearnRoot(studio) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        studio.receive(intent)
     }
 }
 
 @Composable
-private fun CarLearnRoot() {
+private fun CarLearnRoot(studio: StudioViewModel) {
     val context = LocalContext.current
     val graph by produceState<CarLearnGraph?>(null) {
         value = withContext(Dispatchers.IO) { CarLearnGraph.get(context) }
@@ -46,24 +57,45 @@ private fun CarLearnRoot() {
     val player: PlayerViewModel = viewModel()
     val playerState by player.state.collectAsStateWithLifecycle()
     var showPlayer by rememberSaveable { mutableStateOf(false) }
-    var message by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var showStudio by rememberSaveable { mutableStateOf(false) }
+    val studioState by studio.state.collectAsStateWithLifecycle()
+    val jobs by studio.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
+    LaunchedEffect(studioState.pairingCode, studioState.url, studioState.error) {
+        if (studioState.pairingCode.isNotBlank() || studioState.url.isNotBlank() || studioState.error != null) showStudio = true
+    }
+    LaunchedEffect(studioState.routeRequest) {
+        if (studioState.routeRequest > 0) showStudio = true
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val importer =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                message =
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            context.contentResolver.openInputStream(uri)?.use(g.repository::import)
-                                ?: error("Datei nicht lesbar")
-                        }.fold({ null }, { "Import fehlgeschlagen: ${it.message}" })
-                    }
-            }
+            studio.importFile(uri)
         }
 
-    if (showPlayer) {
+    if (showStudio) {
+        BackHandler { showStudio = false }
+        StudioScreen(
+            state = studioState,
+            jobs = jobs,
+            onPairing = studio::editPairing,
+            onUrl = studio::editUrl,
+            onPair = studio::pair,
+            onPreview = studio::preview,
+            onSubmit = {
+                if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                studio.submit()
+            },
+            onModels = studio::reloadModels,
+            onModel = studio::selectModel,
+            onLanguage = studio::selectLanguage,
+            onFile = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/vnd.carlearn.package")) },
+            onCancel = studio::cancel,
+            onRetry = studio::retry,
+            onBack = { showStudio = false },
+        )
+    } else if (showPlayer) {
         BackHandler { showPlayer = false }
         PlayerScreen(
             state = playerState,
@@ -80,8 +112,7 @@ private fun CarLearnRoot() {
                 player.play(courseId, chapterId)
                 showPlayer = true
             },
-            onImport = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
-            message = message,
+            onImport = { showStudio = true },
         )
     }
 }

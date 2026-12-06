@@ -149,3 +149,31 @@ def test_preview_is_available_before_submitting_job(tmp_path: Path, monkeypatch:
         assert service.jobs == {}
     finally:
         service.close()
+
+
+def test_idempotent_submissions_survive_restart_and_do_not_duplicate_ai_jobs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://learn.microsoft.com/de-de/test"
+    service = StudioService(tmp_path)
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(service.pool, "submit", lambda *args: calls.append(args))
+    try:
+        first = service.submit(url, "de", "selected-model", "unique-request")
+        second = service.submit(url, "de", "selected-model", "unique-request")
+        assert second["id"] == first["id"]
+        assert len(calls) == 1
+        assert calls[0][-1] == "selected-model"
+        with pytest.raises(ValueError, match="another request"):
+            service.submit(url, "en", "selected-model", "unique-request")
+    finally:
+        service.close()
+    recovered = StudioService(tmp_path)
+    monkeypatch.setattr(recovered.pool, "submit", lambda *args: calls.append(args))
+    try:
+        assert recovered.submit(url, "de", "selected-model", "unique-request")["id"] == first["id"]
+        assert len(calls) == 1
+        assert recovered.jobs[first["id"]]["status"] == "failed"
+    finally:
+        recovered.close()

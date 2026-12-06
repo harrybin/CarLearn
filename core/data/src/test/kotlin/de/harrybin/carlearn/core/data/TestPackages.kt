@@ -9,13 +9,18 @@ import de.harrybin.carlearn.core.model.Source
 import de.harrybin.carlearn.core.model.Visual
 import de.harrybin.carlearn.core.model.VisualKind
 import kotlinx.serialization.json.Json
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** Builds in-memory `.clpkg` archives for tests. */
 object TestPackages {
+    private val privateKey = Ed25519PrivateKeyParameters(ByteArray(32) { it.toByte() }, 0)
+    val publicKey: ByteArray = privateKey.generatePublicKey().encoded
     val audio = ByteArray(2048) { (it % 251).toByte() }
     val image = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 1, 2, 3)
 
@@ -58,11 +63,31 @@ object TestPackages {
         id: String = "ab730",
         extra: Map<String, ByteArray> = emptyMap(),
         manifest: CourseManifest = manifest(id),
-    ): ByteArray =
-        zip(
+    ): ByteArray {
+        val cueBytes = Json.encodeToString(CueSheet.serializer(), cues).toByteArray()
+        val manifestBytes =
+            Json
+                .encodeToString(
+                    CourseManifest.serializer(),
+                    manifest.copy(files = manifest.files + ("cues.json" to sha(cueBytes))),
+                ).toByteArray()
+        return zip(
             mapOf(
-                "manifest.json" to Json.encodeToString(CourseManifest.serializer(), manifest).toByteArray(),
-                "cues.json" to Json.encodeToString(CueSheet.serializer(), cues).toByteArray(),
+                "manifest.json" to manifestBytes,
+                "cues.json" to cueBytes,
+                "signature.ed25519" to sign(manifestBytes),
             ) + defaultFiles() + extra,
         )
+    }
+
+    fun sign(manifest: ByteArray): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256").digest(manifest)
+        val signature =
+            Ed25519Signer().run {
+                init(true, privateKey)
+                update(digest, 0, digest.size)
+                generateSignature()
+            }
+        return Base64.getEncoder().encode(signature)
+    }
 }

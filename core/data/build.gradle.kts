@@ -16,6 +16,7 @@ android {
 dependencies {
     api(project(":core:model"))
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.bouncycastle)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
