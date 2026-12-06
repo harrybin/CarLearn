@@ -16,6 +16,30 @@ CarLearn Studio ist die lokale Content-Pipeline. Sie läuft in Python 3.12 (uv) 
 
 ## Entwicklung
 
+## Bibliotheks-API
+
+CLI, HTTPS-Auftrag und Hermes-Integration verwenden dieselbe synchrone API:
+
+```python
+from pathlib import Path
+from carlearn_studio.pipeline import BuildResult, ProgressEvent, build_package
+from carlearn_studio.language import detect_language
+
+result = build_package(url, language="de", out_dir=Path("output"), progress=on_progress, cancel=stop_event)
+```
+
+`progress` ist optional `Callable[[ProgressEvent], None]`; das optionale `cancel`
+ist ein `threading.Event`. `ProgressEvent` liefert `stage`, `progress` (0–100),
+`message`, `completed` und `total`. Fehler und Abbruch werden als Exceptions
+gemeldet, niemals als erfolgreiches Ergebnis.
+`BuildResult` liefert `package_path`, `sha256`, `title`, `language`,
+`duration_ms` und `chapter_count`.
+`detect_language(url)` liefert den Sprachcode eines expliziten Learn-Locales
+(z. B. `de` oder `en`) oder `None`; eine unbekannte Sprache muss beim Auftrag
+ausgewählt werden. Zunächst unterstützt die Sprachsynthese Deutsch und Englisch.
+Die öffentliche Signatur ist festgelegt; die Pipeline-Implementierung folgt im
+selben Meilenstein. Fremde Domains sind weiterhin durch die Allowlist gesperrt.
+
 ```powershell
 cd studio
 uv sync
