@@ -1,0 +1,77 @@
+# Paketformat `.clpkg` (Version 1)
+
+Ein Lernpaket ist ein ZIP-Archiv. Es ist die **einzige Schnittstelle** zwischen CarLearn Studio und der App. Die App behandelt jedes Paket als **untrusted**, weil Inhalte aus gecrawlten Webseiten und einem KI-Modell stammen.
+
+```
+course.clpkg
+├── manifest.json          Pflicht
+├── cues.json              Pflicht
+├── signature.ed25519      optional in v1 (Pflicht ab M2-Paketen aus Studio)
+├── chapters/c1.mp3 …      MP3, 24 kHz mono 64 kbit/s
+├── visuals/v1.png …       Handy-Visual (z. B. 1600×1000)
+├── visuals/v1_drive.png … Driving Visual (800×800, kontrastreich, ≤ ~6 Wörter)
+└── cover.png              optional
+```
+
+## `manifest.json`
+
+```json
+{
+  "formatVersion": 1,
+  "id": "ab730",
+  "title": "AB-730 · KI im Arbeitsalltag",
+  "subtitle": "Auszug",
+  "language": "de-DE",
+  "version": "1.0.0",
+  "source": { "url": "https://learn.microsoft.com/…", "title": "…", "license": "CC BY 4.0", "attribution": "Microsoft Learn" },
+  "cover": "cover.png",
+  "chapters": [{
+    "id": "c1", "title": "…", "audio": "chapters/c1.mp3", "durationMs": 38500,
+    "segments": [{ "id": "c1-s1", "text": "…", "startMs": 0, "endMs": 7210 }],
+    "keyTakeaways": ["…", "…", "…"]
+  }],
+  "visuals": [{
+    "id": "v1", "kind": "diagram", "title": "…", "image": "visuals/v1.png", "drivingImage": "visuals/v1_drive.png",
+    "caption": "…", "segmentIds": ["c1-s1"], "sourceUrl": "https://learn.microsoft.com/…"
+  }],
+  "files": { "chapters/c1.mp3": "<sha256 hex>", "visuals/v1.png": "<sha256 hex>" }
+}
+```
+
+`kind` hat einen der Werte `diagram`, `termCard`, `comparison`, `image` oder `takeaway`.
+
+## `cues.json`
+
+```json
+{ "chapters": { "c1": [ { "visualId": "v1", "startMs": 0, "endMs": 14000 } ] } }
+```
+
+Cues sind **halboffene** Intervalle `[startMs, endMs)`. Bei Überlappung gewinnt der zuletzt sortierte Cue (sortiert nach Start). Studio erzeugt Cues aus den Segment-Zeitmarken der Visuals: Ein Cue reicht vom Start des ersten bis zum Ende des letzten referenzierten Segments.
+
+## Validierungsregeln (App)
+
+`ManifestParser` und `PackageImporter` lehnen ein Paket ab, wenn eine der folgenden Regeln verletzt ist:
+
+| Regel | Grenze |
+|---|---|
+| `formatVersion` | genau `1` |
+| IDs (Kurs, Kapitel, Segment, Visual) | `[A-Za-z0-9_-]{1,64}`, eindeutig; Segment-IDs kurstweit eindeutig |
+| Pfade | relativ, `^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\.ext`, kein `.`/`..`; Audio: `mp3`, Bilder: `png`, `webp`, `jpg` |
+| Texte | max. 20 000 Zeichen, **kein Markup** (`<tag`) |
+| URLs (`source.url`, `sourceUrl`) | nur `https://` |
+| Zeitbereiche | `0 ≤ start < end ≤ durationMs` für Segmente und Cues |
+| Referenzen | Visuals → existierende Segmente; Cues → existierende Kapitel und Visuals |
+| Integrität | jede referenzierte Datei steht in `files` und ihr SHA-256 stimmt |
+| ZIP | nur Meta-Dateien und gelistete Medien; ≤ 2 000 Einträge, ≤ 200 MiB pro Eintrag, ≤ 4 MiB pro JSON, ≤ 1 GiB gesamt (beim Entpacken gezählt) |
+| Zip-Slip | Pfad-Whitelist plus Prüfung des kanonischen Pfads |
+| Atomarität | Entpacken in ein Staging-Verzeichnis; erst nach erfolgreicher Validierung wird es an den Zielort verschoben (Update ersetzt den alten Stand) |
+
+## Signatur (ab M2)
+
+`signature.ed25519` enthält eine Ed25519-Signatur (Base64) über den SHA-256 von `manifest.json`. Da das Manifest die Hashes aller Mediendateien enthält, deckt sie damit das ganze Paket ab. Der öffentliche Schlüssel von Studio wird beim Pairing (QR-Code) übertragen und in der App gespeichert. In M1 wird die Datei toleriert, aber noch nicht geprüft. Die Prüfung kommt mit M3 (Pairing).
+
+## Versionierung
+
+- Ändert sich das Format inkompatibel, wird `formatVersion` erhöht. Die App lehnt unbekannte Versionen ab.
+- Unbekannte JSON-Felder werden ignoriert. So sind additive Erweiterungen innerhalb von v1 möglich.
+- `version` ist die Inhaltsversion. Ein Re-Import mit gleicher `id` ersetzt den Kurs, der Fortschritt bleibt erhalten.

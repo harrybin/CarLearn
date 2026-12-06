@@ -1,0 +1,67 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+val ciVersionName =
+    providers
+        .environmentVariable("GITHUB_REF_NAME")
+        .orNull
+        ?.takeIf { it.startsWith("v") }
+        ?.removePrefix("v")
+
+android {
+    namespace = "de.harrybin.carlearn"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "de.harrybin.carlearn"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = ciVersionCode ?: 1
+        versionName = ciVersionName ?: "0.1.0-dev"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("CARLEARN_KEYSTORE_PATH")
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("CARLEARN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CARLEARN_KEY_ALIAS")
+                keyPassword = System.getenv("CARLEARN_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (System.getenv("CARLEARN_KEYSTORE_PATH") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    androidResources { noCompress += "clpkg" }
+}
+
+dependencies {
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:playback"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:player"))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+}

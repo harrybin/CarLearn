@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CarLearn logo, source: docs/design/logo.svg (108x108 adaptive-icon grid) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,36a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" android:strokeColor="#FF000000" android:strokeWidth="5" />
+    <path android:pathData="M54,53a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" android:fillColor="#FF000000" />
+    <path android:pathData="M38,55L38,61M42,51L42,65M46,54L46,62M62,54L62,62M66,51L66,65M70,55L70,61" android:strokeColor="#FF000000" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M54,63L54,78" android:strokeColor="#FF000000" android:strokeWidth="4" android:strokeLineCap="round" />
+    <path android:pathData="M54,22L76,30L54,38L32,30Z" android:fillColor="#FF000000" />
+    <path android:pathData="M44,34L44,39Q54,43 64,39L64,34L54,38Z" android:fillColor="#FF000000" />
+    <path android:pathData="M72,31.5L72,41" android:strokeColor="#FF000000" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <path android:pathData="M72,40.2a1.8,1.8 0,1 1,0 3.6a1.8,1.8 0,1 1,0 -3.6z" android:fillColor="#FF000000" /></vector>
+

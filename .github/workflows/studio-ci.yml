@@ -1,0 +1,50 @@
+name: studio-ci
+
+on:
+  pull_request:
+    paths: ["studio/**", ".github/workflows/studio-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["studio/**", ".github/workflows/studio-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: studio
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: studio/uv.lock
+
+      - name: Install (locked)
+        run: uv sync --locked
+
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Mypy (strict)
+        run: uv run mypy
+
+      - name: Pytest (fake Copilot, fixtures – no network)
+        run: uv run pytest

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500" role="img" aria-label="CarLearn Feature Graphic">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E1A2B"/>
+      <stop offset="1" stop-color="#132a44"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="url(#bg)"/>
+  <!-- Schallwellen-Hintergrund -->
+  <g stroke="#19C3B1" stroke-opacity="0.18" stroke-width="10" stroke-linecap="round">
+    <line x1="560" y1="300" x2="560" y2="360"/><line x1="600" y1="270" x2="600" y2="390"/>
+    <line x1="640" y1="240" x2="640" y2="420"/><line x1="680" y1="280" x2="680" y2="380"/>
+    <line x1="720" y1="310" x2="720" y2="350"/><line x1="760" y1="260" x2="760" y2="400"/>
+    <line x1="800" y1="230" x2="800" y2="430"/><line x1="840" y1="270" x2="840" y2="390"/>
+    <line x1="880" y1="300" x2="880" y2="360"/><line x1="920" y1="285" x2="920" y2="375"/>
+    <line x1="960" y1="310" x2="960" y2="350"/>
+  </g>
+  <!-- Logo -->
+  <g transform="translate(60 100) scale(2.8)">
+    <circle cx="54" cy="58" r="22" fill="none" stroke="#19C3B1" stroke-width="5"/>
+    <circle cx="54" cy="58" r="5" fill="#19C3B1"/>
+    <g stroke="#19C3B1" stroke-width="2.6" stroke-linecap="round">
+      <line x1="38" y1="55" x2="38" y2="61"/><line x1="42" y1="51" x2="42" y2="65"/><line x1="46" y1="54" x2="46" y2="62"/>
+      <line x1="62" y1="54" x2="62" y2="62"/><line x1="66" y1="51" x2="66" y2="65"/><line x1="70" y1="55" x2="70" y2="61"/>
+    </g>
+    <line x1="54" y1="63" x2="54" y2="78" stroke="#19C3B1" stroke-width="4" stroke-linecap="round"/>
+    <path d="M54 22 L76 30 L54 38 L32 30 Z" fill="#FFC845"/>
+    <path d="M44 34 L44 39 Q54 43 64 39 L64 34 L54 38 Z" fill="#E0A800"/>
+    <line x1="72" y1="31.5" x2="72" y2="41" stroke="#FFC845" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="72" cy="42" r="1.8" fill="#FFC845"/>
+  </g>
+  <text x="400" y="200" font-family="Atkinson Hyperlegible, Inter, Segoe UI, Arial, sans-serif" font-size="92" font-weight="700" fill="#E8EEF5">Car<tspan fill="#19C3B1">Learn</tspan></text>
+  <text x="404" y="262" font-family="Atkinson Hyperlegible, Inter, Segoe UI, Arial, sans-serif" font-size="34" fill="#B4C2D3">Zertifikate lernen – unterwegs hören,</text>
+  <text x="404" y="306" font-family="Atkinson Hyperlegible, Inter, Segoe UI, Arial, sans-serif" font-size="34" fill="#B4C2D3">zu Hause verstehen.</text>
+  <rect x="404" y="340" width="230" height="44" rx="22" fill="#FFC845"/>
+  <text x="519" y="370" text-anchor="middle" font-family="Atkinson Hyperlegible, Inter, Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#0E1A2B">für Android Auto</text>
+</svg>

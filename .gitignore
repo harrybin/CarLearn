@@ -1,0 +1,42 @@
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+local.properties
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+.externalNativeBuild/
+.cxx/
+
+# Signing / secrets – never commit
+keystore.properties
+*.jks
+*.keystore
+play-service-account.json
+google-services.json
+.env
+
+# IDE
+.idea/
+*.iml
+.vs/
+.vscode/
+*.user
+
+# Python (studio/, tools/)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
