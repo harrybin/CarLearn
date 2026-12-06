@@ -30,7 +30,22 @@ CarLearn ist eine **Media-App** für Android Auto. Die Oberfläche im Auto rende
 
 ## Test mit der Desktop Head Unit (DHU)
 
-Die DHU-Prüfung gehört zur Definition of Done. **Stand M1: Die DHU wurde in dieser Umgebung noch nicht ausgeführt.** Es gab weder ein verbundenes Gerät noch einen Emulator mit Play-Diensten. Die Logik dahinter (Browse-Baum, Suche, Cue-Wechsel) ist per Unit-Test abgedeckt. Die Prüfung im Auto steht noch aus.
+Die DHU-Prüfung gehört zur Definition of Done.
+
+**Ergebnis M1 (06.12.2026):** DHU 2.0 (Windows), Pixel 9 Pro mit Android 17 und Android Auto 18.2, Debug-Build per USB/ADB, 1280×720. Geprüft wurden Launcher, Browse-Baum, Wiedergabe des AB-730-Pakets, Artwork-Wechsel je Cue, automatischer Kapitelwechsel und „Weiterhören“. Dabei fiel ein Fehler auf: „Weiterhören“ blieb nach dem Abspielen leer, weil Android Auto Browse-Ergebnisse cached. Der Service meldet jetzt `notifyChildrenChanged("continue")`, sobald das zuletzt gehörte Kapitel wechselt. Das ist in der DHU nachgeprüft. Offene Punkte stehen unten in der Checkliste.
+
+### Canvas-Extension „Android Auto“
+
+Unter `.github/extensions/android-auto/` liegt eine Canvas-Extension für die GitHub-Copilot-App (übernommen aus alfather, harrybin/alfatherapp#17). Sie startet und stoppt die DHU mit wählbarer Auflösung, DPI und Eingabe (Touch, Dreh-Drück-Steller oder beides). Sie richtet `adb forward tcp:5277` ein und sendet Debug-Befehle (Home, Zurück, Tag/Nacht, Fahrbeschränkungen, Audio-/Video-Fokus, Mikrofon). CarLearn-spezifisch zeigt sie an, ob `de.harrybin.carlearn` installiert ist, und öffnet die App per `am start` auf dem Handy (`.MainActivity`). Paket-, Activity- und Service-Namen stehen in `settings.mjs` (`app`).
+
+```powershell
+cd .github\extensions\android-auto
+node --test settings.test.mjs
+```
+
+Voraussetzungen: `adb` im `PATH`, DHU im SDK und genau ein freigegebenes Gerät.
+
+### Manuell
 
 1. Android Studio → SDK Manager → SDK Tools → **Android Auto Desktop Head Unit Emulator** installieren.
 2. Auf dem Handy: Android-Auto-Einstellungen → mehrfach auf „Version“ tippen → **Entwicklereinstellungen** → „Unbekannte Quellen“ aktivieren → Menü „Server für Haupteinheit starten“.
@@ -39,18 +54,22 @@ Die DHU-Prüfung gehört zur Definition of Done. **Stand M1: Die DHU wurde in di
 
    ```powershell
    adb forward tcp:5277 tcp:5277
-   & "$env:LOCALAPPDATA\Android\Sdk\extras\google\auto\desktop-head-unit.exe"
+   & "$env:LOCALAPPDATA\Android\Sdk\extras\google\auto\desktop-head-unit.exe" --adb
    ```
+
+   In der DHU-Konsole erzeugt `screenshot <datei>.png` einen Screenshot. Vor dem Teilen die Kartenhälfte wegschneiden, denn sie zeigt den Standort.
 
 ## Checkliste (Driver Distraction & Media-Qualität)
 
-- [ ] CarLearn erscheint im Launcher der DHU mit Logo und Namen.
-- [ ] Browse: Wurzel → Weiterhören / Kurse → Kapitel; maximal 4 Ebenen, kurze Titel.
-- [ ] Ein Kapitel startet ohne Handy-Interaktion; Play/Pause, ±15 s und Seek funktionieren.
-- [ ] Das Artwork wechselt passend zu den Cues (Kapitel 1: v1 → v2 → v3 …) und bleibt gut lesbar, auch im Nachtmodus.
-- [ ] Kein Lauftext und keine langen Texte auf dem Auto-Display.
-- [ ] Die Custom Actions Lesezeichen und „Merksatz wiederholen“ funktionieren (Lesezeichen erscheint am Handy).
-- [ ] Sprachsuche: „Spiele Kapitel 3 in CarLearn“ und „Spiele Prompts in CarLearn“.
-- [ ] Nach einem Neustart der App setzt „Weiterhören“ an der letzten Position fort.
+Stand: DHU-Lauf am 06.12.2026, [x] = in der DHU geprüft.
+
+- [x] CarLearn erscheint im Launcher der DHU mit Logo und Namen.
+- [x] Browse: Wurzel → Weiterhören / Kurse → Kapitel; maximal 4 Ebenen, kurze Titel.
+- [x] Ein Kapitel startet ohne Handy-Interaktion; Play/Pause funktioniert, am Kapitelende geht es automatisch weiter. (±15 s und Seek noch nicht manuell geprüft.)
+- [x] Das Artwork wechselt passend zu den Cues (Kapitel 1: „Prompt, Modell, Antwort“ → „Stark, aber immer prüfen“) und ist gut lesbar. (Nachtmodus noch offen.)
+- [x] Kein Lauftext und keine langen Texte auf dem Auto-Display.
+- [ ] Die Custom Actions Lesezeichen und „Merksatz wiederholen“ funktionieren (Lesezeichen erscheint am Handy). Beide Schaltflächen werden angezeigt; die Wirkung ist noch nicht geprüft.
+- [ ] Sprachsuche: „Spiele Kapitel 3 in CarLearn“ und „Spiele Prompts in CarLearn“. Die DHU kann keine echte Spracheingabe simulieren; die Logik ist per Unit-Test abgedeckt.
+- [x] Nach einem Neustart der App setzt „Weiterhören“ an der letzten Position fort; die Liste aktualisiert sich beim Kapitelwechsel.
 - [ ] Audio-Fokus: Navigationsansagen ducken die Wiedergabe, ein Anruf pausiert sie.
 - [ ] Bei einem Fehler (Paket fehlt) erscheint eine verständliche Fehlermeldung statt eines Absturzes.

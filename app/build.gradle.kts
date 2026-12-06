@@ -28,6 +28,8 @@ android {
             val storePath = System.getenv("CARLEARN_KEYSTORE_PATH")
             if (storePath != null) {
                 storeFile = file(storePath)
+                // Upload key is a PKCS#12 store (.p12); JKS only if explicitly requested.
+                storeType = System.getenv("CARLEARN_KEYSTORE_TYPE") ?: "pkcs12"
                 storePassword = System.getenv("CARLEARN_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("CARLEARN_KEY_ALIAS")
                 keyPassword = System.getenv("CARLEARN_KEY_PASSWORD")

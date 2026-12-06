@@ -117,7 +117,7 @@ Ziel: ≥ 80 % Abdeckung in `core:*` und `carlearn_studio`, Cue-Engine 100 %.
 6. Danach Closed Testing und ggf. Production.
 
 ## 10. Dokumentation
-README (Banner, Features, Screenshots, Installation); `docs/architecture.md`, `docs/content-pipeline.md`, `docs/package-format.md`, `docs/android-auto.md`, `docs/studio.md`, `docs/release.md`, `docs/privacy.md`, `SECURITY.md`, `CONTRIBUTING.md`; `.github/copilot-instructions.md`, `.github/skills/` (android-security-review, devcontainer, ai-guardrails); ADRs `docs/adr/` 001 Tech-Stack, 002 Lokale Python-Pipeline ohne Server-Dienste, 003 Visuals im Auto, 004 Offline-TTS sherpa-onnx/Piper + MP3 mit LAME.
+README (Banner, Features, Screenshots, Installation); `docs/architecture.md`, `docs/content-pipeline.md`, `docs/package-format.md`, `docs/android-auto.md`, `docs/studio.md`, `docs/release.md`, `docs/privacy.md`, `SECURITY.md`, `CONTRIBUTING.md`; `.github/copilot-instructions.md`, `.github/skills/` (android-security-review, devcontainer, ai-guardrails, play-release-setup); ADRs `docs/adr/` 001 Tech-Stack, 002 Lokale Python-Pipeline ohne Server-Dienste, 003 Visuals im Auto, 004 Offline-TTS sherpa-onnx/Piper + MP3 mit LAME.
 
 ## 11. Roadmap
 | # | Meilenstein | Ergebnis |
