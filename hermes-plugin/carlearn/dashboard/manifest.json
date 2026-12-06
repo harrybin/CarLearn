@@ -1,0 +1,9 @@
+{
+  "name": "carlearn",
+  "label": "CarLearn",
+  "icon": "Headphones",
+  "version": "0.1.0",
+  "tab": { "path": "/carlearn", "hidden": true },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

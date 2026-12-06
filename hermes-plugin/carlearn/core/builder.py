@@ -1,0 +1,218 @@
+"""Runs the Studio pipeline in its own interpreter (uv venv on the data volume) via ``runner.py``.
+
+Why a subprocess: Hermes' venv is sealed, Studio needs Python 3.12 plus heavy native deps
+(sherpa-onnx, lameenc, Copilot SDK), a crash must not take the gateway down, and the child
+gets a minimal environment instead of every Hermes secret.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+RUNNER = Path(__file__).with_name("runner.py")
+COPILOT_TOKEN_ENV = "COPILOT_GITHUB_TOKEN"  # noqa: S105 - env var name, not a secret
+_BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
+_TOKEN_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|Bearer\s+\S+)")
+
+
+@dataclass(frozen=True)
+class ProgressUpdate:
+    stage: str
+    progress: int
+    message: str
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+class BuildCancelledError(BuildError):
+    pass
+
+
+LlmHandler = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+class Builder(Protocol):
+    def build(
+        self,
+        url: str,
+        language: str,
+        out_dir: Path,
+        progress: Callable[[ProgressUpdate], None],
+        cancel: threading.Event,
+    ) -> Path: ...
+
+
+def redact(text: str) -> str:
+    return _TOKEN_RE.sub("***", text)
+
+
+def default_studio_python() -> str | None:
+    """Locate the interpreter that has ``carlearn_studio`` installed."""
+    candidates = [
+        Path.home() / ".local/share/uv/tools/carlearn-studio/bin/python",
+        Path.home() / ".local/share/uv/tools/carlearn-studio/Scripts/python.exe",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    if importlib.util.find_spec("carlearn_studio") is not None:
+        return sys.executable
+    return None
+
+
+class SubprocessBuilder:
+    def __init__(
+        self,
+        python: str | None,
+        timeout_seconds: float,
+        secrets: dict[str, str] | None = None,
+        extra_env: tuple[str, ...] = (),
+        llm: LlmHandler | None = None,
+        runner: Path = RUNNER,
+    ) -> None:
+        self.python = python
+        self.timeout_seconds = timeout_seconds
+        self.secrets = dict(secrets or {})
+        self.extra_env = extra_env
+        self.llm = llm
+        self.runner = runner
+
+    def environment(self) -> dict[str, str]:
+        env = {k: os.environ[k] for k in (*_BASE_ENV, *self.extra_env) if k in os.environ}
+        env.update({k: v for k, v in self.secrets.items() if v})
+        env["PYTHONUNBUFFERED"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        return env
+
+    def build(
+        self,
+        url: str,
+        language: str,
+        out_dir: Path,
+        progress: Callable[[ProgressUpdate], None],
+        cancel: threading.Event,
+    ) -> Path:
+        if not self.python:
+            raise BuildError(
+                "CarLearn Studio ist nicht installiert (studio_python nicht gefunden). Siehe docs/hermes.md."
+            )
+        command = [self.python, str(self.runner), "--url", url, "--language", language, "--out", str(out_dir)]
+        if self.llm is not None:
+            command.append("--llm-bridge")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        log_path = out_dir / "build.log"
+        with log_path.open("w", encoding="utf-8", errors="replace") as log:
+            process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+                command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=log,
+                env=self.environment(),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                cwd=str(out_dir),
+            )
+            timed_out = threading.Event()
+            watchdog = threading.Thread(target=self._watch, args=(process, cancel, timed_out), daemon=True)
+            watchdog.start()
+            result, error = self._pump(process, progress)
+            process.wait()
+        if cancel.is_set():
+            raise BuildCancelledError("Abgebrochen.")
+        if timed_out.is_set():
+            raise BuildError(f"Zeitlimit von {int(self.timeout_seconds // 60)} Minuten überschritten.")
+        if error or result is None or process.returncode != 0:
+            detail = error or _tail(log_path) or f"Exit-Code {process.returncode}"
+            raise BuildError(redact(detail)[:1000])
+        package = Path(result)
+        if not package.is_absolute():
+            package = out_dir / package
+        package = package.resolve()
+        if out_dir.resolve() not in package.parents or not package.is_file():
+            raise BuildError("Pipeline lieferte keinen gültigen Paketpfad.")
+        return package
+
+    def _watch(self, process: subprocess.Popen[str], cancel: threading.Event, timed_out: threading.Event) -> None:
+        deadline = time.monotonic() + self.timeout_seconds
+        while process.poll() is None:
+            if cancel.is_set() or time.monotonic() > deadline:
+                if not cancel.is_set():
+                    timed_out.set()
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                return
+            time.sleep(0.5)
+
+    def _pump(
+        self, process: subprocess.Popen[str], progress: Callable[[ProgressUpdate], None]
+    ) -> tuple[str | None, str | None]:
+        assert process.stdout is not None  # noqa: S101 - Popen contract
+        result: str | None = None
+        error: str | None = None
+        for line in process.stdout:
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(message, dict):
+                continue
+            kind = message.get("type")
+            if kind == "progress":
+                with contextlib.suppress(Exception):
+                    progress(
+                        ProgressUpdate(
+                            stage=str(message.get("stage", ""))[:64],
+                            progress=max(0, min(100, int(message.get("progress", 0)))),
+                            message=redact(str(message.get("message", "")))[:300],
+                        )
+                    )
+            elif kind == "llm":
+                self._answer_llm(process, message)
+            elif kind == "result":
+                result = str(message.get("package_path", ""))
+            elif kind == "error":
+                error = str(message.get("message", "Unbekannter Fehler"))
+        return result, error
+
+    def _answer_llm(self, process: subprocess.Popen[str], message: dict[str, Any]) -> None:
+        reply: dict[str, Any] = {"type": "llm_result", "id": message.get("id")}
+        try:
+            if self.llm is None:
+                raise BuildError("Keine LLM-Bridge konfiguriert.")
+            request = message.get("request")
+            if not isinstance(request, dict):
+                raise BuildError("Ungültige LLM-Anfrage.")
+            reply["result"] = self.llm(request)
+        except Exception as exc:
+            reply["error"] = redact(str(exc))[:500]
+        if process.stdin is not None:
+            with contextlib.suppress(OSError):
+                process.stdin.write(json.dumps(reply) + "\n")
+                process.stdin.flush()
+
+
+def _tail(path: Path, lines: int = 5) -> str:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            return " | ".join(line.strip() for line in deque(handle, maxlen=lines) if line.strip())
+    except OSError:
+        return ""

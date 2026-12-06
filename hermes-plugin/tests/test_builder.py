@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import sys
+import textwrap
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from carlearn.core.builder import (
+    BuildCancelledError,
+    BuildError,
+    ProgressUpdate,
+    SubprocessBuilder,
+    default_studio_python,
+    redact,
+)
+
+FAKE_PIPELINE = textwrap.dedent(
+    """
+    import time
+    import zipfile
+    from dataclasses import dataclass
+    from pathlib import Path
+
+
+    @dataclass
+    class Event:
+        stage: str
+        progress: int
+        message: str
+
+
+    @dataclass
+    class Result:
+        package_path: Path
+
+
+    def build_package(url, language, out_dir, *, progress=None, cancel=None, llm=None):
+        print("noise on stdout must not break the protocol")
+        progress(Event("crawl", 20, "Seiten laden"))
+        if "fail" in url:
+            raise RuntimeError("Token ghp_abcdefghijklmnopqrstuvwxyz0123 abgelehnt")
+        if "slow" in url:
+            for _ in range(200):
+                if cancel.is_set():
+                    raise RuntimeError("cancelled")
+                time.sleep(0.05)
+        if "escape" in url:
+            return Result(Path(out_dir).parent / "elsewhere.clpkg")
+        if llm is not None:
+            answer = llm("Fasse zusammen", "Text", {"type": "object"})
+            progress(Event("llm", 50, str(answer["parsed"]["ok"])))
+        out = Path(out_dir) / "course.clpkg"
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("manifest.json", "{}")
+        return Result(out)
+    """
+)
+
+
+@pytest.fixture
+def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    package = tmp_path / "site" / "carlearn_studio"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "pipeline.py").write_text(FAKE_PIPELINE, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "site"))
+    return tmp_path
+
+
+def _build(
+    builder: SubprocessBuilder, url: str, out: Path, cancel: threading.Event | None = None
+) -> tuple[Path, list[ProgressUpdate]]:
+    updates: list[ProgressUpdate] = []
+    path = builder.build(url, "de", out, updates.append, cancel or threading.Event())
+    return path, updates
+
+
+def _builder(**kwargs: Any) -> SubprocessBuilder:
+    return SubprocessBuilder(
+        python=sys.executable, timeout_seconds=60, extra_env=("PYTHONPATH", "SYSTEMROOT"), **kwargs
+    )
+
+
+def test_successful_build(studio: Path) -> None:
+    path, updates = _build(_builder(), "https://learn.microsoft.com/de-de/x", studio / "out")
+    assert path == (studio / "out" / "course.clpkg").resolve()
+    assert updates == [ProgressUpdate("crawl", 20, "Seiten laden")]
+    assert "noise" in (studio / "out" / "build.log").read_text(encoding="utf-8")
+
+
+def test_llm_bridge_roundtrip(studio: Path) -> None:
+    requests: list[dict[str, Any]] = []
+
+    def llm(request: dict[str, Any]) -> dict[str, Any]:
+        requests.append(request)
+        return {"text": "{}", "parsed": {"ok": "ja"}}
+
+    _path, updates = _build(_builder(llm=llm), "https://learn.microsoft.com/de-de/x", studio / "out")
+    assert requests == [{"instructions": "Fasse zusammen", "input": "Text", "json_schema": {"type": "object"}}]
+    assert updates[-1] == ProgressUpdate("llm", 50, "ja")
+
+
+def test_llm_bridge_error_is_reported(studio: Path) -> None:
+    def llm(_request: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("provider down")
+
+    with pytest.raises(BuildError, match="provider down"):
+        _build(_builder(llm=llm), "https://learn.microsoft.com/de-de/x", studio / "out")
+
+
+def test_pipeline_error_is_redacted(studio: Path) -> None:
+    with pytest.raises(BuildError) as info:
+        _build(_builder(), "https://learn.microsoft.com/fail", studio / "out")
+    assert "ghp_" not in str(info.value)
+    assert "***" in str(info.value)
+
+
+def test_result_outside_out_dir_is_rejected(studio: Path) -> None:
+    with pytest.raises(BuildError, match="Paketpfad"):
+        _build(_builder(), "https://learn.microsoft.com/escape", studio / "out")
+
+
+def test_cancel_and_timeout(studio: Path) -> None:
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    with pytest.raises(BuildCancelledError):
+        _build(_builder(), "https://learn.microsoft.com/slow", studio / "c", cancel)
+    slow = SubprocessBuilder(python=sys.executable, timeout_seconds=0.5, extra_env=("PYTHONPATH", "SYSTEMROOT"))
+    with pytest.raises(BuildError, match="Zeitlimit"):
+        _build(slow, "https://learn.microsoft.com/slow", studio / "t")
+
+
+def test_missing_studio(tmp_path: Path) -> None:
+    with pytest.raises(BuildError, match="nicht installiert"):
+        SubprocessBuilder(python=None, timeout_seconds=1).build("u", "de", tmp_path, lambda _u: None, threading.Event())
+    with pytest.raises(BuildError, match="carlearn_studio ist nicht installiert"):
+        _build(SubprocessBuilder(python=sys.executable, timeout_seconds=30), "https://x", tmp_path / "o")
+
+
+def test_hermes_backend_requires_llm_parameter(studio: Path) -> None:
+    pipeline = studio / "site" / "carlearn_studio" / "pipeline.py"
+    pipeline.write_text(FAKE_PIPELINE.replace(", llm=None", ""), encoding="utf-8")
+    with pytest.raises(BuildError, match="model_backend=hermes"):
+        _build(_builder(llm=lambda r: r), "https://learn.microsoft.com/x", studio / "out")
+
+
+def test_environment_is_minimal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "leak")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy")
+    secrets = {"COPILOT_GITHUB_TOKEN": "token-value", "EMPTY": ""}
+    env = SubprocessBuilder("py", 1, secrets=secrets, extra_env=("HTTPS_PROXY",)).environment()
+    assert "OPENAI_API_KEY" not in env
+    assert env["HTTPS_PROXY"] == "http://proxy"
+    assert env["COPILOT_GITHUB_TOKEN"] == "token-value"
+    assert "EMPTY" not in env
+
+
+def test_redact_and_default_python() -> None:
+    assert redact("x github_pat_ABCDEFGHIJKLMNOPQRSTUV_123 Bearer abc.def") == "x *** ***"
+    found = default_studio_python()
+    assert found is None or Path(found).exists()
