@@ -150,3 +150,41 @@ adb shell run-as de.harrybin.carlearn cat files/live-result.json
 Mit `-e jobId <id>` kann der technische Import-/Playback-Teil nach einem
 unterbrochenen Test mit der bereits gespeicherten Paarung fortgesetzt werden,
 ohne einen zweiten KI-Auftrag zu erzeugen.
+
+## Reale AB-730-Verifikation (07.12.2026)
+
+Die deutsche Zertifikats-URL wurde mit dem angemeldeten echten Copilot-SDK und
+lokalem Piper/LAME verarbeitet. Der erste CLI-Lauf erzeugte 55 Kapitel,
+62 Visuals und 176,9 Minuten Audio (89.924.337 Bytes; SHA-256
+`81f0ad5fe45ea3c3639f8f2fb7cc9dc5e757008cc4914350eaef4439873dca5f`).
+
+Ein separater, vom Pixel 9 Pro über den produktiven HTTPS-Client beauftragter
+Lauf erzeugte 55 Kapitel, 61 Visuals und 151,8 Minuten Audio
+(77.557.985 Bytes; SHA-256
+`48bb82e7cddc26949ff25aabf575649c87211f3914a0cff41f0e31220e10474a`).
+Die Unterschiede sind zwei eigenständige reale KI-Ausgaben, keine verlorenen
+Kapitel. Vor der Medienphase dieses zweiten Laufs wurden ein Windows-DLL-Konflikt
+und ein zu kurzes Testzeitlimit behoben; validierte Kapitelentwürfe wurden
+wiederverwendet, keine zusätzlichen KI-Aufträge dafür angelegt.
+
+Die unabhängige Paketprüfung bestätigte Ed25519-Signatur, sämtliche Datei-Hashes
+einschließlich Cues, gültige Cue-Zeitbereiche, alle MP3s mit 24 kHz/mono/64 kbit/s
+und beide PNG-Auflösungen. Das zweite Paket verwendet die neue Visual-Palette.
+Die native ADB-Instrumentation endete mit dauerhaftem `code: 0` und bestätigte
+Fingerprint-Ablehnung bei falschem Pin, Keystore-Persistenz, Modelle/Vorschau,
+idempotente Auftragserstellung, Download, signierten Import aller 55 Kapitel,
+echte Wiedergabe und zwei mit der aktuellen Cue-Position übereinstimmende,
+unterschiedliche Media-Session-Artwork-URIs.
+
+Studio: Ruff, Formatprüfung, mypy und 122 Tests mit 89,49 % Coverage bestanden;
+Wheel gebaut. Android: `ktlintCheck`, `lintDebug`, `testDebugUnitTest`, `test`,
+`koverVerify`, `assembleDebug` und das AndroidTest-APK bestanden. Die abschließenden
+Harness-Anpassungen wurden erneut mit ktlint und AndroidTest-APK-Bau geprüft.
+
+**Noch nicht nachgewiesen:** interaktive Pairing-/WorkManager-/Benachrichtigungs-UX,
+WLAN-Transport (der Test nutzte USB-Reverse), visuelle Handy-Prüfung sowie DHU mit
+diesem echten Paket. Es wurden dafür keine Handy-/DHU-Screenshots erstellt.
+Die frühere DHU-Prüfung in [android-auto.md](android-auto.md) betrifft das
+Foundation-Beispielpaket, nicht diese generierten Pakete. Hörprobe, echte
+Visuals, technische Geräteevidenz und ein Kurzbericht liegen in der Session-Ablage;
+die vollständigen Pakete überschreiten die 64-MiB-Anhangsgrenze.
