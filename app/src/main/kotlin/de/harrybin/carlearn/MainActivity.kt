@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import de.harrybin.carlearn.core.designsystem.CarLearnTheme
 import de.harrybin.carlearn.core.playback.CarLearnGraph
+import de.harrybin.carlearn.feature.library.HermesScreen
 import de.harrybin.carlearn.feature.library.LibraryScreen
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerViewModel
@@ -88,6 +90,9 @@ private fun CarLearnRoot(studio: StudioViewModel) {
                 studio.scanFailed(cancelledByUser = (it as? MlKitException)?.errorCode == MlKitException.CODE_SCANNER_CANCELLED)
             }
     }
+    var showHermes by rememberSaveable { mutableStateOf(false) }
+    val hermes = remember(g) { (context.applicationContext as CarLearnApplication).hermes(g) }
+    val hermesState by hermes.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var libraryMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -98,7 +103,10 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             studio.importFile(uri)
         }
 
-    if (showStudio) {
+    if (showHermes) {
+        BackHandler { showHermes = false }
+        HermesScreen(state = hermesState, actions = hermes, onBack = { showHermes = false })
+    } else if (showStudio) {
         BackHandler { showStudio = false }
         StudioScreen(
             state = studioState,
@@ -157,6 +165,10 @@ private fun CarLearnRoot(studio: StudioViewModel) {
                 }
             },
             message = libraryMessage,
+            onHermes = {
+                showHermes = true
+                if (hermesState.connected) hermes.refresh()
+            },
         )
     }
 }

@@ -1,0 +1,55 @@
+name: hermes-plugin-ci
+
+on:
+  pull_request:
+    paths: ["hermes-plugin/**", ".github/workflows/hermes-plugin-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["hermes-plugin/**", ".github/workflows/hermes-plugin-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-plugin-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: hermes-plugin
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: hermes-plugin/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        run: uv run ruff check . && uv run ruff format --check .
+
+      - name: Types (mypy strict)
+        run: uv run mypy
+
+      - name: Tests (pytest, coverage >= 80 %)
+        run: uv run pytest
+
+      - name: Plugin bundle
+        run: |
+          mkdir -p dist
+          tar --exclude='__pycache__' -czf dist/carlearn-hermes-plugin.tar.gz -C . carlearn
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: carlearn-hermes-plugin
+          path: hermes-plugin/dist/carlearn-hermes-plugin.tar.gz
+          retention-days: 14

@@ -1,0 +1,76 @@
+name: carlearn
+version: 0.1.0
+manifest_version: 2
+api_version: 1
+description: "CarLearn – erzeugt aus Microsoft-Learn-Seiten signierte Hörbuch-Lernpakete (.clpkg) und stellt sie der CarLearn-App zum Download bereit."
+author: harrybin
+license: MIT
+homepage: https://github.com/harrybin/CarLearn
+tags: [learning, audiobook, android-auto, microsoft-learn]
+# The Studio pipeline runs in its own uv-managed Python 3.12 venv (sidecar); Hermes installs nothing.
+python_runtime: external
+provides_tools:
+  - carlearn_create_package
+  - carlearn_job_status
+  - carlearn_list_packages
+  - carlearn_delete_package
+capabilities:
+  - conversation.cards
+config_schema:
+  allowed_hosts:
+    type: list
+    default: ["learn.microsoft.com"]
+    label: "Erlaubte Quellen"
+    description: "Hostnamen, aus denen Lernpakete erzeugt werden dürfen. '.example.com' erlaubt auch Subdomains. Nur https."
+  model_backend:
+    type: str
+    choices: [copilot-sdk, hermes]
+    default: copilot-sdk
+    label: "KI-Backend"
+    description: "copilot-sdk: Studio nutzt das GitHub Copilot SDK/CLI im Container (Token unten). hermes: Hermes stellt die Anfrage über seinen Copilot-Provider (auxiliary.carlearn)."
+  copilot_token:
+    type: secret
+    env: CARLEARN_COPILOT_TOKEN
+    label: "GitHub-Copilot-Token"
+    description: "Fine-grained PAT mit 'Copilot Requests'-Berechtigung. Nur für model_backend=copilot-sdk."
+  studio_python:
+    type: str
+    default: ""
+    label: "Studio-Python"
+    description: "Interpreter mit installiertem carlearn_studio. Leer = ~/.local/share/uv/tools/carlearn-studio/bin/python."
+  working_directory:
+    type: str
+    default: ""
+    label: "Arbeitsverzeichnis (z. B. NAS)"
+    description: "Absoluter Pfad für Pakete, Build-Dateien und Caches. Muss existieren, .carlearn-workdir enthalten und beschreibbar sein. Leer = Plugin-Datenverzeichnis."
+  quota_mb:
+    type: int
+    default: 2048
+    label: "Speicherkontingent (MB)"
+    description: "Älteste Pakete werden gelöscht, wenn das Kontingent überschritten wird."
+  max_package_mb:
+    type: int
+    default: 500
+    label: "Maximale Paketgröße (MB)"
+  max_packages:
+    type: int
+    default: 50
+    label: "Maximale Anzahl Pakete"
+  max_concurrent_jobs:
+    type: int
+    default: 1
+    label: "Parallele Builds"
+  job_timeout_minutes:
+    type: int
+    default: 90
+    label: "Zeitlimit pro Build (Minuten)"
+  completion_card:
+    type: bool
+    default: true
+    label: "Karte bei Fertigstellung"
+    description: "Zusätzlich eine Karte im Dashboard/TUI posten, wenn ein Paket fertig ist."
+  extra_env:
+    type: list
+    default: []
+    label: "Weitere Umgebungsvariablen"
+    description: "Namen zusätzlicher Variablen, die an den Studio-Prozess weitergereicht werden (z. B. HTTPS_PROXY)."

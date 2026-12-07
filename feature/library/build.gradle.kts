@@ -17,5 +17,6 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:hermes"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.PlayCircle
@@ -62,6 +63,7 @@ fun LibraryScreen(
     onScan: () -> Unit = {},
     onDelete: (courseId: String) -> Unit = {},
     message: String? = null,
+    onHermes: (() -> Unit)? = null,
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     pendingDelete?.let { id ->
@@ -89,6 +91,11 @@ fun LibraryScreen(
             TopAppBar(
                 title = { Text("CarLearn") },
                 actions = {
+                    if (onHermes != null) {
+                        IconButton(onClick = onHermes, modifier = Modifier.testTag("hermes-source")) {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = "Hermes (NAS): Kurs erstellen und Pakete laden")
+                        }
+                    }
                     IconButton(onClick = onScan, modifier = Modifier.testTag("scanQr")) {
                         Icon(Icons.Filled.QrCodeScanner, contentDescription = "QR-Code scannen (mit Studio koppeln)")
                     }
@@ -120,7 +127,7 @@ fun LibraryScreen(
             if (courses.isEmpty()) {
                 item {
                     Text(
-                        "Noch keine Kurse. Importiere ein .clpkg-Lernpaket oder koppel CarLearn Studio.",
+                        "Noch keine Kurse. Importiere ein .clpkg-Lernpaket, koppel CarLearn Studio oder lade Pakete von Hermes.",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 24.dp),
                     )

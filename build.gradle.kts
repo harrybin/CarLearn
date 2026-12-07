@@ -22,6 +22,7 @@ dependencies {
     kover(project(":core:model"))
     kover(project(":core:data"))
     kover(project(":core:playback"))
+    kover(project(":core:hermes"))
 }
 
 kover {
@@ -29,7 +30,7 @@ kover {
         filters {
             excludes {
                 // Android framework glue is covered by instrumented/DHU tests, not JVM unit tests.
-                classes("*.CarLearnPlaybackService*", "*.ArtworkProvider*", "*.CarLearnGraph*", "*.BuildConfig", "*.R", "*.R\$*")
+                classes("*.CarLearnPlaybackService*", "*.ArtworkProvider*", "*.CarLearnGraph*", "*.AndroidHermesStore*", "*.KeystoreCipher*", "*.BuildConfig", "*.R", "*.R\$*")
             }
         }
         verify {

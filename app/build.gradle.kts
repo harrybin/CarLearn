@@ -62,6 +62,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:playback"))
+    implementation(project(":core:hermes"))
     implementation(project(":core:studio"))
     implementation(libs.androidx.work.runtime)
     implementation(libs.play.services.code.scanner)
