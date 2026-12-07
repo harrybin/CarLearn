@@ -53,6 +53,17 @@ uv sync --locked
 uv run carlearn-desktop
 ```
 
+> **Migration note (PC app ZIP up to v0.1.0-beta.2):** a ZIP downloaded with a browser
+> carries Windows' Mark-of-the-Web, and these builds fail with *"startup error: Failed to
+> resolve Python.Runtime.Loader.Initialize"*. Use the newer ZIP, or unblock the old one
+> before extracting (Properties → **Unblock**) or afterwards:
+>
+> ```powershell
+> Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\CarLearn-Studio-PC-windows-x64" | Unblock-File
+> ```
+>
+> Details: [docs/desktop.md](docs/desktop.md).
+
 For testing in Android Auto, see the [DHU guide](docs/android-auto.md#testing-with-the-desktop-head-unit-dhu).
 
 ## Project structure

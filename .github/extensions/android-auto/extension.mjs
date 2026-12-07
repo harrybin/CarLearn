@@ -61,7 +61,7 @@ await joinSession({
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         actions: [
             { name: "status", description: "Inspect the simulator, connected Android devices and whether CarLearn is installed.", handler: status },
-            { name: "launchApp", description: "Open CarLearn (de.harrybin.carlearn) on the connected phone.", handler: async () => {
+            { name: "launchApp", description: "Open CarLearn (harrybin.carlearn) on the connected phone.", handler: async () => {
                 try { return await launchApp(); } catch (error) { throw new CanvasError("launch_failed", error.message); }
             } },
             { name: "start", description: "Start the Desktop Head Unit using the connected phone and optional display settings.", inputSchema: settingsSchema, handler: async (ctx) => {

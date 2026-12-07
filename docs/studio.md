@@ -322,8 +322,8 @@ adb reverse tcp:8765 tcp:8765
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
 Get-Content "$env:LOCALAPPDATA\carlearn\pairing.uri" -Raw |
-    adb shell run-as de.harrybin.carlearn tee files/live-pairing.txt | Out-Null
-adb shell am instrument -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" de.harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
+    adb shell run-as harrybin.carlearn tee files/live-pairing.txt | Out-Null
+adb shell am instrument -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
 ```
 
 The one-time token is not in the command arguments and is not committed.
@@ -333,7 +333,7 @@ atomically stored result is in `files/live-result.json` in the private app direc
 `code: 0` means success:
 
 ```powershell
-adb shell run-as de.harrybin.carlearn cat files/live-result.json
+adb shell run-as harrybin.carlearn cat files/live-result.json
 ```
 
 With `-e jobId <id>`, the technical import/playback part can be resumed after an

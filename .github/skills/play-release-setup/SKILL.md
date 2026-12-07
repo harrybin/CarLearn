@@ -5,7 +5,7 @@ description: Set up or repair Google Play release signing and publishing for Car
 
 # Play release setup (CarLearn)
 
-Package `de.harrybin.carlearn`. Workflow `.github/workflows/release-android.yml` (tag `v*` or `workflow_dispatch`). Human-facing docs: `docs/release.md`.
+Package (applicationId) `harrybin.carlearn`; the Kotlin namespace stays `de.harrybin.carlearn`. Workflow `.github/workflows/release-android.yml` (tag `v*` or `workflow_dispatch`). Human-facing docs: `docs/release.md`.
 
 ## Hard rules
 - The upload keystore (`upload-key-portable.p12`) **never** enters the repo or a worktree. Keep it outside, `.gitignore` covers `*.p12`, `*.pfx`, `*.jks`, `*.keystore`.
@@ -42,7 +42,7 @@ gh secret list -R harrybin/CarLearn
 4. The keystore is removed in an `if: always()` step.
 
 ## Play Console onboarding (once)
-1. Create the app "CarLearn" (`de.harrybin.carlearn`) in the same developer account as alfather. **The API cannot create apps.**
+1. Create the app "CarLearn" (`harrybin.carlearn`) in the same developer account as alfather. **The API cannot create apps.**
 2. Enable Play App Signing and register the upload certificate (`keytool -exportcert -rfc -storetype PKCS12 -keystore <p12> -alias <alias>`).
 3. Users and permissions → service account `play-publisher` → add app CarLearn with release rights for test tracks.
 4. Run `release-android` once without `PLAY_SERVICE_ACCOUNT_JSON` (the upload step is then skipped), then **upload the first AAB manually** to Internal testing.

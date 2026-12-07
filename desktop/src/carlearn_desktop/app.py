@@ -7,6 +7,22 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 
+_NATIVE_SUFFIXES = {".dll", ".pyd", ".exe"}
+
+
+def unblock_bundle(root: Path) -> int:
+    """Remove Mark-of-the-Web streams from bundled native files; best effort, returns the count removed."""
+    removed = 0
+    for path in root.rglob("*"):
+        if path.suffix.lower() not in _NATIVE_SUFFIXES:
+            continue
+        try:
+            Path(f"{path}:Zone.Identifier").unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="CarLearn Studio desktop")
@@ -33,6 +49,9 @@ def main() -> None:
 
         sys.exit(run_worker(args.worker, auth_only=args.auth))
 
+    bundle = getattr(sys, "_MEIPASS", None)
+    if sys.platform == "win32" and bundle:
+        unblock_bundle(Path(bundle))
     import webview
 
     from carlearn_desktop.controller import Bridge, Controller, close_allowed
@@ -51,6 +70,11 @@ def main() -> None:
         from copilot import CopilotClient
         from PIL import ImageFont
 
+        clr_loaded = False
+        if sys.platform == "win32":
+            import clr  # type: ignore[import-untyped]  # noqa: F401  # loads Python.Runtime.dll like the webview does
+
+            clr_loaded = True
         families = []
         for bold in (False, True):
             font = _font(24, bold=bold)
@@ -74,6 +98,7 @@ def main() -> None:
                     "mp3": callable(lameenc.Encoder),
                     "fonts": families,
                     "lexiconEntries": entries,
+                    "clr": clr_loaded,
                 }
             )
         )
