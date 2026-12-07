@@ -165,9 +165,10 @@ private fun ConnectionCard(
 @Composable
 private fun NewPackageCard(
     enabled: Boolean,
-    onCreate: (String, String?) -> Unit,
+    onCreate: (String, String?, String?) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val detected = HermesLanguages.detect(url)
     val language = chosen ?: detected
@@ -197,7 +198,8 @@ private fun NewPackageCard(
                     }
                 }
             }
-            Button(onClick = { onCreate(url, language) }, enabled = enabled && url.startsWith("https://") && language != null) {
+            AuthoringNotesField(notes, { notes = it }, enabled = enabled, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { onCreate(url, language, notes) }, enabled = enabled && url.startsWith("https://") && language != null) {
                 Text("Auf Hermes erstellen")
             }
         }

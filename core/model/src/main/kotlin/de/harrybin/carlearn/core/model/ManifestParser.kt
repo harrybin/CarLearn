@@ -31,6 +31,9 @@ object ManifestParser {
     private val sha256Pattern = Regex("^[0-9a-f]{64}$")
     private val examCodePattern = Regex("^[A-Z]{2,5}-[0-9]{2,4}$")
     private const val MAX_TITLE_LENGTH = 200
+    private const val MAX_URL_LENGTH = 2048
+    private const val MAX_NOTES_LENGTH = 2000
+    private val urlForbidden = Regex("[\\s<>\"'\\\\]")
 
     val allowedAudioExtensions = setOf("mp3")
     val allowedImageExtensions = setOf("png", "webp", "jpg")
@@ -71,6 +74,15 @@ object ManifestParser {
         manifest.officialTitle?.let {
             requireText(it, "official title")
             require(it.length <= MAX_TITLE_LENGTH) { "Official title is too long" }
+        }
+        manifest.originalUrl?.let {
+            require(it.startsWith("https://") && it.length <= MAX_URL_LENGTH && !urlForbidden.containsMatchIn(it)) {
+                "Original URL must be a plain https URL"
+            }
+        }
+        manifest.authoringNotes?.let {
+            requireText(it, "authoring notes")
+            require(it.length <= MAX_NOTES_LENGTH) { "Authoring notes are too long" }
         }
         requireText(manifest.subtitle, "course subtitle")
         require(manifest.source.url.startsWith("https://")) { "Source URL must be https" }

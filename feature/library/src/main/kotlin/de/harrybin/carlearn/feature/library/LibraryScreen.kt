@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -192,6 +194,25 @@ private fun CourseCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                course.manifest.authoringNotes?.takeIf { it.isNotBlank() }?.let { notes ->
+                    Text(
+                        "Hinweise: $notes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // Phone only: the library never reaches Android Auto, which shows media items without actions.
+            course.manifest.openableUrl?.let { url ->
+                val uriHandler = LocalUriHandler.current
+                IconButton(
+                    onClick = { runCatching { uriHandler.openUri(url) } },
+                    modifier = Modifier.testTag("openOriginal-${course.id}"),
+                ) {
+                    Icon(Icons.Filled.OpenInBrowser, contentDescription = "Original öffnen")
+                }
             }
             IconButton(onClick = onDelete, modifier = Modifier.testTag("delete-${course.id}")) {
                 Icon(Icons.Filled.Delete, contentDescription = "Kurs „${course.manifest.displayTitle}“ löschen")

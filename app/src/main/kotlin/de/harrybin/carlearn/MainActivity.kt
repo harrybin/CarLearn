@@ -125,6 +125,7 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             onModels = studio::reloadModels,
             onModel = studio::selectModel,
             onLanguage = studio::selectLanguage,
+            onInstructions = studio::editInstructions,
             onFile = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/vnd.carlearn.package")) },
             onCancel = studio::cancel,
             onRetry = studio::retry,

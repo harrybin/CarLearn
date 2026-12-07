@@ -72,8 +72,9 @@ class HermesController(
     fun createPackage(
         url: String,
         language: String?,
+        instructions: String? = null,
     ) = launchTask("Auftrag wird an Hermes gesendet …") {
-        val job = repository.createJob(url.trim(), language)
+        val job = repository.createJob(url.trim(), language, instructions)
         _state.update { it.copy(activeJob = job) }
         poll(job.id)
     }

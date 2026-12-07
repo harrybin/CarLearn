@@ -142,6 +142,7 @@ interface StudioClient {
         language: String,
         model: String?,
         idempotencyKey: String,
+        instructions: String? = null,
     ): String
 
     suspend fun job(id: String): StudioJob

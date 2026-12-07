@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
+import de.harrybin.carlearn.feature.library.AuthoringNotesField
 import java.util.UUID
 
 @Composable
@@ -43,6 +44,7 @@ fun StudioScreen(
     onModels: () -> Unit,
     onModel: (String?) -> Unit,
     onLanguage: (String) -> Unit,
+    onInstructions: (String) -> Unit,
     onFile: () -> Unit,
     onCancel: (UUID) -> Unit,
     onRetry: (StudioWork) -> Unit,
@@ -134,6 +136,12 @@ fun StudioScreen(
                     preview.skills.forEach { Text(it) }
                 }
             }
+            AuthoringNotesField(
+                value = state.instructions,
+                onValueChange = onInstructions,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Button(
                 onClick = onSubmit,
                 enabled = !state.busy && state.pairedHost != null && state.preview != null,

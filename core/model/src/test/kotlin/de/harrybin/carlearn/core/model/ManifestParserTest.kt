@@ -92,6 +92,24 @@ class ManifestParserTest {
     }
 
     @Test
+    fun `keeps the original url and authoring notes and falls back to the source url`() {
+        val plain = parse()
+        assertEquals(plain.manifest.source.url, plain.manifest.openableUrl)
+        val url = "https://learn.microsoft.com/de-de/credentials/certifications/x/?practice-assessment-type=certification#prepare"
+        val course = parse(manifest().copy(originalUrl = url, authoringNotes = "Fokus auf Prüfungsfragen\nkurze Kapitel"))
+        assertEquals(url, course.manifest.openableUrl)
+        assertEquals("Fokus auf Prüfungsfragen\nkurze Kapitel", course.manifest.authoringNotes)
+    }
+
+    @Test
+    fun `rejects unsafe original urls and authoring notes`() {
+        listOf("http://learn.microsoft.com/x", "javascript:alert(1)", "https://a b", "https://x/\"><", "https://x/" + "a".repeat(2048))
+            .forEach { url -> assertThrows<InvalidPackageException> { parse(manifest().copy(originalUrl = url)) } }
+        assertThrows<InvalidPackageException> { parse(manifest().copy(authoringNotes = "<script>")) }
+        assertThrows<InvalidPackageException> { parse(manifest().copy(authoringNotes = "x".repeat(2001))) }
+    }
+
+    @Test
     fun `rejects malformed json`() {
         assertThrows<InvalidPackageException> { ManifestParser.parse("{", "{}") }
         assertThrows<InvalidPackageException> { ManifestParser.parse(Json.encodeToString(manifest()), "[]") }

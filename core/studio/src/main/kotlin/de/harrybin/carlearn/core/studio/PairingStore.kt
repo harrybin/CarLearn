@@ -32,6 +32,7 @@ data class StudioRequest(
     val submissionId: String,
     val createdAt: Long,
     val jobId: String?,
+    val instructions: String? = null,
 )
 
 /** Only authenticated ciphertext is stored on disk. The AES key is non-exportable in Android Keystore. */
@@ -112,6 +113,7 @@ class PairingStore(
                 request.model?.let { put("model", it) }
                 request.language?.let { put("language", it) }
                 request.jobId?.let { put("jobId", it) }
+                request.instructions?.let { put("instructions", it) }
                 put("fingerprint", request.fingerprint)
                 put("publicKey", request.publicKey)
                 put("submissionId", request.submissionId)
@@ -135,6 +137,7 @@ class PairingStore(
             field("submissionId") ?: error("Auftragsdaten fehlen"),
             field("createdAt")?.toLong() ?: 0,
             field("jobId"),
+            field("instructions"),
         )
     }
 

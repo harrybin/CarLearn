@@ -101,6 +101,7 @@ internal data class JobList(
 internal data class CreateJobBody(
     val url: String,
     val language: String? = null,
+    val instructions: String? = null,
 )
 
 open class HermesException(

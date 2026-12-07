@@ -81,6 +81,28 @@ class HermesClientTest {
         assertEquals("language_required", error.code)
         assertEquals("Bitte Sprache wählen.", error.message)
         assertEquals("queued", client.createJob("https://learn.microsoft.com/x", "de").state)
+        assertFalse(
+            fake.requests
+                .last()
+                .body!!
+                .utf8()
+                .contains("instructions"),
+        )
+    }
+
+    @Test
+    fun `authoring notes are trimmed sent and validated locally`() {
+        client.createJob("https://learn.microsoft.com/x", "de", "  Fokus auf Prüfungsfragen ")
+        assertTrue(
+            fake.requests
+                .last()
+                .body!!
+                .utf8()
+                .contains("\"instructions\":\"Fokus auf Prüfungsfragen\""),
+        )
+        val sent = fake.requests.size
+        assertThrows(IllegalArgumentException::class.java) { client.createJob("https://learn.microsoft.com/x", "de", "<b>x</b>") }
+        assertEquals(sent, fake.requests.size)
     }
 
     @Test

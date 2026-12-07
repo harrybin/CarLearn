@@ -71,6 +71,7 @@ class StudioWorker(
                                 inputData.getString("language") ?: error("Sprache fehlt"),
                                 inputData.getString("model"),
                                 inputData.getString("submissionId") ?: id.toString(),
+                                inputData.getString("instructions"),
                             ).also { withContext(Dispatchers.IO) { store.saveJobId(id.toString(), it) } }
                 val deadline = System.nanoTime() + 8L * 60 * 1_000_000_000
                 while (true) {

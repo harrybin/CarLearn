@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import de.harrybin.carlearn.core.model.AuthoringNotes
 import de.harrybin.carlearn.core.studio.PairingPayload
 import de.harrybin.carlearn.core.studio.PairingScan
 import de.harrybin.carlearn.core.studio.PairingStore
@@ -42,6 +43,7 @@ data class StudioUiState(
     val models: List<StudioModel> = emptyList(),
     val model: String? = null,
     val language: String? = null,
+    val instructions: String = "",
     val busy: Boolean = false,
     val error: String? = null,
     val routeRequest: Int = 0,
@@ -114,6 +116,10 @@ class StudioViewModel(
 
     fun selectModel(value: String?) {
         mutableState.value = mutableState.value.copy(model = value)
+    }
+
+    fun editInstructions(value: String) {
+        mutableState.value = mutableState.value.copy(instructions = value.take(AuthoringNotes.MAX_LENGTH), error = null)
     }
 
     fun selectLanguage(value: String) {
@@ -218,7 +224,7 @@ class StudioViewModel(
             require(mutableState.value.language in setOf("de", "en")) { "Bitte eine Hörbuchsprache wählen" }
             val preview = mutableState.value.preview ?: error("Bitte zuerst die Kursvorschau laden")
             require(preview.sourceUrl == url && preview.language == mutableState.value.language) { "Bitte die aktuelle Kursvorschau laden" }
-            enqueue(url = url)
+            enqueue(url = url, instructions = AuthoringNotes.normalize(mutableState.value.instructions))
         }
 
     fun preview() =
@@ -267,6 +273,7 @@ class StudioViewModel(
         language: String? = mutableState.value.language,
         jobId: String? = null,
         submissionId: String? = null,
+        instructions: String? = null,
     ) {
         val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
         val networkType = if (file == null) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
@@ -283,6 +290,7 @@ class StudioViewModel(
                 submissionId ?: UUID.randomUUID().toString(),
                 System.currentTimeMillis(),
                 jobId,
+                instructions,
             )
         val request =
             OneTimeWorkRequestBuilder<StudioWorker>()
@@ -297,6 +305,7 @@ class StudioViewModel(
                         "publicKey" to metadata.publicKey,
                         "jobId" to jobId,
                         "submissionId" to metadata.submissionId,
+                        "instructions" to instructions,
                     ),
                 ).setConstraints(
                     Constraints
@@ -341,6 +350,7 @@ class StudioViewModel(
                 language = request.language,
                 jobId = jobId,
                 submissionId = if (sameStudio) request.submissionId else null,
+                instructions = request.instructions,
             )
         }
 

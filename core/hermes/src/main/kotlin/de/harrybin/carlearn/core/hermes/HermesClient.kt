@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.AuthoringNotes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -52,8 +53,12 @@ class HermesClient(
     fun createJob(
         url: String,
         language: String?,
+        instructions: String? = null,
     ): RemoteJob {
-        val body = json.encodeToString(CreateJobBody.serializer(), CreateJobBody(url, language)).toRequestBody(JSON)
+        val body =
+            json
+                .encodeToString(CreateJobBody.serializer(), CreateJobBody(url, language, AuthoringNotes.normalize(instructions)))
+                .toRequestBody(JSON)
         return authed({ Request.Builder().url(api("jobs")).post(body) }) { json.decodeFromString(it.body.string()) }
     }
 

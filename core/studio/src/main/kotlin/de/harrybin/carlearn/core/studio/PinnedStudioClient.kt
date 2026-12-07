@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.studio
 
+import de.harrybin.carlearn.core.model.AuthoringNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -159,14 +160,17 @@ class PinnedStudioClient(
         language: String,
         model: String?,
         idempotencyKey: String,
+        instructions: String?,
     ): String {
         validateSourceUrl(url)
+        val notes = AuthoringNotes.normalize(instructions)
         require(language in setOf("de", "en")) { "Bitte Deutsch oder Englisch als Hörbuchsprache wählen" }
         val body =
             buildJsonObject {
                 put("url", url)
                 put("language", language)
                 model?.takeIf { it.isNotBlank() }?.let { put("model", it) }
+                notes?.let { put("instructions", it) }
             }
         return json("/jobs", body, idempotencyKey)
             .getValue("id")

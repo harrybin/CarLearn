@@ -13,6 +13,10 @@ data class CourseManifest(
     val examCode: String? = null,
     /** Optional official title published by Microsoft Learn; `title` stays the user-editable name. */
     val officialTitle: String? = null,
+    /** URL the user originally entered (unchanged, https only); opened from the phone via "Original öffnen". */
+    val originalUrl: String? = null,
+    /** Optional authoring notes the user gave when the course was produced. Display only. */
+    val authoringNotes: String? = null,
     val subtitle: String = "",
     val language: String = "de-DE",
     val version: String,
@@ -30,6 +34,10 @@ data class CourseManifest(
     /** Title shown in the library, player and Android Auto, e.g. `GH-200 · GitHub Actions`. */
     val displayTitle: String
         get() = examCode?.let { "$it · $title" } ?: title
+
+    /** Page to open from the phone: the user's original URL, else the canonical source page. */
+    val openableUrl: String?
+        get() = (originalUrl ?: source.url).takeIf { it.startsWith("https://") }
 }
 
 @Serializable

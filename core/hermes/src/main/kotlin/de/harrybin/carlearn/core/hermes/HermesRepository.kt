@@ -89,7 +89,8 @@ class HermesRepository(
     fun createJob(
         url: String,
         language: String?,
-    ): RemoteJob = client.createJob(url, language)
+        instructions: String? = null,
+    ): RemoteJob = client.createJob(url, language, instructions)
 
     fun job(id: String): RemoteJob = client.job(id)
 
