@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+import { desktopApi, isActive, type Snapshot } from "./bridge";
+import logo from "./assets/logo-ai.svg";
+
+type Tab = "studio" | "library" | "pairing" | "settings";
+const tabs: { id: Tab; label: string; icon: string }[] = [
+  { id: "studio", label: "Kurs erstellen", icon: "+" },
+  { id: "library", label: "Bibliothek", icon: "▤" },
+  { id: "pairing", label: "Handy koppeln", icon: "⇄" },
+  { id: "settings", label: "Copilot & Logs", icon: "⚙" },
+];
+const stageNames: Record<string, string> = {
+  start: "Vorbereitung", crawl: "Quellen lesen", structure: "Kapitel schreiben",
+  media: "Audio & Visuals", completed: "Paket bereit",
+};
+const empty: Snapshot = { jobs: [], logs: [], libraryPath: "", pairing: { active: false } };
+
+export function App() {
+  const [tab, setTab] = useState<Tab>("studio");
+  const [snapshot, setSnapshot] = useState(empty);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState("");
+  const [language, setLanguage] = useState("de");
+  const [host, setHost] = useState("");
+  const [token, setToken] = useState("");
+  const [auth, setAuth] = useState("Noch nicht geprüft");
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const state = await desktopApi().get_snapshot();
+        if (!stopped) { setSnapshot(state); setReady(true); }
+      } catch (reason) {
+        if (!stopped) setError(String(reason));
+      }
+      if (!stopped) timer = setTimeout(poll, 1000);
+    };
+    const connect = () => { void poll(); };
+    window.addEventListener("pywebviewready", connect, { once: true });
+    if (window.pywebview?.api) connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("pywebviewready", connect);
+    };
+  }, []);
+
+  async function act(action: () => Promise<unknown>, success = "") {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await action();
+      setSnapshot(await desktopApi().get_snapshot());
+      setNotice(success);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); }
+  }
+
+  const current = snapshot.jobs.find(isActive) ?? snapshot.jobs[0];
+  const active = snapshot.jobs.some(isActive);
+  const packages = snapshot.jobs.filter(job => job.status === "completed");
+  const drafts = snapshot.jobs.filter(job => !isActive(job) && job.status !== "completed");
+
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand"><img src={logo} alt="harrybin Logo" /><div>CarLearn<span>STUDIO</span></div></div>
+      <p className="eyebrow workspace">DEIN LERN-WORKSPACE</p>
+      <nav aria-label="Hauptnavigation">{tabs.map(item =>
+        <button key={item.id} className={tab === item.id ? "nav active" : "nav"} aria-current={tab === item.id ? "page" : undefined}
+          onClick={() => setTab(item.id)}><span aria-hidden="true">{item.icon}</span>{item.label}</button>
+      )}</nav>
+      <div className="local-note"><span className="dot" /> Lokal auf deinem PC<p>Deine Stimme. Dein Tempo.<br />Dein Wissen für unterwegs.</p></div>
+      <div className="version">CarLearn Studio · Windows · v0.1</div>
+    </aside>
+    <main>
+      <header><span>PC → Android → Android Auto</span><span className="pill">LOCAL FIRST</span></header>
+      <div className="page-title"><div><p className="eyebrow">WISSEN WIRD HÖRBAR</p><h1>{tabs.find(item => item.id === tab)?.label}</h1></div>
+        <span className="connection"><span className={ready ? "dot" : "dot offline"} />{ready ? "Studio verbunden" : "Studio verbindet …"}</span></div>
+      {error ? <div role="alert" className="alert">{error}</div> : null}
+      {notice ? <div role="status" className="notice">{notice}</div> : null}
+
+      {tab === "studio" ? <>
+        <section className="hero"><div className="hero-mark" aria-hidden="true">▶</div><div><h2>Dein nächster Aha-Moment. Für unterwegs.</h2>
+          <p>Aus Microsoft Learn wird ein Hörkurs mit synchronen Visuals.<br />Audio und Bilder entstehen direkt hier auf deinem PC.</p></div></section>
+        <div className="columns">
+          <section className="card"><p className="eyebrow">01 / QUELLE</p><h2>Was möchtest du lernen?</h2>
+            <form onSubmit={event => { event.preventDefault(); void act(() => desktopApi().start_build(url, language)); }}>
+              <label htmlFor="course-url">Microsoft-Learn-URL</label>
+              <input id="course-url" type="url" required maxLength={2048} value={url} onChange={event => setUrl(event.target.value)}
+                placeholder="https://learn.microsoft.com/de-de/training/…" />
+              <p className="hint">Zertifikat, Lernpfad, Modul oder einzelne Lerneinheit.</p>
+              <label htmlFor="language">Sprache des Hörkurses</label>
+              <select id="language" value={language} onChange={event => setLanguage(event.target.value)}>
+                <option value="de">Deutsch</option><option value="en">English</option>
+              </select>
+              <button className="primary full" disabled={!ready || busy || active} type="submit">Hörkurs erstellen <span>→</span></button>
+              <p className="hint">Copilot erstellt die Inhalte. Piper spricht sie offline ein.</p>
+            </form>
+          </section>
+          <section className="card progress-card"><p className="eyebrow">02 / PRODUKTION</p><h2>{current ? stageNames[current.stage] ?? current.stage : "Bereit, wenn du es bist."}</h2>
+            <div className="progress-number">{current ? `${current.progress}%` : "—"}<span>{current && isActive(current) ? "in Arbeit" : current?.status === "completed" ? "abgeschlossen" : "Fortschritt"}</span></div>
+            <progress max={100} value={current?.progress ?? 0} aria-label="Gesamtfortschritt" />
+            <ol className="stages">{["crawl", "structure", "media", "completed"].map((stage, index) =>
+              <li key={stage} className={current?.stage === stage ? "selected" : ""}><span>{String(index + 1).padStart(2, "0")}</span>{stageNames[stage]}</li>)}</ol>
+            {current ? <div className="job-detail" aria-live="polite"><p>{current.message}</p>
+              {current.total > 0 ? <p className="hint">Kapitel {current.completed} von {current.total}</p> : null}
+              {isActive(current) ? <button className="secondary" disabled={busy || current.status === "cancelling"}
+                onClick={() => void act(() => desktopApi().cancel_build(current.id))}>Abbrechen</button> : null}
+            </div> : <p className="hint">Während der Erstellung kannst du hier jede Phase verfolgen.</p>}
+          </section>
+        </div>
+        <div className="bottom-note"><span>↻</span><div><strong>Eine Pause ist kein Neustart.</strong><p>Validierte Kapitelentwürfe bleiben erhalten. Abgebrochene Aufträge findest du in der Bibliothek.</p></div></div>
+      </> : null}
+
+      {tab === "library" ? <>
+        <section className="section-head"><div><h2>Deine Hörkurse <span className="count">{packages.length}</span></h2><p>Fertige, signierte Pakete für dein Handy.</p></div>
+          <button className="secondary" disabled={busy} onClick={() => void act(() => desktopApi().open_library())}>Im Explorer öffnen ↗</button></section>
+        {packages.length === 0 ? <section className="card empty"><h2>Dein Wissen bekommt hier ein Zuhause.</h2><p>Erstelle deinen ersten Hörkurs. Fertige Pakete erscheinen automatisch.</p>
+          <button className="primary" onClick={() => setTab("studio")}>Ersten Kurs erstellen →</button></section> :
+          <div className="package-grid">{packages.map(job => <article className="card package" key={job.id}><div className="cover" aria-hidden="true">▶<span>CARLEARN / {job.language.toUpperCase()}</span></div>
+            <h2>{job.title}</h2><p>{job.chapterCount} Kapitel · {Math.ceil(job.durationMs / 60000)} Min. · {job.language.toUpperCase()}</p>
+            <p className="hint">Ed25519-signiert · {new Date(job.created).toLocaleDateString("de-DE")}</p>
+            <button className="secondary" onClick={() => setTab("pairing")}>Ans Handy übertragen →</button>
+          </article>)}</div>}
+        {drafts.length > 0 ? <section className="drafts"><h2>Entwürfe & unterbrochene Aufträge</h2>{drafts.map(job => <article className="card draft" key={job.id}><div><strong>{job.title}</strong><p className="source">{job.url}</p><p className="hint">{job.message}</p></div>
+          <button className="secondary" disabled={busy || active} onClick={() => void act(() => desktopApi().resume_build(job.id))}>Fortsetzen ↻</button></article>)}</section> : null}
+      </> : null}
+
+      {tab === "pairing" ? <div className="columns"><section className="card"><p className="eyebrow">DEIN WISSEN GEHT MIT</p><h2>Vom PC aufs Handy.</h2>
+        <ol className="instructions"><li>PC und Android-Handy mit demselben privaten WLAN verbinden.</li><li>IPv4-Adresse dieses PCs eingeben und HTTPS-Freigabe starten.</li><li>In CarLearn auf dem Handy „Studio koppeln“ öffnen und QR-Code scannen.</li><li>Bibliothek auf dem Handy laden und den fertigen Hörkurs herunterladen.</li></ol>
+        <form onSubmit={event => { event.preventDefault(); void act(() => desktopApi().start_pairing(host)); }}>
+          <label htmlFor="host">WLAN-IPv4-Adresse dieses PCs</label><input id="host" required value={host} disabled={snapshot.pairing.active} onChange={event => setHost(event.target.value)} placeholder="192.168.1.20" />
+          <p className="hint">Windows: Einstellungen → Netzwerk & Internet → WLAN → Eigenschaften.</p>
+          {!snapshot.pairing.active ? <button className="primary" disabled={busy || !ready}>Freigabe starten →</button> : null}
+        </form>
+        {snapshot.pairing.active ? <button className="secondary" disabled={busy} onClick={() => void act(() => desktopApi().stop_pairing())}>Freigabe stoppen</button> : null}
+        <p className="hint">Port 8765 · TLS 1.2+ · Zertifikat-Pinning · Token erforderlich.<br />Firewall nur im privaten Netz freigeben. Kein Cloud-Upload.</p>
+      </section><section className="card qr-panel">{snapshot.pairing.active ? <><h2>{snapshot.pairing.paired ? "Handy gekoppelt" : "Mit CarLearn scannen"}</h2>
+        {!snapshot.pairing.paired ? <img className="qr" src={snapshot.pairing.qr} alt="Einmaliger QR-Code zur sicheren Studio-Kopplung" /> : <div className="paired-symbol">✓</div>}
+        <p>{snapshot.pairing.address}</p><p className="hint">{snapshot.pairing.paired ? "Für ein weiteres Handy Freigabe stoppen und erneut starten." : "Der QR-Code ist ein Zugangsschlüssel. Nicht teilen oder fotografieren."}</p></> :
+        <><div className="pair-placeholder" aria-hidden="true">⇄</div><h2>Nur an, wenn du es willst.</h2><p>Die Netzwerkfreigabe ist standardmäßig aus.</p></>}</section></div> : null}
+
+      {tab === "settings" ? <>
+        <div className="columns"><section className="card"><p className="eyebrow">GITHUB COPILOT</p><h2>Deine Anmeldung</h2><p>Nutze deine bestehende Copilot-CLI-Anmeldung oder einen GitHub-Token mit Copilot-Berechtigung.</p>
+          <div className="actions"><button className="secondary" disabled={busy} onClick={() => void act(() => desktopApi().login(), "Anmeldung im separaten Copilot-Fenster abschließen, danach prüfen.")}>Copilot anmelden ↗</button>
+            <button className="secondary" disabled={busy} onClick={() => void act(async () => { const result = await desktopApi().auth_status(); setAuth(result.authenticated ? `Angemeldet · ${result.storedToken ? "Windows-Tresor" : "Copilot CLI"}` : "Nicht angemeldet"); })}>Anmeldung prüfen</button></div>
+          <p className="auth-state" role="status">{auth}</p><p className="hint">Die erste Prüfung kann die Copilot-Laufzeit herunterladen und etwas dauern.</p>
+        </section><section className="card"><p className="eyebrow">OPTIONAL / WINDOWS-TRESOR</p><h2>Token sicher hinterlegen</h2>
+          <form onSubmit={event => { event.preventDefault(); const value = token; setToken(""); void act(() => desktopApi().save_token(value), "Token im Windows Credential Manager gespeichert."); }}>
+            <label htmlFor="token">GitHub-Token</label><input id="token" type="password" autoComplete="off" maxLength={4096} value={token} onChange={event => setToken(event.target.value)} placeholder="Wird niemals zurückgelesen oder angezeigt" />
+            <div className="actions"><button className="primary" disabled={busy || !token}>Sicher speichern</button>
+              <button className="secondary" type="button" disabled={busy} onClick={() => void act(() => desktopApi().delete_token(), "Gespeicherten Token entfernt.")}>Token entfernen</button></div>
+          </form><p className="hint">Nur im Windows Credential Manager, nie in Einstellungen, Paketen oder Logs. Die App zeigt gespeicherte Tokens nicht an.</p>
+        </section></div>
+        <section className="card logs"><h2>Studio-Protokoll</h2><p className="hint">Lokale Phasenmeldungen, keine SDK-Debugausgaben oder Zugangsdaten.</p>
+          <pre aria-label="Protokoll">{snapshot.logs.length ? snapshot.logs.join("\n") : "Noch keine Ereignisse."}</pre></section>
+      </> : null}
+      <footer>Fürs Lernen gebaut. Nicht für die Cloud.<span>harrybin / CarLearn</span></footer>
+    </main>
+  </div>;
+}
