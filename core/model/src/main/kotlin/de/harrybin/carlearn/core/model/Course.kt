@@ -104,4 +104,15 @@ data class Course(
     val cues: CueSheet,
 ) {
     val id: String get() = manifest.id
+
+    /**
+     * Artwork shown before the first cue: the manifest cover, or — for packages without a cover —
+     * the driving image of the chapter's first cue, then the first visual of the course.
+     */
+    fun coverArtwork(chapterId: String? = null): String? =
+        manifest.cover
+            ?: chapterId
+                ?.let { cues.forChapter(it).minByOrNull(Cue::startMs) }
+                ?.let { manifest.visual(it.visualId)?.drivingImage }
+            ?: manifest.visuals.firstOrNull()?.drivingImage
 }

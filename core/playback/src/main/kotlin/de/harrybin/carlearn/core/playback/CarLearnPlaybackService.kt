@@ -164,7 +164,7 @@ class CarLearnPlaybackService : MediaLibraryService() {
         val visual = engine.activeAt(player.currentPosition)?.let { course.manifest.visual(it.visualId) }
         // Compare with the item itself, not a cached key: re-setting the same chapter (e.g. via
         // "Weiterhören") creates a fresh MediaItem without cue artwork at an unchanged cue.
-        val artwork = artworkUri(courseId, visual?.drivingImage ?: course.manifest.cover)
+        val artwork = artworkUri(courseId, visual?.drivingImage ?: course.coverArtwork(chapterId))
         if (item.mediaMetadata.artworkUri != artwork) {
             val metadata =
                 item.mediaMetadata

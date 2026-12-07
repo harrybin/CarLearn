@@ -83,8 +83,8 @@ Pixel mit importiertem AB-730-Kurs `learn-9c30bdc91d3c53d1ceb34812` (55 Kapitel,
 - [x] Die Cue-Artworks wechseln im Blau-Anthrazit-Design: Hintergrund #06080E, blauer Balken #27BBED, weiße Schrift, höchstens etwa 6 Wörter. Kapitel 19 zeigt nacheinander „Geschäftskonto zuerst“, „Kontext beachten“ und „Sicher starten“.
 - [x] „Weiterhören“ aktualisiert sich beim Kapitelwechsel und setzt an der gespeicherten Position fort.
 - **Fehler, behoben in `9aac0a5`:** Beim Fortsetzen über „Weiterhören“ mitten in einem Cue blieb das Artwork leer. `CarLearnPlaybackService` merkte sich den letzten Cue-Schlüssel. Das neu gesetzte MediaItem desselben Kapitels hat kein Artwork, der Schlüssel war aber unverändert. Der Dienst vergleicht jetzt das gewünschte Artwork direkt mit dem aktuellen MediaItem. Auf dem Gerät noch nicht nachgeprüft, weil keine Neuinstallation erfolgte.
-- **Befund:** Vor dem ersten Cue bleibt das Artwork leer, weil der Kurs kein `cover` hat. Die Studio-Pipeline sollte ein Cover erzeugen.
-- **Befund:** Im installierten Studio-Build zeigen Rail-Icon und Akzent (Play-Button, Fortschrittsbalken) noch das alte Logo und Mint. Das Rebranding (`e687147`) fehlt dort und muss in den Studio-Branch übernommen werden.
+- **Befund, behoben:** Vor dem ersten Cue blieb das Artwork leer, weil der Kurs kein `cover` hat. Studio erzeugt jetzt `visuals/cover.png`. Für Pakete ohne Cover zeigt die App das Driving Visual des frühesten Cues im Kapitel bzw. das erste Kurs-Visual (siehe `docs/package-format.md`).
+- **Befund, behoben:** Im installierten Studio-Build zeigten Rail-Icon und Akzent noch das alte Logo und Mint. Das Rebranding (`e687147`) ist per Merge `223ee0b` im Studio-Branch enthalten.
 
 ## Player-Layout
 

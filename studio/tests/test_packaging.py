@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import io
 import json
 import os
 import threading
@@ -10,6 +11,7 @@ import numpy as np
 import pytest
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from PIL import Image
 
 from carlearn_studio.media import VoiceAudio
 from carlearn_studio.models import ChapterDraft
@@ -71,6 +73,8 @@ def test_package_hashes_signature_cues_and_namespaces(tmp_path: Path) -> None:
             assert cue["endMs"] == item["segments"][-1]["endMs"]
             assert 0 <= cue["startMs"] < cue["endMs"] <= item["durationMs"]
         assert manifest["visuals"][1]["sourceUrl"] == SOURCE + "two"
+        assert manifest["cover"] == "visuals/cover.png"
+        assert Image.open(io.BytesIO(package.read("visuals/cover.png"))).size == (512, 512)
         assert manifest["source"]["license"] == "CC BY 4.0"
         assert manifest["source"]["attribution"] == "Microsoft Learn"
 

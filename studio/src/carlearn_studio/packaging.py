@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.media import Voice, load_voice, synthesize_chapter
 from carlearn_studio.models import ChapterDraft, safe_text
-from carlearn_studio.renderer import render_drive, render_phone
+from carlearn_studio.renderer import render_cover, render_drive, render_phone
 
 
 def public_key_base64(private_key: Ed25519PrivateKey) -> str:
@@ -185,6 +185,7 @@ def build_package(
         cues[chapter_id] = sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
         if progress is not None:
             progress(index, len(validated))
+    files["visuals/cover.png"] = render_cover(title)
     files["cues.json"] = _json({"chapters": cues})
     manifest = _json(
         {
@@ -202,6 +203,7 @@ def build_package(
                 "license": "CC BY 4.0",
                 "attribution": "Microsoft Learn",
             },
+            "cover": "visuals/cover.png",
             "chapters": manifest_chapters,
             "visuals": manifest_visuals,
             "files": {path: hashlib.sha256(content).hexdigest() for path, content in sorted(files.items())},

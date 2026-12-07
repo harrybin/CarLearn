@@ -86,7 +86,7 @@ fun LibraryScreen(
                 }
             }
             items(courses, key = { it.id }) { course ->
-                CourseCard(course, listening, resolveImage(course.id, course.manifest.cover)) { chapterId -> onPlay(course.id, chapterId) }
+                CourseCard(course, listening, resolveImage(course.id, course.coverArtwork())) { chapterId -> onPlay(course.id, chapterId) }
             }
         }
     }

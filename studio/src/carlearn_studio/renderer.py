@@ -100,6 +100,16 @@ def render_drive(visual: VisualDraft) -> bytes:
     return _png(image)
 
 
+def render_cover(title: str) -> bytes:
+    """Course cover shown in the car before the first cue: brand label plus a short title."""
+    image = Image.new("RGB", (512, 512), NIGHT)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 512, 12), fill=BLUE)
+    _text(draw, (24, 48, 488, 112), "CarLearn", 40, color=BLUE, bold=True)
+    _text(draw, (24, 132, 488, 480), driving_text(title), 56, bold=True)
+    return _png(image)
+
+
 def render_phone(visual: VisualDraft) -> bytes:
     visual = VisualDraft.model_validate(visual.model_dump())
     image = Image.new("RGB", (1600, 1000), NIGHT)

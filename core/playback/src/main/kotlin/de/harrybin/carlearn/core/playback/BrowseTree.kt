@@ -92,7 +92,7 @@ class BrowseTree(
             title = course.manifest.title,
             subtitle = course.manifest.subtitle,
             courseId = course.id,
-            artworkPath = course.manifest.cover,
+            artworkPath = course.coverArtwork(),
         )
 
     private fun chapterNodes(course: Course): List<BrowseNode> = course.manifest.chapters.mapNotNull { chapterNode(course.id, it.id) }
@@ -110,7 +110,7 @@ class BrowseTree(
             playable = true,
             courseId = courseId,
             chapterId = chapterId,
-            artworkPath = course.manifest.cover,
+            artworkPath = course.coverArtwork(chapterId),
             durationMs = chapter.durationMs,
         )
     }

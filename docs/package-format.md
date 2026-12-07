@@ -40,6 +40,8 @@ course.clpkg
 
 `kind` hat einen der Werte `diagram`, `termCard`, `comparison`, `image` oder `takeaway`.
 
+`cover` ist optional. Studio-Pakete enthalten `visuals/cover.png` (512×512, Fahr-Stil: „CarLearn“ plus höchstens 6 Wörter Kurstitel). Fehlt `cover`, wie in älteren Paketen, zeigt die App vor dem ersten Cue das Driving Visual des frühesten Cues des Kapitels, ersatzweise das erste Visual des Kurses (`Course.coverArtwork`). Das Format bleibt dadurch v1-kompatibel.
+
 ## `cues.json`
 
 ```json
