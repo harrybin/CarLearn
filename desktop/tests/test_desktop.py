@@ -197,6 +197,42 @@ def test_shutdown_terminates_only_dedicated_worker_descendants() -> None:
         process.stdout.close()
 
 
+def test_worker_can_load_native_modules_with_cancellation_monitor(tmp_path: Path) -> None:
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
+    (tmp_path / "cancel.request").touch()
+    script = """
+import sys
+from pathlib import Path
+from carlearn_desktop import worker
+from carlearn_studio import pipeline
+worker.read_token = lambda: None
+def build(*args, **kwargs):
+    import numpy
+    assert numpy.__version__
+    assert kwargs["cancel"].wait(timeout=3), "Cancellation marker was not observed"
+    raise RuntimeError("Requested cancellation after native import")
+pipeline.build_package = build
+raise SystemExit(worker.run_worker(Path(sys.argv[1])))
+"""
+    process = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", script, str(tmp_path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert process.wait(timeout=60) == 1
+        output, error = process.communicate(timeout=5)
+        assert "Requested cancellation after native import" in output, error
+    finally:
+        if process.poll() is None:
+            terminate_worker(process)
+        for stream in (process.stdin, process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+
+
 def test_finished_package_survives_restart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def start(command: list[str], **kwargs: Any) -> Process:
         (Path(command[-1]) / "course.clpkg").write_bytes(b"test-package")
