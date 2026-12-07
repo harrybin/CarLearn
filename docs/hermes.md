@@ -203,6 +203,71 @@ docker exec -u hermes hermes sh -c 'rm -rf /opt/data/plugins/carlearn /opt/data/
 # Pakete und Schlüssel: /opt/data/plugin-data/carlearn (nur löschen, wenn sie nicht mehr gebraucht werden)
 ```
 
+### NAS als Arbeitsverzeichnis (optional)
+
+Lernpakete, Build-Arbeitsdateien, Temp-Dateien, Piper-Stimmen (ca. 100 MB) und der Copilot-Entwurfscache können
+auf einer NAS-Freigabe statt auf der SD-Karte/SSD des Pi liegen. Konfiguration, Auftragsstatus, Zugangsdaten und
+Signaturschlüssel bleiben immer im geschützten Volume unter `/opt/data/plugin-data/carlearn`.
+
+1. **Freigabe auf dem Pi-Host einhängen**, bevor Docker startet. Der Container-Benutzer `hermes` hat UID/GID 10000,
+   die Freigabe muss für ihn schreibbar sein. Beispiele für `/etc/fstab`:
+
+   ```text
+   # NFS (auf dem NAS: Freigabe für die Pi-IP, rw; Besitzer 10000:10000 oder squash auf diese IDs)
+   nas.local:/volume1/carlearn  /mnt/nas/carlearn  nfs4  rw,hard,_netdev,nofail,x-systemd.automount  0 0
+   # SMB/CIFS (Zugangsdaten in /root/.smb-carlearn, chmod 600)
+   //nas.local/carlearn  /mnt/nas/carlearn  cifs  credentials=/root/.smb-carlearn,uid=10000,gid=10000,file_mode=0660,dir_mode=0770,_netdev,nofail,x-systemd.automount  0 0
+   ```
+
+   Dateisperren müssen funktionieren: bei NFSv3 nicht `nolock`, bei CIFS nicht `nobrl` verwenden.
+
+2. **Markierungsdatei anlegen** (einmalig, bei eingehängter Freigabe):
+
+   ```bash
+   sudo mount /mnt/nas/carlearn && sudo touch /mnt/nas/carlearn/.carlearn-workdir
+   sudo chown 10000:10000 /mnt/nas/carlearn /mnt/nas/carlearn/.carlearn-workdir   # bei NFS; bei CIFS über uid/gid
+   ```
+
+   Ohne diese Datei lehnt das Plugin jeden Auftrag ab. So fällt auf, wenn die Freigabe nicht eingehängt ist und
+   Docker nur das leere Verzeichnis auf der SD-Karte sieht.
+
+3. **Bind-Mount in den Container** (Compose-Ausschnitt zu Schritt 6) und Neustart:
+
+   ```yaml
+       volumes:
+         - hermes-data:/opt/data
+         - /mnt/nas/carlearn:/mnt/carlearn
+   ```
+
+   Mit `docker run` entsprechend `-v /mnt/nas/carlearn:/mnt/carlearn`. Danach `docker compose up -d`.
+
+4. **Einstellung setzen**, Neustart und prüfen:
+
+   ```bash
+   docker exec -u hermes hermes hermes config set plugins.entries.carlearn.settings.working_directory /mnt/carlearn
+   docker restart hermes
+   docker exec -u hermes hermes sh -c 'ls -la /mnt/carlearn/.carlearn-workdir && touch /mnt/carlearn/.probe && rm /mnt/carlearn/.probe && echo schreibbar'
+   ```
+
+Auf der Freigabe entstehen `packages/` (fertige, signierte Pakete), `work/<auftrag>/` (Build-Dateien und `tmp/`
+des Studio-Prozesses, nach jedem Auftrag gelöscht) und `studio-cache/{voices,drafts}`. Im geschützten Volume
+entsteht `studio-home/` mit Studios eigenem Schlüssel und Verweisen (Symlinks) auf diese Caches.
+
+**Verhalten bei Ausfall:** Das Plugin prüft vor jedem Auftrag und nochmals beim Start des Builds, ob das
+Verzeichnis existiert, die Markierungsdatei enthält und beschreibbar ist. Andernfalls bricht der Auftrag mit einer
+klaren Meldung ab („Arbeitsverzeichnis … ist nicht verfügbar / nicht beschreibbar“, HTTP `503 workdir_unavailable`).
+Es wird nie still auf den Pi-Speicher ausgewichen und nichts angelegt, solange die Prüfung fehlschlägt. Fällt die
+Freigabe während eines laufenden Builds aus, scheitert dieser Auftrag mit einem Dateifehler; erneut senden, sobald
+die NAS wieder da ist. Paketliste und Download liefern dann ebenfalls `503`, `/info` zeigt den Fehler unter
+`storage.error`.
+
+**Umstellen:** Die Einstellung nur ändern, wenn kein Auftrag läuft, danach Hermes neu starten. Ein bei der
+Umstellung laufender Auftrag schreibt noch in den alten Ort. Vorhandene Pakete werden nicht verschoben oder
+gelöscht; sie sind nach der Umstellung nicht mehr in der Liste. Bei Bedarf einmalig von Hand kopieren:
+`docker exec -u hermes hermes cp -a /opt/data/plugin-data/carlearn/packages/. /mnt/carlearn/packages/`.
+Ein leerer Wert stellt das bisherige Verhalten wieder her. Die Copilot-CLI-Laufzeit (`~/.cache`, `~/.copilot`)
+bleibt im Volume; sie ist klein.
+
 ## Konfiguration
 
 `hermes plugins config carlearn` oder `plugins.entries.carlearn.settings` in `/opt/data/config.yaml`:
@@ -213,6 +278,7 @@ docker exec -u hermes hermes sh -c 'rm -rf /opt/data/plugins/carlearn /opt/data/
 | `model_backend` | `copilot-sdk` | `copilot-sdk`: Studio nutzt das Copilot SDK mit dem Token. `hermes` ist vorbereitet, aber noch nicht nutzbar (siehe ADR 005). |
 | `copilot_token` | – | Secret, entspricht `CARLEARN_COPILOT_TOKEN` in `/opt/data/.env`. |
 | `studio_python` | leer | Interpreter mit `carlearn_studio`. Leer = `~/.local/share/uv/tools/carlearn-studio/bin/python`. |
+| `working_directory` | leer | Absoluter Pfad im Container für große Dateien, z. B. `/mnt/carlearn` (NAS). Muss existieren, `.carlearn-workdir` enthalten und beschreibbar sein. Leer = alles unter `/opt/data/plugin-data/carlearn`. Siehe „NAS als Arbeitsverzeichnis“. |
 | `quota_mb` | `2048` | Speicherkontingent. Älteste Pakete werden bei Überschreitung gelöscht. |
 | `max_package_mb` | `500` | Größere Ergebnisse werden verworfen. |
 | `max_packages` | `50` | Höchstzahl gespeicherter Pakete. |
@@ -223,6 +289,8 @@ docker exec -u hermes hermes sh -c 'rm -rf /opt/data/plugins/carlearn /opt/data/
 
 Daten liegen unter `/opt/data/plugin-data/carlearn/`: `packages/` (fertige Pakete), `jobs/` (Auftragsstatus),
 `keys/signing-ed25519.pem` (privater Signaturschlüssel, nur für `hermes` lesbar), `studio/` (Piper-Stimmen).
+Mit `working_directory` liegen `packages/`, die Build-Arbeitsverzeichnisse und die Studio-Caches dort; `jobs/`,
+`keys/` und `studio-home/` bleiben hier.
 
 ## HTTP-API für die App
 
@@ -239,6 +307,9 @@ Präfix `/api/plugins/carlearn`.
 | `DELETE /packages/{id}` | Paket löschen |
 | `GET /jobs`, `POST /jobs` | Aufträge auflisten, neuen Auftrag `{"url","language"}` starten (`422 language_required`, `400 url_rejected`) |
 | `GET /jobs/{id}`, `DELETE /jobs/{id}` | Status, Abbrechen |
+
+Ist das konfigurierte Arbeitsverzeichnis nicht verfügbar, antworten Paket- und Auftragsrouten mit
+`503 {"error":"workdir_unavailable","message":…}`.
 
 Anmeldung wie bei AllFather: `POST /auth/password-login`, danach `POST /auth/native/refresh` mit dem Refresh-Token
 aus dem Cookie `hermes_session_rt`. Bei `401` erneuert die App das Token, sonst meldet sie sich neu an.
@@ -261,6 +332,9 @@ aus dem Cookie `hermes_session_rt`. Bei `401` erneuert die App das Token, sonst 
 | Keine Karte im Dashboard | `conversation.cards` nicht freigegeben (Schritt 5) oder `completion_card: false`. Die Chat-Nachricht kommt trotzdem. |
 | Downloads hängen oder kommen verzögert | `plugins.isolation: host` puffert Antworten. Auf `in_process` (Standard) lassen. |
 | App: „Signaturschlüssel geändert“ | Volume/Schlüssel neu erzeugt oder ein fremder Server. Nur vertrauen, wenn du es selbst warst; Fingerabdruck mit `verify_hermes.py` vergleichen. |
+| „Arbeitsverzeichnis … ist nicht verfügbar“ / `workdir_unavailable` | NAS nicht eingehängt, Bind-Mount fehlt oder `.carlearn-workdir` fehlt. Auf dem Host mit `findmnt /mnt/nas/carlearn` prüfen, dann `docker restart hermes`. |
+| „Arbeitsverzeichnis … ist nicht beschreibbar“ | Rechte: UID/GID 10000 braucht Schreibrecht (NFS-Squash, CIFS `uid=10000,gid=10000`), Freigabe nicht `ro`. |
+| „… ist ein Verzeichnis statt eines Verweises“ | In `/opt/data/plugin-data/carlearn/studio-home/` liegt ein echtes `voices/` oder `drafts/`. Von Hand verschieben oder löschen; das Plugin löscht nichts. |
 | Skript: „sherpa-onnx muss 1.12.40 sein“ | `studio/uv.lock` wurde verändert. sherpa-onnx muss 1.12.40 bleiben. |
 | Jeder `hermes`-Befehl warnt „install out of sync (pnpm…)“ | Harmlos, betrifft die Web-UI von Hermes, nicht das Plugin. |
 

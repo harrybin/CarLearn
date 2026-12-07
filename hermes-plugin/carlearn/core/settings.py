@@ -21,6 +21,7 @@ class Settings:
     job_timeout_minutes: int = 90
     model_backend: str = "copilot-sdk"
     studio_python: str = ""
+    working_directory: str = ""
     completion_card: bool = True
     extra_env: tuple[str, ...] = field(default_factory=tuple)
 
@@ -55,6 +56,7 @@ class Settings:
             ),
             model_backend=backend,
             studio_python=str(get("studio_python", "") or "").strip(),
+            working_directory=str(get("working_directory", "") or "").strip(),
             completion_card=bool(get("completion_card", d.completion_card)),
             extra_env=tuple(str(e) for e in extra if isinstance(e, str)) if isinstance(extra, list) else (),
         )

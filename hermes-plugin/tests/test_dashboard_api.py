@@ -120,3 +120,19 @@ def test_settings_and_service_from_config(tmp_path: Path, monkeypatch: pytest.Mo
     assert second.settings.model_backend == "hermes"
     assert plugin_api._hermes_llm() is None  # agent.plugin_llm is not importable outside Hermes
     plugin_api._Holder.service = None
+
+
+def test_unavailable_working_directory_is_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings.from_getter(lambda k, d: str(tmp_path / "nas") if k == "working_directory" else d)
+    service = CarLearnService(tmp_path / "data", settings, builder_factory=FakeBuilder, spawn=sync_spawn)
+    monkeypatch.setattr(plugin_api, "service", lambda: service)
+    app = FastAPI()
+    app.include_router(plugin_api.router, prefix="/api/plugins/carlearn")
+    with TestClient(app) as test_client:
+        info = test_client.get("/api/plugins/carlearn/info")
+        assert info.status_code == 200
+        assert "nicht verfügbar" in info.json()["storage"]["error"]
+        assert test_client.get("/api/plugins/carlearn/packages").status_code == 503
+        job = test_client.post("/api/plugins/carlearn/jobs", json={"url": MS_URL, "language": "de"})
+        assert job.status_code == 503
+        assert job.json()["error"] == "workdir_unavailable"

@@ -85,6 +85,7 @@ class SubprocessBuilder:
         llm: LlmHandler | None = None,
         runner: Path = RUNNER,
         studio_home: Path | None = None,
+        temp_in_workdir: bool = False,
     ) -> None:
         self.python = python
         self.timeout_seconds = timeout_seconds
@@ -93,13 +94,18 @@ class SubprocessBuilder:
         self.llm = llm
         self.runner = runner
         self.studio_home = studio_home
+        self.temp_in_workdir = temp_in_workdir
 
-    def environment(self) -> dict[str, str]:
+    def environment(self, tmp_dir: Path | None = None) -> dict[str, str]:
         env = {k: os.environ[k] for k in (*_BASE_ENV, *self.extra_env) if k in os.environ}
         env.update({k: v for k, v in self.secrets.items() if v})
         if self.studio_home is not None:
             # Studio keeps its draft cache and Piper voices here, so they survive container rebuilds.
             env["CARLEARN_STUDIO_HOME"] = str(self.studio_home)
+        if tmp_dir is not None:
+            # Keeps hidden temp files of Studio, httpx, sherpa-onnx and the Copilot CLI in the work dir.
+            for name in ("TMPDIR", "TEMP", "TMP"):
+                env[name] = str(tmp_dir)
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         return env
@@ -120,6 +126,10 @@ class SubprocessBuilder:
         if self.llm is not None:
             command.append("--llm-bridge")
         out_dir.mkdir(parents=True, exist_ok=True)
+        tmp_dir = None
+        if self.temp_in_workdir:
+            tmp_dir = out_dir.parent / "tmp"
+            tmp_dir.mkdir(parents=True, exist_ok=True)
         log_path = out_dir / "build.log"
         with log_path.open("w", encoding="utf-8", errors="replace") as log:
             process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
@@ -127,7 +137,7 @@ class SubprocessBuilder:
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
-                env=self.environment(),
+                env=self.environment(tmp_dir),
                 text=True,
                 encoding="utf-8",
                 errors="replace",

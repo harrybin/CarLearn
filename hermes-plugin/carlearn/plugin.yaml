@@ -38,6 +38,11 @@ config_schema:
     default: ""
     label: "Studio-Python"
     description: "Interpreter mit installiertem carlearn_studio. Leer = ~/.local/share/uv/tools/carlearn-studio/bin/python."
+  working_directory:
+    type: str
+    default: ""
+    label: "Arbeitsverzeichnis (z. B. NAS)"
+    description: "Absoluter Pfad für Pakete, Build-Dateien und Caches. Muss existieren, .carlearn-workdir enthalten und beschreibbar sein. Leer = Plugin-Datenverzeichnis."
   quota_mb:
     type: int
     default: 2048

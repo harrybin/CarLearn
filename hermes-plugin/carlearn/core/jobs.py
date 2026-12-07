@@ -79,18 +79,27 @@ class JobManager:
     def __init__(
         self,
         root: Path,
-        store: PackageStore,
+        store: PackageStore | Callable[[], PackageStore],
         signer: Signer,
         builder_factory: Callable[[], Builder],
         max_package_bytes: int,
         max_concurrent: int = 1,
         spawn: Spawner = thread_spawner,
         clock: Callable[[], float] = time.time,
+        *,
+        work_root: Path | None = None,
+        preflight: Callable[[], None] = lambda: None,
     ) -> None:
+        """``root`` holds the small job state; ``work_root`` the large build workspaces (may be a NAS).
+
+        ``store`` may be a callable so storage on a NAS is only touched (and checked) when needed.
+        ``preflight`` must raise (e.g. ``WorkdirError``) if large files cannot be written right now.
+        """
         self.root = root
-        self.work_root = root / "work"
+        self.work_root = work_root or root / "work"
         root.mkdir(parents=True, exist_ok=True)
-        self.store = store
+        self._store = store
+        self.preflight = preflight
         self.signer = signer
         self.builder_factory = builder_factory
         self.max_package_bytes = max_package_bytes
@@ -99,6 +108,10 @@ class JobManager:
         self._slots = _Slots(max_concurrent)
         self._lock_path = root / ".lock"
         self._state_lock = root / ".state.lock"
+
+    @property
+    def store(self) -> PackageStore:
+        return self._store if isinstance(self._store, PackageStore) else self._store()
 
     # --- persistence -------------------------------------------------------------------------
 
@@ -149,7 +162,7 @@ class JobManager:
             if job.state in FINAL_STATES and now - job.updated_at > KEEP_JOBS_SECONDS:
                 self._path(job.id).unlink(missing_ok=True)
                 self._cancel_marker(job.id).unlink(missing_ok=True)
-        if self.work_root.exists():
+        if self.work_root.is_dir():
             for work in self.work_root.iterdir():
                 owner = self.get(work.name) if _is_id(work.name) else None
                 if owner is None or owner.state in FINAL_STATES:
@@ -158,6 +171,7 @@ class JobManager:
     # --- lifecycle ---------------------------------------------------------------------------
 
     def start(self, url: str, language: str, origin: str, listener: JobListener | None = None) -> JobRecord:
+        self.preflight()
         with file_lock(self._lock_path):
             active = [j for j in self.recent(limit=1000) if j.state in ACTIVE_STATES]
             if len(active) >= MAX_ACTIVE_JOBS:
@@ -201,6 +215,7 @@ class JobManager:
             with self._slots:
                 if cancel.is_set():
                     raise BuildCancelledError("Abgebrochen.")
+                self.preflight()  # the share may have gone away while the job was queued
                 job = self._update(job, state="running", stage="start", message="Build gestartet.")
                 notify(job)
                 job = self._build(job, work, cancel, notify)

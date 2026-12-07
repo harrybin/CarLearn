@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ from .package import Signer
 from .settings import Settings
 from .store import PackageRecord, PackageStore
 from .urls import UrlRejectedError, validate_source_url
+from .workdir import WorkdirError, WorkingDirectory
 
 
 @dataclass
@@ -45,17 +47,48 @@ class CarLearnService:
         self.data_dir = data_dir
         self._secret = secret
         self._llm = llm
-        self.store = PackageStore(data_dir / "packages", settings.quota_bytes, settings.max_packages)
+        self.workdir = WorkingDirectory.from_setting(data_dir, settings.working_directory)
+        self._store: PackageStore | None = None
         self.signer = Signer(data_dir / "keys" / "signing-ed25519.pem")
         self.jobs = JobManager(
             data_dir / "jobs",
-            self.store,
+            self._checked_store,
             self.signer,
             builder_factory or self._default_builder,
             settings.max_package_bytes,
             settings.max_concurrent_jobs,
             spawn=spawn,
+            work_root=self.workdir.work,
+            preflight=self._preflight,
         )
+
+    # --- storage (possibly on a NAS; never touched in __init__ so registration survives an outage) -----
+
+    def _checked_store(self) -> PackageStore:
+        self.workdir.check()
+        if self._store is None:
+            try:
+                self._store = PackageStore(self.workdir.packages, self.settings.quota_bytes, self.settings.max_packages)
+            except OSError as exc:
+                if not self.workdir.custom:
+                    raise
+                raise WorkdirError(
+                    f"Arbeitsverzeichnis {self.workdir.root} ist nicht beschreibbar "
+                    f"({exc.strerror or type(exc).__name__}). Auftrag abgebrochen."
+                ) from exc
+        return self._store
+
+    @property
+    def store(self) -> PackageStore:
+        try:
+            return self._checked_store()
+        except WorkdirError as exc:
+            raise _workdir_error(exc) from exc
+
+    def _preflight(self) -> None:
+        self.workdir.check(write=True)
+        self._checked_store()
+        self.workdir.work.mkdir(parents=True, exist_ok=True)
 
     def _default_builder(self) -> Builder:
         secrets: dict[str, str] = {}
@@ -74,7 +107,8 @@ class CarLearnService:
             secrets=secrets,
             extra_env=self.settings.extra_env,
             llm=llm,
-            studio_home=self.data_dir / "studio",
+            studio_home=self.workdir.prepare_studio_home(),
+            temp_in_workdir=self.workdir.custom,
         )
 
     # --- commands ------------------------------------------------------------------------------
@@ -92,6 +126,8 @@ class CarLearnService:
             raise ServiceError("language_required", str(exc), status=422) from exc
         try:
             return self.jobs.start(clean_url, lang, origin, listener)
+        except WorkdirError as exc:
+            raise _workdir_error(exc) from exc
         except BuildError as exc:
             raise ServiceError("busy", str(exc), status=429) from exc
 
@@ -127,19 +163,29 @@ class CarLearnService:
             "fingerprint": self.signer.fingerprint(),
         }
 
+    def storage(self) -> dict[str, Any]:
+        """Usage of the package store; reports an unavailable working directory instead of raising."""
+        try:
+            usage: dict[str, Any] = self.store.usage()
+        except ServiceError as exc:
+            return {"count": 0, "bytes": 0, "quota_bytes": self.settings.quota_bytes, "error": exc.message}
+        return usage
+
     def info(self) -> dict[str, Any]:
         return {
             "plugin": "carlearn",
             "api_version": 1,
             "languages": SUPPORTED_LANGUAGES,
             "allowed_hosts": list(self.settings.allowed_hosts),
-            "storage": self.store.usage(),
+            "storage": self.storage(),
             "signing_key": self.signing_key(),
         }
 
     def housekeeping(self) -> None:
         self.jobs.cleanup()
-        self.store.sweep_orphans()
+        # Working directory unavailable: nothing to sweep, and never fall back to local storage.
+        with contextlib.suppress(ServiceError):
+            self.store.sweep_orphans()
 
 
 def _id(value: str) -> str:
@@ -147,6 +193,10 @@ def _id(value: str) -> str:
         return check_id(value)
     except ValueError as exc:
         raise ServiceError("invalid_id", "Ungültige ID.", status=404) from exc
+
+
+def _workdir_error(exc: WorkdirError) -> ServiceError:
+    return ServiceError("workdir_unavailable", str(exc), status=503)
 
 
 def package_to_api(record: PackageRecord) -> dict[str, Any]:

@@ -219,6 +219,8 @@ class CarLearnPlugin:
             service = self.service()
             packages = [{**package_to_api(p), "duration": format_duration(p.duration_ms)} for p in service.packages()]
             return _ok(packages=packages, storage=service.store.usage())
+        except ServiceError as exc:
+            return _fail(exc)
         except Exception as exc:
             logger.exception("carlearn_list_packages failed")
             return _fail(ServiceError("internal", f"Interner Fehler: {type(exc).__name__}"))
@@ -295,6 +297,8 @@ class CarLearnPlugin:
             key = service.signing_key()
             lines.append(f"Signaturschlüssel-Fingerprint: {key['fingerprint'][:16]}…")
             return "\n".join(lines)
+        except ServiceError as exc:
+            return f"CarLearn: {exc.message}"
         except Exception as exc:
             return f"CarLearn: Fehler - {type(exc).__name__}"
 

@@ -17,7 +17,7 @@ Der Nutzer betreibt [Hermes Agent](https://github.com/NousResearch/hermes-agent)
 | Modell-Anfragen | `ctx.llm.complete_structured(...)` über die Hilfsaufgabe `auxiliary.<task>`. Der Provider ist konfigurierbar (`copilot`, `copilot-acp`). |
 | Eigene HTTP-Routen | Ja. `dashboard/manifest.json` mit `api: plugin_api.py` exportiert einen FastAPI-`router`, eingehängt unter `/api/plugins/<name>/`. Die Routen liegen **hinter dem Auth-Gate des Dashboards** (gated mode, sobald nicht an Loopback gebunden wird). |
 | Auth für native Clients | Gated REST akzeptiert `Authorization: Bearer <access token>` aus `POST /auth/password-login` (Cookies) und `POST /auth/native/refresh`. AllFather nutzt denselben Weg. |
-| Datenablage | `plugins.plugin_storage.plugin_data_dir(name)` unter `$HERMES_HOME`, also im Docker-Volume `/opt/data`. |
+| Datenablage | `plugins.plugin_storage.plugin_data_dir(name)` unter `$HERMES_HOME`, also im Docker-Volume `/opt/data`. Optional legt `working_directory` große Dateien (Pakete, Build-Dateien, Caches) auf ein NAS; Schlüssel und Auftragsstatus bleiben im Volume. Ein nicht verfügbares Verzeichnis führt zu `503 workdir_unavailable`, nie zu einem stillen Ausweichen. |
 | Isolation | `plugins.isolation: host` puffert Antworten (60-s-Limit). Für Downloads mehrerer hundert MB braucht das Plugin `in_process`. |
 | Installation im Docker | Plugin-Ordner nach `/opt/data/plugins/<name>/`, dann `hermes plugins enable <name>`. Das Image ist versiegelt (eigene Python-3.14-venv ohne pip), läuft als UID 10000 und verwendet `HOME=/opt/data`. |
 

@@ -93,8 +93,11 @@ def _key_to_api(key: dict[str, str]) -> dict[str, str]:
     return {"algorithm": key["algorithm"], "publicKey": key["public_key"], "fingerprint": key["fingerprint"]}
 
 
-def _usage_to_api(usage: dict[str, int]) -> dict[str, int]:
-    return {"count": usage["count"], "bytes": usage["bytes"], "quotaBytes": usage["quota_bytes"]}
+def _usage_to_api(usage: dict[str, Any]) -> dict[str, Any]:
+    result = {"count": usage["count"], "bytes": usage["bytes"], "quotaBytes": usage["quota_bytes"]}
+    if usage.get("error"):
+        result["error"] = usage["error"]
+    return result
 
 
 @router.get("/info")
@@ -115,10 +118,15 @@ def signing_key() -> dict[str, str]:
     return _key_to_api(service().signing_key())
 
 
-@router.get("/packages")
-def list_packages() -> dict[str, Any]:
+@router.get("/packages", response_model=None)
+def list_packages() -> dict[str, Any] | JSONResponse:
     svc = service()
-    return {"packages": [core.package_to_api(p) for p in svc.packages()], "storage": _usage_to_api(svc.store.usage())}
+    try:
+        packages = [core.package_to_api(p) for p in svc.packages()]
+        usage = svc.store.usage()
+    except plugin.ServiceError as exc:
+        return _error(exc)
+    return {"packages": packages, "storage": _usage_to_api(usage)}
 
 
 @router.get("/packages/{package_id}", response_model=None)
