@@ -195,3 +195,27 @@ Loopback und prüft Pairing, Authentifizierung und Paketdownload. Kein echter
 Modellzugriff in CI. `desktop-ci.yml` prüft Windows und lädt ein portables ZIP hoch.
 `--smoke` prüft auch die nativen gebündelten Imports ohne Anmeldung oder Kurslauf.
 Ein Rückwechsel auf das vorige portable ZIP verändert Nutzerdaten nicht.
+
+### Sicherheitsgrenzen (OWASP-Check der Desktop-Integration)
+
+Kein unabhängiger Penetrationstest. Geprüft wurden der neue Desktop-Code, seine
+Trust-Grenzen und die automatisierten Regressionstests; unveränderte Studio- und
+Android-Komponenten behalten ihre eigenen Sicherheitsprüfungen.
+
+| Kategorie | Desktop-Kontrolle / verbleibende Grenze |
+|---|---|
+| A01 Zugriff | HTTPS-Paketliste und Downloads brauchen das gepaarte Token; keine freien Dateipfade in der Bridge |
+| A02 Kryptografie | Windows-Tresor für Copilot; Studio-Ed25519, TLS und Fingerprint-Pinning wiederverwendet |
+| A03 Injection | React-Escaping, CSP, keine Shell-Interpolation; ein Regressionstest prüft HTML in Fehlermeldungen |
+| A04 Design | Netzwerkfreigabe opt-in, read-only; maximal ein Worker; keine unfertigen Pakete in der Liste |
+| A05 Konfiguration | Konkrete private IPv4, kein Wildcard-Bind; UI nur lokal, kein Debug-WebView |
+| A06 Komponenten | Gelockte Python/npm-Abhängigkeiten; npm-Produktionsaudit ohne Befund; kein vollständiger Python-CVE-Audit |
+| A07 Anmeldung | Einmaliger Pairing-Code; gespeicherter Copilot-Token wird nie zurückgegeben; Anmeldung explizit prüfbar |
+| A08 Integrität | Signierte Pakete und verifizierte Stimmen aus Studio; portables Programm noch ohne Code-Signing |
+| A09 Protokolle | Bereinigte, begrenzte Phasen-/Fehlermeldungen; keine SDK-Debugausgaben oder Pairing-URIs |
+| A10 SSRF | Desktop validiert über Studios URL-Allowlist; der Crawler prüft Redirects erneut |
+
+Vor breiter Verteilung bleiben Code-Signing und ein vollständiger Abhängigkeits-
+Advisory-Scan erforderlich. Native UI, Firewall-Dialog und Handy-Übertragung
+brauchen zusätzlich einen beaufsichtigten Windows-/Gerätetest; CI allein beweist
+diese Integrationsschritte nicht.

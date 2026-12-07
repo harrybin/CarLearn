@@ -143,13 +143,14 @@ class Controller:
                 self._jobs[job["id"]] = job
             directory = self.jobs_root / job["id"]
             directory.mkdir(exist_ok=True)
+            (directory / "cancel.request").unlink(missing_ok=True)
             (directory / "request.json").write_text(json.dumps({"url": url, "language": language}), encoding="utf-8")
             job.update(status="running", progress=0, stage="start", completed=0, total=0, message="Studio startet …")
             self._save(job)
             try:
                 self._process = subprocess.Popen(  # noqa: S603
                     worker_command("--worker", str(directory)),
-                    stdin=subprocess.PIPE,
+                    stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     text=True,
@@ -222,12 +223,7 @@ class Controller:
                 return
             job.update(status="cancelling", message="Abbruch angefordert; laufender Schritt wird beendet …")
             self._save(job)
-            if self._process.stdin:
-                try:
-                    self._process.stdin.write("cancel\n")
-                    self._process.stdin.flush()
-                except (BrokenPipeError, OSError):
-                    self._log("Worker bereits beendet; Abbruch wird gespeichert.")
+            (self.jobs_root / job_id / "cancel.request").touch()
 
     def start_pairing(self, host: str) -> None:
         with self._lock:

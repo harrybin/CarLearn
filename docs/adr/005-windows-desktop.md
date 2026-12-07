@@ -19,7 +19,9 @@ direkt mit Python. Keine UI-HTTP-API, kein zusätzlicher Backend-Dienst, kein
 intern die Windows-Interop von pywebview; dies ist keine .NET-Anwendungsarchitektur.
 
 Ein separater Python-Worker ruft `carlearn_studio.pipeline.build_package` auf.
-Fortschritt kommt als JSON-Zeilen, Abbruch über stdin und ein Cancellation-Event.
+Fortschritt kommt als JSON-Zeilen, Abbruch über eine auftragsspezifische
+`cancel.request`-Datei und ein Cancellation-Event. Kein blockierender stdin-Leser:
+Dieser blockierte im Windows-Test das Laden nativer NumPy-Bibliotheken.
 Die bestehenden validierten Kapitelentwürfe bleiben im Studio-Cache. Nach einem
 Neustart können dieselbe URL und Sprache erneut gestartet werden. Ein abgebrochener
 Auftrag wird nie als fertiges Paket angeboten.

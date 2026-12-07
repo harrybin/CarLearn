@@ -94,7 +94,7 @@ def test_worker_emits_chapter_progress_and_completed_metadata(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(worker, "read_token", lambda: None)
-    monkeypatch.setattr("sys.stdin", io.StringIO("cancel\n"))
+    (tmp_path / "cancel.request").touch()
     (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
 
     def build(url: str, language: str, out: Path, **kwargs: Any) -> BuildResult:
@@ -140,13 +140,14 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     with pytest.raises(ValueError, match="bereits"):
         controller.start(URL, "de")
     controller.cancel(job["id"])
-    assert process.stdin.getvalue() == "cancel\n"
+    assert (controller.jobs_root / job["id"] / "cancel.request").is_file()
     process.done.set()
     controller._reader.join(timeout=3)
     assert controller.snapshot()["jobs"][0]["status"] == "cancelled"
     restored = Controller(tmp_path)
     process = Process([{"kind": "error", "message": "Test failure"}], code=1)
     resumed = restored.resume(job["id"])
+    assert not (restored.jobs_root / job["id"] / "cancel.request").exists()
     restored._reader.join(timeout=3)
     assert resumed["id"] == job["id"]
     state = restored.snapshot()["jobs"][0]

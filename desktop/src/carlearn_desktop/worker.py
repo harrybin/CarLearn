@@ -34,11 +34,14 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
         output.flush()
 
     cancel = threading.Event()
+    monitor_stop = threading.Event()
 
     def listen() -> None:
-        if sys.stdin is not None:
-            sys.stdin.readline()
-            cancel.set()
+        if directory is not None:
+            while not monitor_stop.wait(0.25):
+                if (directory / "cancel.request").exists():
+                    cancel.set()
+                    return
 
     try:
         secret = read_token()
@@ -92,3 +95,5 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
         # This is the worker boundary. Errors become explicit failed jobs, never empty success results.
         emit({"kind": "error", "message": safe_message(f"{type(error).__name__}: {error}", secret)})
         return 1
+    finally:
+        monitor_stop.set()
