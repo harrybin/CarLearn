@@ -52,6 +52,7 @@ class FakeBuilder:
         self.title = title
         self.wait = wait
         self.calls: list[tuple[str, str]] = []
+        self.ui_languages: list[str] = []
 
     def build(
         self,
@@ -60,8 +61,11 @@ class FakeBuilder:
         out_dir: Path,
         progress: Callable[[ProgressUpdate], None],
         cancel: threading.Event,
+        *,
+        ui_language: str = "de",
     ) -> Path:
         self.calls.append((url, language))
+        self.ui_languages.append(ui_language)
         progress(ProgressUpdate("crawl", 10, "Seiten laden"))
         if self.wait is not None:
             self.wait.wait(5)

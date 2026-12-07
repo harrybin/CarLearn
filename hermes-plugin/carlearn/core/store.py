@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .fsutil import check_id, file_lock, read_json, write_json_atomic
+from .package import PackageError
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,7 @@ class PackageStore:
     def add(self, package_id: str, staged_file: Path, record: PackageRecord) -> list[str]:
         """Move ``staged_file`` into the store; returns the ids evicted to respect the quota."""
         if record.size > self.quota_bytes:
-            raise ValueError("Paket ist größer als das gesamte Speicherkontingent.")
+            raise PackageError.of("store.over_quota")
         with file_lock(self._lock):
             evicted = self._evict_for(record.size)
             staged_file.replace(self.file_path(package_id))

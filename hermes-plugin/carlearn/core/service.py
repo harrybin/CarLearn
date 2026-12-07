@@ -5,14 +5,15 @@ from __future__ import annotations
 import contextlib
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .builder import COPILOT_TOKEN_ENV, Builder, BuildError, LlmHandler, SubprocessBuilder, default_studio_python
 from .fsutil import check_id
+from .i18n import DEFAULT_UI_LANGUAGE, render, resolve_ui_language, t
 from .jobs import JobListener, JobManager, JobRecord, Spawner, thread_spawner
-from .language import SUPPORTED_LANGUAGES, LanguageError, resolve_language
+from .language import LanguageError, language_names, resolve_language
 from .package import Signer
 from .settings import Settings
 from .store import PackageRecord, PackageStore
@@ -30,30 +31,40 @@ def normalize_instructions(value: object) -> str:
     if value is None:
         return ""
     if not isinstance(value, str):
-        raise ServiceError("instructions_invalid", "Hinweise zur Erstellung müssen Text sein.")
+        raise ServiceError.of("instructions_invalid", "instructions.not_text")
     text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
     if len(text) > MAX_INSTRUCTIONS:
-        raise ServiceError(
-            "instructions_invalid", f"Hinweise zur Erstellung dürfen höchstens {MAX_INSTRUCTIONS} Zeichen haben."
-        )
+        raise ServiceError.of("instructions_invalid", "instructions.too_long", max=MAX_INSTRUCTIONS)
     if "<<<" in text or ">>>" in text or _MARKUP_RE.search(text) or _CONTROL_RE.search(text):
-        raise ServiceError(
-            "instructions_invalid", "Hinweise zur Erstellung dürfen kein Markup und keine Steuerzeichen enthalten."
-        )
+        raise ServiceError.of("instructions_invalid", "instructions.markup")
     return text
 
 
 @dataclass
 class ServiceError(Exception):
+    """Error for tools and REST; ``message`` is German, ``render``/``to_dict`` can switch to English."""
+
     code: str
     message: str
     status: int = 400
+    l10n: tuple[str, dict[str, Any]] | None = field(default=None, compare=False)
+
+    @classmethod
+    def of(cls, code: str, key: str, *, status: int = 400, **params: Any) -> ServiceError:
+        return cls(code, t(key, DEFAULT_UI_LANGUAGE, **params), status, (key, params))
+
+    @classmethod
+    def wrap(cls, code: str, exc: BaseException, *, status: int = 400) -> ServiceError:
+        return cls(code, str(exc), status, getattr(exc, "l10n", None))
 
     def __str__(self) -> str:
         return self.message
 
-    def to_dict(self) -> dict[str, Any]:
-        return {"ok": False, "error": self.code, "message": self.message}
+    def render(self, language: str) -> str:
+        return render(self, language)
+
+    def to_dict(self, language: str = DEFAULT_UI_LANGUAGE) -> dict[str, Any]:
+        return {"ok": False, "error": self.code, "message": self.render(language)}
 
 
 class CarLearnService:
@@ -96,9 +107,8 @@ class CarLearnService:
             except OSError as exc:
                 if not self.workdir.custom:
                     raise
-                raise WorkdirError(
-                    f"Arbeitsverzeichnis {self.workdir.root} ist nicht beschreibbar "
-                    f"({exc.strerror or type(exc).__name__}). Auftrag abgebrochen."
+                raise WorkdirError.of(
+                    "workdir.not_writable", path=str(self.workdir.root), reason=exc.strerror or type(exc).__name__
                 ) from exc
         return self._store
 
@@ -123,7 +133,7 @@ class CarLearnService:
                 secrets[COPILOT_TOKEN_ENV] = token
         else:
             if self._llm is None:
-                raise BuildError("model_backend=hermes ist in diesem Hermes-Prozess nicht verfügbar.")
+                raise BuildError.of("backend.hermes_unavailable")
             llm = self._llm
         return SubprocessBuilder(
             python=self.settings.studio_python or default_studio_python(),
@@ -137,6 +147,10 @@ class CarLearnService:
 
     # --- commands ------------------------------------------------------------------------------
 
+    def ui_language(self, value: str | None = None) -> str:
+        """``de``/``en`` from an explicit value or Accept-Language header, else the ``ui_language`` setting."""
+        return resolve_ui_language(value, self.settings.ui_language)
+
     def create_package(
         self,
         url: str,
@@ -145,33 +159,43 @@ class CarLearnService:
         origin: str,
         listener: JobListener | None = None,
         instructions: object = None,
+        ui_language: str | None = None,
     ) -> JobRecord:
+        """``language`` is the course (audio) language; ``ui_language`` only selects message texts."""
         notes = normalize_instructions(instructions)
         try:
             clean_url = validate_source_url(url, self.settings.allowed_hosts)
         except UrlRejectedError as exc:
-            raise ServiceError("url_rejected", str(exc)) from exc
+            raise ServiceError.wrap("url_rejected", exc) from exc
         try:
             lang = resolve_language(clean_url, language)
         except LanguageError as exc:
-            raise ServiceError("language_required", str(exc), status=422) from exc
+            raise ServiceError.wrap("language_required", exc, status=422) from exc
         try:
-            return self.jobs.start(clean_url, lang, origin, listener, original_url=url.strip(), instructions=notes)
+            return self.jobs.start(
+                clean_url,
+                lang,
+                origin,
+                listener,
+                original_url=url.strip(),
+                instructions=notes,
+                ui_language=self.ui_language(ui_language),
+            )
         except WorkdirError as exc:
             raise _workdir_error(exc) from exc
         except BuildError as exc:
-            raise ServiceError("busy", str(exc), status=429) from exc
+            raise ServiceError.wrap("busy", exc, status=429) from exc
 
     def job(self, job_id: str) -> JobRecord:
         job = self.jobs.get(_id(job_id))
         if job is None:
-            raise ServiceError("not_found", "Auftrag nicht gefunden.", status=404)
+            raise ServiceError.of("not_found", "job.not_found", status=404)
         return job
 
     def cancel_job(self, job_id: str) -> JobRecord:
         job = self.jobs.cancel(_id(job_id))
         if job is None:
-            raise ServiceError("not_found", "Auftrag nicht gefunden.", status=404)
+            raise ServiceError.of("not_found", "job.not_found", status=404)
         return job
 
     def packages(self) -> list[PackageRecord]:
@@ -180,12 +204,12 @@ class CarLearnService:
     def package(self, package_id: str) -> tuple[PackageRecord, Path]:
         record = self.store.get(_id(package_id))
         if record is None:
-            raise ServiceError("not_found", "Lernpaket nicht gefunden.", status=404)
+            raise ServiceError.of("not_found", "package.not_found", status=404)
         return record, self.store.file_path(record.id)
 
     def delete_package(self, package_id: str) -> None:
         if not self.store.delete(_id(package_id)):
-            raise ServiceError("not_found", "Lernpaket nicht gefunden.", status=404)
+            raise ServiceError.of("not_found", "package.not_found", status=404)
 
     def signing_key(self) -> dict[str, str]:
         return {
@@ -194,21 +218,22 @@ class CarLearnService:
             "fingerprint": self.signer.fingerprint(),
         }
 
-    def storage(self) -> dict[str, Any]:
+    def storage(self, ui_language: str = DEFAULT_UI_LANGUAGE) -> dict[str, Any]:
         """Usage of the package store; reports an unavailable working directory instead of raising."""
         try:
             usage: dict[str, Any] = self.store.usage()
         except ServiceError as exc:
-            return {"count": 0, "bytes": 0, "quota_bytes": self.settings.quota_bytes, "error": exc.message}
+            return {"count": 0, "bytes": 0, "quota_bytes": self.settings.quota_bytes, "error": exc.render(ui_language)}
         return usage
 
-    def info(self) -> dict[str, Any]:
+    def info(self, ui_language: str = DEFAULT_UI_LANGUAGE) -> dict[str, Any]:
         return {
             "plugin": "carlearn",
             "api_version": 1,
-            "languages": SUPPORTED_LANGUAGES,
+            "languages": language_names(ui_language),
+            "ui_language": ui_language,
             "allowed_hosts": list(self.settings.allowed_hosts),
-            "storage": self.storage(),
+            "storage": self.storage(ui_language),
             "signing_key": self.signing_key(),
         }
 
@@ -223,11 +248,11 @@ def _id(value: str) -> str:
     try:
         return check_id(value)
     except ValueError as exc:
-        raise ServiceError("invalid_id", "Ungültige ID.", status=404) from exc
+        raise ServiceError.of("invalid_id", "invalid_id", status=404) from exc
 
 
 def _workdir_error(exc: WorkdirError) -> ServiceError:
-    return ServiceError("workdir_unavailable", str(exc), status=503)
+    return ServiceError.wrap("workdir_unavailable", exc, status=503)
 
 
 def package_to_api(record: PackageRecord) -> dict[str, Any]:
@@ -261,6 +286,7 @@ def job_to_api(job: JobRecord) -> dict[str, Any]:
         "error": job.error,
         "originalUrl": job.original_url or job.url,
         "instructions": job.instructions,
+        "uiLanguage": job.ui_language,
         "createdAt": int(job.created_at * 1000),
         "updatedAt": int(job.updated_at * 1000),
     }

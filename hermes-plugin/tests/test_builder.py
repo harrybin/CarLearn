@@ -16,6 +16,7 @@ from carlearn.core.builder import (
     default_studio_python,
     redact,
 )
+from carlearn.core.i18n import render
 
 FAKE_PIPELINE = textwrap.dedent(
     """
@@ -184,3 +185,26 @@ def test_redact_and_default_python() -> None:
     assert redact("x github_pat_ABCDEFGHIJKLMNOPQRSTUV_123 Bearer abc.def") == "x *** ***"
     found = default_studio_python()
     assert found is None or Path(found).exists()
+
+
+def test_ui_language_reaches_pipeline(studio: Path) -> None:
+    pipeline = studio / "site" / "carlearn_studio" / "pipeline.py"
+    pipeline.write_text(
+        FAKE_PIPELINE.replace("instructions=None):", "instructions=None, ui_language=None):").replace(
+            'progress(Event("crawl", 20, "Seiten laden"))',
+            "import os; env = os.environ.get('CARLEARN_STUDIO_UI_LANGUAGE'); "
+            'progress(Event("crawl", 20, f"{ui_language}/{env}"))',
+        ),
+        encoding="utf-8",
+    )
+    updates: list[ProgressUpdate] = []
+    _builder().build(
+        "https://learn.microsoft.com/x", "de", studio / "out", updates.append, threading.Event(), ui_language="en"
+    )
+    assert updates[0].message == "en/en"
+
+
+def test_build_errors_render_in_english(studio: Path) -> None:
+    with pytest.raises(BuildError) as info:
+        _build(_builder(), "https://learn.microsoft.com/escape", studio / "out")
+    assert render(info.value, "en") == "The pipeline did not return a valid package path."

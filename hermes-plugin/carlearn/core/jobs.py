@@ -13,6 +13,7 @@ from typing import Any
 
 from .builder import BuildCancelledError, Builder, BuildError, ProgressUpdate, redact
 from .fsutil import check_id, file_lock, new_id, read_json, write_json_atomic
+from .i18n import DEFAULT_UI_LANGUAGE, render, resolve_ui_language, t
 from .package import PackageError, Signer, inspect_package
 from .store import PackageRecord, PackageStore
 
@@ -42,6 +43,7 @@ class JobRecord:
     error: str | None = None
     original_url: str = ""
     instructions: str = ""
+    ui_language: str = DEFAULT_UI_LANGUAGE  # language of message/error; records from older versions are German
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -66,6 +68,7 @@ class JobRecord:
                 error=_opt_str(data.get("error")),
                 original_url=str(data.get("original_url") or ""),
                 instructions=str(data.get("instructions") or ""),
+                ui_language=resolve_ui_language(_opt_str(data.get("ui_language"))),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -147,9 +150,7 @@ class JobManager:
             with file_lock(self._state_lock):
                 job = self._load(job_id)
                 if job is not None and job.state in ACTIVE_STATES and self.clock() - job.updated_at > STALE_SECONDS:
-                    job = self._save(
-                        replace(job, state="failed", error="Der Auftrag wurde unterbrochen (Hermes neu gestartet?).")
-                    )
+                    job = self._save(replace(job, state="failed", error=t("job.interrupted", job.ui_language)))
         return job
 
     def recent(self, limit: int = 20) -> list[JobRecord]:
@@ -183,12 +184,15 @@ class JobManager:
         *,
         original_url: str = "",
         instructions: str = "",
+        ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> JobRecord:
+        """``language`` is the course language; ``ui_language`` the language of job messages and errors."""
+        ui_language = resolve_ui_language(ui_language)
         self.preflight()
         with file_lock(self._lock_path):
             active = [j for j in self.recent(limit=1000) if j.state in ACTIVE_STATES]
             if len(active) >= MAX_ACTIVE_JOBS:
-                raise BuildError("Es laufen bereits zu viele Aufträge. Bitte später erneut versuchen.")
+                raise BuildError.of("jobs.too_many")
             now = self.clock()
             job = self._save(
                 JobRecord(
@@ -199,11 +203,12 @@ class JobManager:
                     state="queued",
                     stage="queued",
                     progress=0,
-                    message="Wartet auf einen freien Build-Platz.",
+                    message=t("job.queued", ui_language),
                     created_at=now,
                     updated_at=now,
                     original_url=original_url,
                     instructions=instructions,
+                    ui_language=ui_language,
                 )
             )
         self.spawn(lambda: self._run(job, listener))
@@ -226,20 +231,23 @@ class JobManager:
         done = threading.Event()
         threading.Thread(target=self._heartbeat, args=(job.id, cancel, done), daemon=True).start()
         work = self.work_root / job.id
+        lang = job.ui_language
         try:
             with self._slots:
                 if cancel.is_set():
-                    raise BuildCancelledError("Abgebrochen.")
+                    raise BuildCancelledError.of("job.cancelled")
                 self.preflight()  # the share may have gone away while the job was queued
-                job = self._update(job, state="running", stage="start", message="Build gestartet.")
+                job = self._update(job, state="running", stage="start", message=t("job.started", lang))
                 notify(job)
                 job = self._build(job, work, cancel, notify)
         except BuildCancelledError:
-            job = self._update(job, state="cancelled", message="Abgebrochen.", error=None)
+            job = self._update(job, state="cancelled", message=t("job.cancelled", lang), error=None)
         except (BuildError, PackageError, OSError, ValueError) as exc:
-            job = self._update(job, state="failed", message="Fehlgeschlagen.", error=redact(str(exc))[:1000])
+            error = redact(render(exc, lang))[:1000]
+            job = self._update(job, state="failed", message=t("job.failed", lang), error=error)
         except Exception as exc:  # last line of defence: a job thread must never die silently
-            job = self._update(job, state="failed", message="Fehlgeschlagen.", error=f"Interner Fehler: {exc}"[:500])
+            error = t("internal", lang, detail=exc)[:500]
+            job = self._update(job, state="failed", message=t("job.failed", lang), error=error)
         finally:
             done.set()
             shutil.rmtree(work, ignore_errors=True)
@@ -258,9 +266,11 @@ class JobManager:
         # Studio stores the URL it receives unchanged as `originalUrl`; it was validated by the SSRF guard.
         source = job.original_url or job.url
         extra: dict[str, Any] = {"instructions": job.instructions} if job.instructions else {}
-        built = self.builder_factory().build(source, job.language, work / "out", on_progress, cancel, **extra)
+        built = self.builder_factory().build(
+            source, job.language, work / "out", on_progress, cancel, ui_language=job.ui_language, **extra
+        )
         if cancel.is_set():
-            raise BuildCancelledError("Abgebrochen.")
+            raise BuildCancelledError.of("job.cancelled")
         info = inspect_package(built, self.max_package_bytes)
         staged = self.store.root / f".{job.id}.staged.tmp"
         try:
@@ -285,7 +295,7 @@ class JobManager:
             state="succeeded",
             stage="done",
             progress=100,
-            message="In CarLearn verfügbar.",
+            message=t("job.done", job.ui_language),
             package_id=job.id,
             title=info.title,
             duration_ms=info.duration_ms,

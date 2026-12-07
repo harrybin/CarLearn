@@ -16,7 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from .core import CarLearnService, ServiceError, Settings
+from .core.i18n import DEFAULT_UI_LANGUAGE, UI_LANGUAGES, resolve_ui_language, t
 from .core.jobs import JobRecord
+from .core.language import COURSE_LANGUAGES
 from .core.service import format_duration, job_to_api, package_to_api
 from .core.settings import COPILOT_PROVIDERS
 
@@ -27,28 +29,29 @@ TOOLSET = "carlearn"
 AUX_TASK = "carlearn"
 PROGRESS_EDIT_SECONDS = 20.0
 
-CREATE_SCHEMA: dict[str, Any] = {
-    "name": "carlearn_create_package",
-    "description": (
-        "Erzeugt aus einer Lernseite (Microsoft Learn: Modul, Lernpfad, Zertifizierungs-/Prüfungsseite) "
-        "ein CarLearn-Lernpaket (Hörbuch mit Visuals) im Hintergrund. Das Paket steht danach direkt in der "
-        "CarLearn-App zum Download bereit. "
-        "SPRACHE: Gib 'language' an, wenn der Nutzer sie genannt hat. Enthält die URL keinen Sprachpfad wie "
-        "'/de-de/' oder '/en-us/' und hat der Nutzer keine Sprache genannt, MUSST du den Nutzer zuerst fragen "
-        "('Deutsch oder Englisch?') und darfst das Tool erst danach aufrufen. Unterstützt: de, en. "
-        "Das Tool kehrt sofort mit einer Auftrags-ID zurück; der Build dauert mehrere Minuten."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "url": {
-                "type": "string",
-                "description": "https-URL der Lernseite, z. B. https://learn.microsoft.com/de-de/training/...",
-            },
-            "language": {
-                "type": "string",
-                "enum": ["de", "en"],
-                "description": "Sprache des Lernpakets. Weglassen nur, wenn die URL die Sprache eindeutig enthält.",
+
+def tool_schemas(lang: str = DEFAULT_UI_LANGUAGE) -> dict[str, dict[str, Any]]:
+    """Tool schemas with descriptions in ``lang``; ``language`` is the course language, ``ui_language`` the chat's."""
+    return {
+        "carlearn_create_package": {
+            "name": "carlearn_create_package",
+            "description": t("tool.create.description", lang),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": t("tool.create.url", lang)},
+                    "language": {
+                        "type": "string",
+                        "enum": list(COURSE_LANGUAGES),
+                        "description": t("tool.create.language", lang),
+                    },
+                    "ui_language": {
+                        "type": "string",
+                        "enum": list(UI_LANGUAGES),
+                        "description": t("tool.create.ui_language", lang),
+                    },
+                },
+                "required": ["url"],
             },
             "instructions": {
                 "type": "string",
@@ -59,49 +62,51 @@ CREATE_SCHEMA: dict[str, Any] = {
                 ),
             },
         },
-        "required": ["url"],
-    },
-}
-
-STATUS_SCHEMA: dict[str, Any] = {
-    "name": "carlearn_job_status",
-    "description": "Zeigt Status und Fortschritt von CarLearn-Aufträgen. Ohne job_id: die letzten Aufträge.",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "job_id": {"type": "string", "description": "Auftrags-ID aus carlearn_create_package (optional)."},
-            "cancel": {"type": "boolean", "description": "true bricht den laufenden Auftrag ab."},
+        "carlearn_job_status": {
+            "name": "carlearn_job_status",
+            "description": t("tool.status.description", lang),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "job_id": {"type": "string", "description": t("tool.status.job_id", lang)},
+                    "cancel": {"type": "boolean", "description": t("tool.status.cancel", lang)},
+                },
+            },
         },
-    },
-}
+        "carlearn_list_packages": {
+            "name": "carlearn_list_packages",
+            "description": t("tool.list.description", lang),
+            "parameters": {"type": "object", "properties": {}},
+        },
+        "carlearn_delete_package": {
+            "name": "carlearn_delete_package",
+            "description": t("tool.delete.description", lang),
+            "parameters": {
+                "type": "object",
+                "properties": {"package_id": {"type": "string", "description": t("tool.delete.package_id", lang)}},
+                "required": ["package_id"],
+            },
+        },
+    }
 
-LIST_SCHEMA: dict[str, Any] = {
-    "name": "carlearn_list_packages",
-    "description": (
-        "Listet die fertigen CarLearn-Lernpakete, die die App herunterladen kann (Titel, Sprache, Dauer, Größe)."
-    ),
-    "parameters": {"type": "object", "properties": {}},
-}
 
-DELETE_SCHEMA: dict[str, Any] = {
-    "name": "carlearn_delete_package",
-    "description": (
-        "Löscht ein fertiges CarLearn-Lernpaket vom Hermes-Speicher. Nur nach ausdrücklicher Bitte des Nutzers."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {"package_id": {"type": "string", "description": "ID aus carlearn_list_packages."}},
-        "required": ["package_id"],
-    },
-}
+_DEFAULT_SCHEMAS = tool_schemas()
+CREATE_SCHEMA = _DEFAULT_SCHEMAS["carlearn_create_package"]
+STATUS_SCHEMA = _DEFAULT_SCHEMAS["carlearn_job_status"]
+LIST_SCHEMA = _DEFAULT_SCHEMAS["carlearn_list_packages"]
+DELETE_SCHEMA = _DEFAULT_SCHEMAS["carlearn_delete_package"]
 
 
 def _ok(**payload: Any) -> str:
     return json.dumps({"ok": True, **payload}, ensure_ascii=False)
 
 
-def _fail(error: ServiceError) -> str:
-    return json.dumps(error.to_dict(), ensure_ascii=False)
+def _fail(error: ServiceError, lang: str = DEFAULT_UI_LANGUAGE) -> str:
+    return json.dumps(error.to_dict(lang), ensure_ascii=False)
+
+
+def _internal(exc: Exception) -> ServiceError:
+    return ServiceError.of("internal", "internal", detail=type(exc).__name__)
 
 
 def data_dir() -> Path:
@@ -126,7 +131,7 @@ def get_secret(name: str) -> str | None:
     return str(value) if value else None
 
 
-def make_llm_bridge(llm: Any) -> Callable[[dict[str, Any]], dict[str, Any]]:
+def make_llm_bridge(llm: Any, lang: str = DEFAULT_UI_LANGUAGE) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """LLM requests from the Studio subprocess, answered by Hermes - but only via GitHub Copilot."""
 
     def bridge(request: dict[str, Any]) -> dict[str, Any]:
@@ -135,15 +140,12 @@ def make_llm_bridge(llm: Any) -> Callable[[dict[str, Any]], dict[str, Any]]:
             input=[{"type": "text", "text": str(request.get("input", ""))}],
             json_schema=request.get("json_schema"),
             json_mode=request.get("json_schema") is None,
-            purpose="CarLearn-Lernpaket erzeugen",
+            purpose="Build a CarLearn learning package",
             task=AUX_TASK,
         )
         provider = str(getattr(result, "provider", "") or "").lower()
         if provider not in COPILOT_PROVIDERS:
-            raise RuntimeError(
-                f"CarLearn verwendet ausschließlich GitHub Copilot; Hermes lieferte Provider {provider!r}. "
-                "Setze auxiliary.carlearn.provider: copilot."
-            )
+            raise RuntimeError(t("llm.copilot_only", lang, provider=repr(provider)))
         return {"text": result.text, "parsed": result.parsed, "model": result.model}
 
     return bridge
@@ -172,7 +174,7 @@ class CarLearnPlugin:
     def _default_service(self, settings: Settings) -> CarLearnService:
         llm = None
         if settings.model_backend == "hermes":
-            llm = make_llm_bridge(self.ctx.llm)
+            llm = make_llm_bridge(self.ctx.llm, settings.ui_language)
         return CarLearnService(data_dir(), settings, secret=get_secret, llm=llm)
 
     def service(self) -> CarLearnService:
@@ -185,34 +187,43 @@ class CarLearnPlugin:
 
     # --- tools -----------------------------------------------------------------------------------
 
+    def _lang(self, args: dict[str, Any] | None = None) -> str:
+        """Message language: the tool's ``ui_language`` argument, else the ``ui_language`` setting."""
+        try:
+            default = self.settings().ui_language
+        except Exception:
+            default = DEFAULT_UI_LANGUAGE
+        value = (args or {}).get("ui_language")
+        return resolve_ui_language(str(value) if value else None, default)
+
     def create_package(self, args: dict[str, Any], **kwargs: Any) -> str:
+        lang = self._lang(args)
         try:
             service = self.service()
-            listener = self._conversation_listener(service.settings, kwargs.get("session_key"))
+            listener = self._conversation_listener(service.settings, kwargs.get("session_key"), lang)
             job = service.create_package(
                 str(args.get("url", "")),
                 args.get("language"),
                 origin="chat",
                 listener=listener,
                 instructions=args.get("instructions"),
+                ui_language=lang,
             )
             return _ok(
                 job_id=job.id,
                 state=job.state,
                 language=job.language,
-                message=(
-                    "Auftrag angenommen. Das Lernpaket wird im Hintergrund erstellt (meist 5-20 Minuten). "
-                    "Der Fortschritt erscheint als Nachricht; danach ist es in der CarLearn-App unter "
-                    "'Pakete von Hermes' (Wolken-Symbol) verfügbar."
-                ),
+                ui_language=job.ui_language,
+                message=t("tool.created", lang),
             )
         except ServiceError as exc:
-            return _fail(exc)
+            return _fail(exc, lang)
         except Exception as exc:
             logger.exception("carlearn_create_package failed")
-            return _fail(ServiceError("internal", f"Interner Fehler: {type(exc).__name__}"))
+            return _fail(_internal(exc), lang)
 
     def job_status(self, args: dict[str, Any], **_: Any) -> str:
+        lang = self._lang(args)
         try:
             service = self.service()
             job_id = args.get("job_id")
@@ -221,55 +232,56 @@ class CarLearnPlugin:
                 return _ok(job=job_to_api(job))
             return _ok(jobs=[job_to_api(j) for j in service.jobs.recent(limit=10)])
         except ServiceError as exc:
-            return _fail(exc)
+            return _fail(exc, lang)
         except Exception as exc:
             logger.exception("carlearn_job_status failed")
-            return _fail(ServiceError("internal", f"Interner Fehler: {type(exc).__name__}"))
+            return _fail(_internal(exc), lang)
 
-    def list_packages(self, _args: dict[str, Any], **_: Any) -> str:
+    def list_packages(self, args: dict[str, Any], **_: Any) -> str:
+        lang = self._lang(args)
         try:
             service = self.service()
             packages = [{**package_to_api(p), "duration": format_duration(p.duration_ms)} for p in service.packages()]
             return _ok(packages=packages, storage=service.store.usage())
         except ServiceError as exc:
-            return _fail(exc)
+            return _fail(exc, lang)
         except Exception as exc:
             logger.exception("carlearn_list_packages failed")
-            return _fail(ServiceError("internal", f"Interner Fehler: {type(exc).__name__}"))
+            return _fail(_internal(exc), lang)
 
     def delete_package(self, args: dict[str, Any], **_: Any) -> str:
+        lang = self._lang(args)
         try:
             self.service().delete_package(str(args.get("package_id", "")))
-            return _ok(message="Lernpaket gelöscht.")
+            return _ok(message=t("tool.deleted", lang))
         except ServiceError as exc:
-            return _fail(exc)
+            return _fail(exc, lang)
         except Exception as exc:
             logger.exception("carlearn_delete_package failed")
-            return _fail(ServiceError("internal", f"Interner Fehler: {type(exc).__name__}"))
+            return _fail(_internal(exc), lang)
 
     # --- conversation feedback ---------------------------------------------------------------------
 
-    def _conversation_listener(self, settings: Settings, session_key: str | None) -> Callable[[JobRecord], None]:
+    def _conversation_listener(
+        self, settings: Settings, session_key: str | None, lang: str = DEFAULT_UI_LANGUAGE
+    ) -> Callable[[JobRecord], None]:
         """Post one progress message now (bound to this turn) and keep editing it from the job thread."""
-        handle = self._post("⏳ CarLearn: Lernpaket wird vorbereitet …")
+        handle = self._post(t("chat.preparing", lang))
         last_edit = [self._clock()]
 
         def listener(job: JobRecord) -> None:
             if job.state == "succeeded":
-                text = (
-                    f"✅ CarLearn: „{job.title}“ ist fertig ({format_duration(job.duration_ms)}) "
-                    "und in CarLearn verfügbar."
-                )
+                text = t("chat.done", lang, title=job.title, duration=format_duration(job.duration_ms))
                 self._edit(handle, text)
                 if settings.completion_card:
                     self._card(job, text, session_key)
             elif job.state == "failed":
-                self._edit(handle, f"❌ CarLearn: Lernpaket konnte nicht erstellt werden. {job.error or ''}".strip())
+                self._edit(handle, t("chat.failed", lang, error=job.error or "").strip())
             elif job.state == "cancelled":
-                self._edit(handle, "⏹️ CarLearn: Auftrag abgebrochen.")
+                self._edit(handle, t("chat.cancelled", lang))
             elif self._clock() - last_edit[0] >= PROGRESS_EDIT_SECONDS:
                 last_edit[0] = self._clock()
-                self._edit(handle, f"⏳ CarLearn: {job.progress} % - {job.message}")
+                self._edit(handle, t("chat.progress", lang, progress=job.progress, message=job.message))
 
         return listener
 
@@ -300,38 +312,45 @@ class CarLearnPlugin:
     # --- slash command -----------------------------------------------------------------------------
 
     def command(self, raw_args: str, **_: Any) -> str:
+        lang = self._lang()
         try:
             service = self.service()
             packages = service.packages()
             usage = service.store.usage()
-            lines = [f"CarLearn: {usage['count']} Pakete, {usage['bytes'] // (1024 * 1024)} MB belegt."]
+            lines = [t("command.summary", lang, count=usage["count"], mb=usage["bytes"] // (1024 * 1024))]
             lines += [f"• {p.title} ({p.language}, {format_duration(p.duration_ms)})" for p in packages[:10]]
             key = service.signing_key()
-            lines.append(f"Signaturschlüssel-Fingerprint: {key['fingerprint'][:16]}…")
+            lines.append(t("command.fingerprint", lang, fingerprint=key["fingerprint"][:16]))
             return "\n".join(lines)
         except ServiceError as exc:
-            return f"CarLearn: {exc.message}"
+            return f"CarLearn: {exc.render(lang)}"
         except Exception as exc:
-            return f"CarLearn: Fehler - {type(exc).__name__}"
+            return t("command.error", lang, detail=type(exc).__name__)
 
 
 def register(ctx: Any) -> None:
     plugin = CarLearnPlugin(ctx)
-    ctx.register_tool("carlearn_create_package", TOOLSET, CREATE_SCHEMA, plugin.create_package, emoji="🎧")
-    ctx.register_tool("carlearn_job_status", TOOLSET, STATUS_SCHEMA, plugin.job_status, emoji="🎧")
-    ctx.register_tool("carlearn_list_packages", TOOLSET, LIST_SCHEMA, plugin.list_packages, emoji="🎧")
-    ctx.register_tool("carlearn_delete_package", TOOLSET, DELETE_SCHEMA, plugin.delete_package, emoji="🎧")
+    lang = plugin._lang()
+    schemas = tool_schemas(lang)
+    handlers = {
+        "carlearn_create_package": plugin.create_package,
+        "carlearn_job_status": plugin.job_status,
+        "carlearn_list_packages": plugin.list_packages,
+        "carlearn_delete_package": plugin.delete_package,
+    }
+    for name, handler in handlers.items():
+        ctx.register_tool(name, TOOLSET, schemas[name], handler, emoji="🎧")
     skill = Path(__file__).parent / "skills" / "carlearn" / "SKILL.md"
     if skill.is_file():
-        ctx.register_skill("carlearn", skill, description="Lernpakete für CarLearn aus Microsoft Learn erstellen")
+        ctx.register_skill("carlearn", skill, description=t("skill.description", lang))
     if hasattr(ctx, "register_command"):
-        ctx.register_command("carlearn", plugin.command, description="CarLearn-Lernpakete anzeigen")
+        ctx.register_command("carlearn", plugin.command, description=t("command.description", lang))
     if hasattr(ctx, "register_auxiliary_task"):
         try:
             ctx.register_auxiliary_task(
                 AUX_TASK,
                 display_name="CarLearn",
-                description="KI-Anfragen beim Erstellen von CarLearn-Lernpaketen (nur GitHub Copilot).",
+                description=t("aux.description", lang),
                 defaults={"provider": "copilot"},
             )
         except ValueError:

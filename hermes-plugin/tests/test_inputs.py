@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from carlearn.core.i18n import MESSAGES, render, resolve_ui_language, t
 from carlearn.core.language import ASK_LANGUAGE_MESSAGE, LanguageError, detect_language, resolve_language
 from carlearn.core.settings import Settings
 from carlearn.core.urls import UrlRejectedError, validate_source_url
@@ -82,3 +83,30 @@ def test_settings_are_clamped_and_parsed() -> None:
     assert settings.extra_env == ("HTTPS_PROXY",)
     assert Settings.from_mapping({"allowed_hosts": []}).allowed_hosts == ("learn.microsoft.com",)
     assert Settings.from_mapping(None).max_package_bytes == 500 * 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, "de"),
+        ("", "de"),
+        ("en", "en"),
+        ("EN-us", "en"),
+        ("en-GB,en;q=0.9,de;q=0.8", "en"),
+        ("de-DE,de;q=0.9", "de"),
+        ("fr-FR", "de"),
+    ],
+)
+def test_resolve_ui_language(value: str | None, expected: str) -> None:
+    assert resolve_ui_language(value) == expected
+    assert resolve_ui_language(None, "en") == "en"
+    assert resolve_ui_language("fr", "xx") == "de"
+
+
+def test_localized_errors_render_in_both_languages() -> None:
+    error = UrlRejectedError.of("url.host_not_allowed", host="evil.example", allowed="learn.microsoft.com")
+    assert "nicht freigegeben" in str(error)
+    assert render(error, "en") == "Source evil.example is not allowed. Allowed: learn.microsoft.com."
+    assert render(ValueError("plain"), "en") == "plain"
+    assert t("job.done", "en") == "Available in CarLearn."
+    assert set(MESSAGES["de"]) == set(MESSAGES["en"])
