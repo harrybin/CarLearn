@@ -150,6 +150,7 @@ describe("desktop actions", () => {
                 null,
                 null,
                 null,
+                2,
             ),
         );
     });
@@ -197,6 +198,7 @@ describe("desktop actions", () => {
                 "Actions kompakt",
                 "",
                 null,
+                2,
             ),
         );
     });
@@ -493,6 +495,14 @@ describe("authoring notes and original URL", () => {
         ) as HTMLTextAreaElement;
         expect(notes.maxLength).toBe(2000);
         fireEvent.change(notes, { target: { value: "  Mehr Beispiele  " } });
+        const parallelism = screen.getByLabelText(
+            "Parallele Kapitel",
+        ) as HTMLSelectElement;
+        expect(
+            Array.from(parallelism.options, (option) => option.value),
+        ).toEqual(["2", "3", "4", "5"]);
+        expect(parallelism.value).toBe("2");
+        fireEvent.change(parallelism, { target: { value: "5" } });
         expect(screen.getByText("18 / 2000")).toBeTruthy();
         fireEvent.click(
             screen.getByRole("button", { name: /Hörkurs erstellen/ }),
@@ -504,6 +514,7 @@ describe("authoring notes and original URL", () => {
                 null,
                 null,
                 "Mehr Beispiele",
+                5,
             ),
         );
     });

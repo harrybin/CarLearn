@@ -21,7 +21,7 @@ from carlearn_studio.models import ChapterDraft, normalize_instructions
 from carlearn_studio.packaging import build_package as package_media
 from carlearn_studio.packaging import retitle_package as retitle_signed
 from carlearn_studio.packaging import validate_identity
-from carlearn_studio.pipeline import BuildResult, ProgressEvent
+from carlearn_studio.pipeline import BuildResult, ProgressEvent, validate_chapter_parallelism
 from carlearn_studio.state import signing_key, state_directory
 
 
@@ -85,7 +85,9 @@ def run_build(
     title: str | None = None,
     exam_code: str | None = None,
     instructions: str | None = None,
+    chapter_parallelism: int = 2,
 ) -> BuildResult:
+    chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
     language = validate_language(language)
     notes = normalize_instructions(instructions)
     url = url.strip()
@@ -120,8 +122,7 @@ def run_build(
             report("structure", 10, "structure.discovered", total=len(source.units), count=len(source.units))
             cache = root / "drafts"
             cache.mkdir(exist_ok=True)
-            ai = StudioCopilot(client, model=model)
-            semaphore = asyncio.Semaphore(2)
+            semaphore = asyncio.Semaphore(chapter_parallelism)
             completed = 0
 
             async def chapter(index: int) -> ChapterDraft:
@@ -160,7 +161,11 @@ def run_build(
                     if path.exists():
                         draft = ChapterDraft.model_validate_json(path.read_text(encoding="utf-8"))
                     else:
-                        draft = await ai.generate(unit, language, source.skills, prefix, notes)
+                        draft = await StudioCopilot(client, model=model).generate(
+                            unit, language, source.skills, prefix, notes
+                        )
+                        if cancel is not None and cancel.is_set():
+                            raise RuntimeError("Build cancelled")
                         temporary = path.with_suffix(".tmp")
                         temporary.write_text(draft.model_dump_json(), encoding="utf-8")
                         temporary.replace(path)
@@ -175,16 +180,28 @@ def run_build(
                     )
                     return draft
 
-            drafts = await asyncio.gather(*(chapter(index) for index in range(len(source.units))))
-            return source, list(drafts)
+            tasks = [asyncio.create_task(chapter(index)) for index in range(len(source.units))]
+            try:
+                pending = set(tasks)
+                while pending:
+                    if cancel is not None and cancel.is_set():
+                        raise RuntimeError("Build cancelled")
+                    done, pending = await asyncio.wait(pending, timeout=0.1, return_when=asyncio.FIRST_EXCEPTION)
+                    for task in done:
+                        task.result()
+                return source, [task.result() for task in tasks]
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
 
     source, drafts = asyncio.run(create_drafts())
     course_title, course_code = resolve_identity(source, title, exam_code)
     report("media", 50, "media.start", total=len(drafts), title=drafts[0].title)
 
     def media_progress(completed: int, total: int) -> None:
-        # `title` names the chapter being worked on next, or the last one once all are done.
-        current = drafts[min(completed, total - 1)].title
+        # Completion count does not identify a current chapter when several are active.
+        current = drafts[-1].title if total == 1 or completed == total else ""
         report("media", 50 + completed * 49 // total, "media.chapter", completed, total, title=current)
 
     path = package_media(
@@ -202,6 +219,7 @@ def run_build(
         official_title=source.official_title or None,
         original_url=url,
         authoring_notes=notes,
+        chapter_parallelism=chapter_parallelism,
     )
     result = _result(path)
     report("completed", 100, "completed", len(drafts), len(drafts), title=result.title)

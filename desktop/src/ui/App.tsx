@@ -57,6 +57,7 @@ export function App() {
     const [title, setTitle] = useState("");
     const [examCode, setExamCode] = useState("");
     const [instructions, setInstructions] = useState("");
+    const [chapterParallelism, setChapterParallelism] = useState(2);
     const [identityFor, setIdentityFor] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [previewing, setPreviewing] = useState("");
@@ -320,6 +321,7 @@ export function App() {
                                                           .toUpperCase()
                                                     : null,
                                                 instructions.trim() || null,
+                                                chapterParallelism,
                                             ),
                                         );
                                     }}
@@ -356,6 +358,27 @@ export function App() {
                                         <option value="de">Deutsch</option>
                                         <option value="en">English</option>
                                     </select>
+                                    <label htmlFor="chapter-parallelism">
+                                        {t("form.parallelism")}
+                                    </label>
+                                    <select
+                                        id="chapter-parallelism"
+                                        value={chapterParallelism}
+                                        onChange={(event) =>
+                                            setChapterParallelism(
+                                                Number(event.target.value),
+                                            )
+                                        }
+                                    >
+                                        {[2, 3, 4, 5].map((count) => (
+                                            <option key={count} value={count}>
+                                                {count}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <p className="hint">
+                                        {t("form.parallelismHint")}
+                                    </p>
                                     <div className="identity-row">
                                         <div>
                                             <label htmlFor="exam-code">

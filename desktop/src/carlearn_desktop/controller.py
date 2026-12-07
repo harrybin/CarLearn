@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 import psutil
 from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.pipeline import validate_chapter_parallelism
 from carlearn_studio.state import signing_key
 
 from carlearn_desktop import credentials, i18n
@@ -258,11 +259,13 @@ class Controller:
         title: str | None = None,
         exam_code: str | None = None,
         instructions: str | None = None,
+        chapter_parallelism: int = 2,
         resume_id: str | None = None,
     ) -> dict[str, Any]:
         url, language = validate_request(url, language)
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
         instructions = validate_instructions(instructions)
+        chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
         with self._lock:
             if self._closing:
                 raise RuntimeError("App is closing")
@@ -287,11 +290,17 @@ class Controller:
             if not resume_id:
                 job["titleOverride"], job["examCodeOverride"] = title, exam_code
                 job["instructions"] = instructions
+                job["chapterParallelism"] = chapter_parallelism
                 if title:
                     job["title"] = title
                 if exam_code is not None:
                     job["examCode"] = exam_code
-            request: dict[str, str] = {"url": url, "language": language, "uiLanguage": current_language()}
+            request: dict[str, str | int] = {
+                "url": url,
+                "language": language,
+                "uiLanguage": current_language(),
+                "chapterParallelism": job.get("chapterParallelism", 2),
+            }
             if job.get("titleOverride"):
                 request["title"] = job["titleOverride"]
             if job.get("examCodeOverride") is not None:
@@ -667,8 +676,16 @@ class Bridge:
         title: str | None = None,
         exam_code: str | None = None,
         instructions: str | None = None,
+        chapter_parallelism: int = 2,
     ) -> dict[str, Any]:
-        return self._controller.start(url, language, title=title, exam_code=exam_code, instructions=instructions)
+        return self._controller.start(
+            url,
+            language,
+            title=title,
+            exam_code=exam_code,
+            instructions=instructions,
+            chapter_parallelism=chapter_parallelism,
+        )
 
     def detect_course(self, url: str, language: str) -> dict[str, str]:
         return self._controller.detect_course(url, language)

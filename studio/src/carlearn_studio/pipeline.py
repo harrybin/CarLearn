@@ -15,7 +15,14 @@ __all__ = [
     "detect_course_identity",
     "display_title",
     "retitle_package",
+    "validate_chapter_parallelism",
 ]
+
+
+def validate_chapter_parallelism(value: int) -> int:
+    if type(value) is not int or not 2 <= value <= 5:
+        raise ValueError("Chapter parallelism must be an integer between 2 and 5")
+    return value
 
 
 @dataclass(frozen=True)
@@ -73,10 +80,12 @@ def build_package(
     title: str | None = None,
     exam_code: str | None = None,
     instructions: str | None = None,
+    chapter_parallelism: int = 2,
 ) -> BuildResult:
     """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code.
 
     `instructions` are optional authoring notes (max. 2000 characters) passed to the model as user guidance.
+    `chapter_parallelism` limits active chapters in each AI/media phase to 2-5 (default 2).
     """
     from carlearn_studio.builder import run_build
 
@@ -91,6 +100,7 @@ def build_package(
         title=title,
         exam_code=exam_code,
         instructions=instructions,
+        chapter_parallelism=chapter_parallelism,
     )
 
 

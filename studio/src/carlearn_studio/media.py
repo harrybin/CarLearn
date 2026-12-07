@@ -437,11 +437,11 @@ class PiperVoice:
 
 
 def load_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> Voice:
-    """Create one package-owned engine while sharing only verified files on disk.
+    """Create one worker-owned engine while sharing only verified files on disk.
 
     The filesystem lock serializes download, verification, extraction and native
     loading across threads and processes. The caller reuses the returned engine
-    for every chapter in its package; no engine or lock lives in global state.
+    for its own chapters; no engine or lock lives in global state.
     """
     default = _model(language)
     model = model or default

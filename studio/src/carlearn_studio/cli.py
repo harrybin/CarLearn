@@ -39,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="course language for speech and content (default: language of the source page)",
     )
     build.add_argument("--model", default="auto", help="Copilot model ID (default: auto)")
+    build.add_argument(
+        "--chapter-parallelism", type=int, choices=range(2, 6), default=2, help="parallel chapters (default: 2)"
+    )
     build.add_argument("--title", help="course title (default: official title from the Learn page)")
     build.add_argument("--exam-code", help='exam code such as GH-200 (default: detected; "" removes it)')
     build.add_argument(
@@ -110,6 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 title=args.title,
                 exam_code=args.exam_code,
                 instructions=args.instructions,
+                chapter_parallelism=args.chapter_parallelism,
             )
             if result.package_path != output:
                 result.package_path.replace(output)

@@ -210,7 +210,7 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     process = Process([], block=True)
     monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     controller = Controller(tmp_path)
-    job = controller.start(URL, "en")
+    job = controller.start(URL, "en", chapter_parallelism=5)
     with pytest.raises(ValueError, match="bereits"):
         controller.start(URL, "de")
     controller.cancel(job["id"])
@@ -229,6 +229,8 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     assert state["status"] == "failed"
     assert state["message"] == "Test failure"
     assert state["resumed"] is True
+    assert state["chapterParallelism"] == 5
+    assert json.loads((restored.jobs_root / job["id"] / "request.json").read_text())["chapterParallelism"] == 5
     assert state["startedAt"] <= state["updatedAt"]
 
 
@@ -549,6 +551,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "url": URL,
         "language": "de",
         "uiLanguage": "de",
+        "chapterParallelism": 2,
         "title": "Meine Actions",
         "examCode": "GH-200",
     }
@@ -564,14 +567,25 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "url": URL,
         "language": "de",
         "uiLanguage": "de",
+        "chapterParallelism": 2,
     }
+
+
+@pytest.mark.parametrize("value", [1, 6, True, 3.5, "4"])
+def test_invalid_parallelism_is_rejected_without_starting_a_job(tmp_path: Path, value: int) -> None:
+    controller = Controller(tmp_path)
+    with pytest.raises(ValueError, match="between 2 and 5"):
+        controller.start(URL, "de", chapter_parallelism=value)
+    assert controller.snapshot()["jobs"] == []
 
 
 def test_worker_passes_overrides_and_reports_identity(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(worker, "read_token", lambda: None)
-    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "de", "title": "T", "examCode": ""}))
+    (tmp_path / "request.json").write_text(
+        json.dumps({"url": URL, "language": "de", "title": "T", "examCode": "", "chapterParallelism": 4})
+    )
     seen: dict[str, Any] = {}
 
     def build(url: str, language: str, out: Path, **kwargs: Any) -> Any:
@@ -590,6 +604,7 @@ def test_worker_passes_overrides_and_reports_identity(
     assert worker.run_worker(tmp_path) == 0
     result = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (seen["title"], seen["exam_code"]) == ("T", "")
+    assert seen["chapter_parallelism"] == 4
     assert (result["examCode"], result["officialTitle"]) == ("", "Official")
 
 
@@ -644,15 +659,28 @@ def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
     assert json.loads(request_path.read_text())["instructions"] == "Fokus auf Prüfungsfragen\nKurz halten"
 
 
-def test_worker_refuses_instructions_on_studio_builds_without_support(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("field", "value", "parameter", "message"),
+    [
+        ("instructions", "Kurz", "instructions", "Hinweise"),
+        ("chapterParallelism", 5, "chapter_parallelism", "Kapitelparallelität"),
+    ],
+)
+def test_worker_refuses_unsupported_options_instead_of_ignoring_them(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    field: str,
+    value: str | int,
+    parameter: str,
+    message: str,
 ) -> None:
     monkeypatch.setattr(worker, "read_token", lambda: None)
-    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "de", "instructions": "Kurz"}))
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "de", field: value}))
     seen: dict[str, Any] = {}
 
     def old_build(url: str, language: str, out: Path, *, progress: Any, cancel: Any, ui_language: str) -> Any:
-        raise AssertionError("must not build without the requested hints")
+        raise AssertionError("must not build without the requested option")
 
     def new_build(url: str, language: str, out: Path, **kwargs: Any) -> Any:
         seen.update(kwargs)
@@ -660,10 +688,10 @@ def test_worker_refuses_instructions_on_studio_builds_without_support(
 
     monkeypatch.setattr("carlearn_studio.pipeline.build_package", old_build)
     assert worker.run_worker(tmp_path) == 1
-    assert "Hinweise" in json.loads(capsys.readouterr().out.splitlines()[-1])["message"]
+    assert message in json.loads(capsys.readouterr().out.splitlines()[-1])["message"]
     monkeypatch.setattr("carlearn_studio.pipeline.build_package", new_build)
     assert worker.run_worker(tmp_path) == 0
-    assert seen["instructions"] == "Kurz"
+    assert seen[parameter] == value
 
 
 @pytest.mark.parametrize(

@@ -29,6 +29,7 @@ export type Job = {
     examCode?: string;
     officialTitle?: string;
     instructions?: string;
+    chapterParallelism?: number;
     delivery?: Delivery;
 };
 
@@ -76,6 +77,7 @@ export interface DesktopApi {
         title: string | null,
         examCode: string | null,
         instructions: string | null,
+        chapterParallelism: number,
     ): Promise<Job>;
     detect_course(url: string, language: string): Promise<CourseIdentity>;
     rename_course(

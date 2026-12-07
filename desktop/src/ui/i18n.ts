@@ -64,6 +64,9 @@ const de = {
         "Prüfungscode wie GH-200 oder AB-730 – oder leer lassen.",
     "form.detect": "Erkennen",
     "form.instructions": "Hinweise zur Erstellung (optional)",
+    "form.parallelism": "Parallele Kapitel",
+    "form.parallelismHint":
+        "2–5 Kapitel gleichzeitig für KI und Audio/Visuals. Standard: 2; höhere Werte benötigen mehr Arbeitsspeicher und CPU.",
     "form.instructionsPlaceholder":
         "z. B. „Mehr Praxisbeispiele aus dem Alltag“\n„Prüfungsrelevante Begriffe wiederholen“\n„Kapitel kurz halten, Fachbegriffe auf Englisch lassen“",
     "form.instructionsHint":
@@ -297,6 +300,9 @@ const en: Record<MessageKey, string> = {
     "form.codeInvalid": "Exam code like GH-200 or AB-730 – or leave empty.",
     "form.detect": "Detect",
     "form.instructions": "Authoring notes (optional)",
+    "form.parallelism": "Parallel chapters",
+    "form.parallelismHint":
+        "2–5 chapters at once for AI and audio/visuals. Default: 2; higher values need more memory and CPU.",
     "form.instructionsPlaceholder":
         "e.g. “More real-world examples”\n“Repeat exam-relevant terms”\n“Keep chapters short”",
     "form.instructionsHint":

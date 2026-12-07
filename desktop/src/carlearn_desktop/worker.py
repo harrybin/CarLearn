@@ -152,11 +152,18 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
             # Overrides are passed only when set; absent means "use the detected identity".
             overrides = {
                 key: request[name]
-                for name, key in (("title", "title"), ("examCode", "exam_code"), ("instructions", "instructions"))
+                for name, key in (
+                    ("title", "title"),
+                    ("examCode", "exam_code"),
+                    ("instructions", "instructions"),
+                    ("chapterParallelism", "chapter_parallelism"),
+                )
                 if name in request
             }
             if "instructions" in overrides and "instructions" not in supported(build_package, overrides):
                 raise ValueError(tr("worker.notesUnsupported"))
+            if "chapter_parallelism" in overrides and "chapter_parallelism" not in supported(build_package, overrides):
+                raise ValueError(tr("worker.parallelismUnsupported"))
             result = build_package(
                 request["url"],
                 request["language"],
