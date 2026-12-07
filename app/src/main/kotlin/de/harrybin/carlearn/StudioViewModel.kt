@@ -47,6 +47,7 @@ data class StudioUiState(
     val preview: StudioPreview? = null,
     val busyMessage: String = "",
     val pendingPairing: PairingPayload? = null,
+    val pairingError: String? = null,
 )
 
 data class StudioWork(
@@ -96,7 +97,7 @@ class StudioViewModel(
     }
 
     fun editPairing(value: String) {
-        mutableState.value = mutableState.value.copy(pairingCode = value, error = null)
+        mutableState.value = mutableState.value.copy(pairingCode = value, error = null, pairingError = null)
     }
 
     fun editUrl(value: String) {
@@ -136,13 +137,13 @@ class StudioViewModel(
         PairingScan
             .interpret(raw)
             .onSuccess { pairWith(it) }
-            .onFailure { mutableState.update { state -> state.copy(error = it.message) } }
+            .onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
     }
 
     fun scanFailed() {
         mutableState.update {
             it.copy(
-                error =
+                pairingError =
                     "QR-Scanner nicht verfügbar. Bitte Google-Play-Dienste aktualisieren oder den Code manuell einfügen.",
             )
         }
@@ -156,9 +157,9 @@ class StudioViewModel(
                 if (mutableState.value.pairedHost == null) {
                     pairWith(payload)
                 } else {
-                    mutableState.update { it.copy(pendingPairing = payload, error = null) }
+                    mutableState.update { it.copy(pendingPairing = payload, pairingError = null) }
                 }
-            }.onFailure { mutableState.update { state -> state.copy(error = it.message) } }
+            }.onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
     }
 
     fun confirmPairing() {
@@ -176,14 +177,19 @@ class StudioViewModel(
             try {
                 PairingPayload.parse(mutableState.value.pairingCode)
             } catch (error: IllegalArgumentException) {
-                mutableState.update { it.copy(error = error.message) }
+                mutableState.update { it.copy(pairingError = error.message) }
                 return
             }
         pairWith(payload)
     }
 
     private fun pairWith(payload: PairingPayload) =
-        action("Studio wird gekoppelt …", PairingScan::pairingError) {
+        action("Studio wird gekoppelt …", { state, error ->
+            state.copy(
+                pairingError =
+                    PairingScan.pairingError(error) ?: StudioWorker.safeError(error),
+            )
+        }) {
             val client = PinnedStudioClient(payload)
             val trusted = client.pair()
             withContext(Dispatchers.IO) { store.save(trusted) }
@@ -333,18 +339,18 @@ class StudioViewModel(
 
     private fun action(
         message: String = "Vorgang läuft",
-        explain: (Throwable) -> String? = { null },
+        report: (StudioUiState, Exception) -> StudioUiState = { state, error -> state.copy(error = StudioWorker.safeError(error)) },
         block: suspend () -> Unit,
     ) {
         if (mutableState.value.busy) return
-        mutableState.value = mutableState.value.copy(busy = true, error = null, busyMessage = message)
+        mutableState.value = mutableState.value.copy(busy = true, error = null, pairingError = null, busyMessage = message)
         viewModelScope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = explain(error) ?: StudioWorker.safeError(error))
+                mutableState.value = report(mutableState.value, error)
             } finally {
                 mutableState.value = mutableState.value.copy(busy = false)
             }

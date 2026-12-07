@@ -76,11 +76,14 @@ object PairingScan {
         }
     }
 
-    /** Pairing-specific German explanation, or null when the generic error text applies. */
+    /**
+     * Pairing-specific German explanation, or null when the generic error text applies.
+     * Studio answers a reused one-time token on /pair with HTTP 400, older or stricter builds may use 401/403/410.
+     */
     fun pairingError(error: Throwable): String? =
         when (error) {
             is StudioHttpException ->
-                if (error.status == 401 || error.status == 403) {
+                if (error.status in setOf(400, 401, 403, 410)) {
                     "Der QR-Code ist abgelaufen oder wurde schon verwendet. Bitte im Studio auf dem PC einen neuen QR-Code anzeigen und erneut scannen."
                 } else {
                     null

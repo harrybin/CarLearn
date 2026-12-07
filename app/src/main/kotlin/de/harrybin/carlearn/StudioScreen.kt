@@ -61,6 +61,7 @@ fun StudioScreen(
             )
             state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
             Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("QR-Code scannen") }
+            state.pairingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             var manual by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { manual = !manual }, enabled = !state.busy) { Text("Code manuell einfügen") }
             if (manual || state.pairingCode.isNotBlank()) {

@@ -72,6 +72,7 @@ class PairingPayloadTest {
     fun `pairing errors explain expired token and wrong network in German`() {
         assertTrue(PairingScan.pairingError(StudioHttpException(401))!!.contains("abgelaufen"))
         assertTrue(PairingScan.pairingError(StudioHttpException(403))!!.contains("neuen QR-Code"))
+        assertTrue(PairingScan.pairingError(StudioHttpException(400))!!.contains("schon verwendet"))
         assertTrue(PairingScan.pairingError(java.net.ConnectException())!!.contains("selben WLAN"))
         assertTrue(PairingScan.pairingError(java.net.SocketTimeoutException())!!.contains("selben WLAN"))
         assertTrue(PairingScan.pairingError(java.security.cert.CertificateException())!!.contains("Zertifikat"))

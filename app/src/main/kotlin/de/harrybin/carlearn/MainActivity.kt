@@ -63,8 +63,14 @@ private fun CarLearnRoot(studio: StudioViewModel) {
     var showStudio by rememberSaveable { mutableStateOf(false) }
     val studioState by studio.state.collectAsStateWithLifecycle()
     val jobs by studio.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
-    LaunchedEffect(studioState.pairingCode, studioState.url, studioState.error) {
-        if (studioState.pairingCode.isNotBlank() || studioState.url.isNotBlank() || studioState.error != null) showStudio = true
+    LaunchedEffect(studioState.pairingCode, studioState.url, studioState.error, studioState.pairingError) {
+        if (studioState.pairingCode.isNotBlank() ||
+            studioState.url.isNotBlank() ||
+            studioState.error != null ||
+            studioState.pairingError != null
+        ) {
+            showStudio = true
+        }
     }
     LaunchedEffect(studioState.routeRequest) {
         if (studioState.routeRequest > 0) showStudio = true
