@@ -8,6 +8,12 @@ from carlearn_studio.copilot_client import SYSTEM, StudioCopilot, response_schem
 from carlearn_studio.crawler import MAX_SOURCE, UnitSource
 
 
+@pytest.fixture(autouse=True)
+def forbid_sdk_runtime_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Session methods are faked; construction must not download a CLI first.
+    monkeypatch.setenv("COPILOT_CLI_PATH", "/unused-test-copilot")
+
+
 def test_schema_requires_all_visual_properties() -> None:
     schema = response_schema()
     for definition in schema["$defs"].values():

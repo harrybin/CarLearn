@@ -315,10 +315,10 @@ def test_voice_cache_lock_blocks_other_process(tmp_path: Path, monkeypatch: pyte
         assert lock_path.exists()
 
 
-def test_piper_rejects_runtime_without_builtin_frontend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_piper_rejects_runtime_without_phoneme_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(media, "_preload_windows_runtime", lambda: None)
     monkeypatch.setitem(sys.modules, "sherpa_onnx", SimpleNamespace(__version__="2.0.3"))
-    with pytest.raises(RuntimeError, match="built-in eSpeak frontend"):
+    with pytest.raises(RuntimeError, match="GenerationConfig"):
         media.PiperVoice(tmp_path)
 
 
@@ -333,18 +333,24 @@ def test_piper_frontend_configuration_and_empty_audio(
         configurations.append(kwargs)
         return SimpleNamespace(**kwargs)
 
-    def generate(_text: str, **_kwargs: Any) -> SimpleNamespace:
+    inputs: list[tuple[str, SimpleNamespace]] = []
+    phonemizer = SimpleNamespace(phonemize=lambda _texts, **_kwargs: ["h\u0259l\u02c8o\u028a."])
+    monkeypatch.setattr(media, "_piper_phonemizer", lambda language: phonemizer)
+
+    def generate(text: str, generation: SimpleNamespace) -> SimpleNamespace:
+        inputs.append((text, generation))
         return SimpleNamespace(
             samples=np.zeros(0 if empty else 100, dtype=np.float32),
             sample_rate=22_050,
         )
 
     module = SimpleNamespace(
-        __version__="1.12.40",
+        __version__="2.0.3",
+        GenerationConfig=SimpleNamespace,
         OfflineTtsVitsModelConfig=config,
         OfflineTtsModelConfig=config,
         OfflineTtsConfig=config,
-        OfflineTts=lambda _config: SimpleNamespace(generate=generate),
+        OfflineTts=lambda _config: SimpleNamespace(generate=generate, lang="en-us"),
     )
     monkeypatch.setitem(sys.modules, "sherpa_onnx", module)
     voice = media.PiperVoice(tmp_path, "en_US-lessac-high.onnx")
@@ -355,6 +361,40 @@ def test_piper_frontend_configuration_and_empty_audio(
             voice.generate("Hello")
     else:
         assert len(voice.generate("Hello").samples) == 100
+    assert inputs[0][0] == ""
+    assert inputs[0][1].phoneme_codepoints == [[ord(c) for c in "h\u0259l\u02c8o\u028a."]]
+    assert inputs[0][1].sid == 0
+    assert inputs[0][1].speed == 1.0
+    phonemizer.phonemize = lambda _texts, **_kwargs: [""]
+    with pytest.raises(RuntimeError, match="empty phonemes"):
+        voice.generate("Hello")
+    assert len(inputs) == 1
+
+
+def test_external_frontend_uses_bundled_espeak_and_model_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    backend = Mock()
+    wrapper = Mock()
+    monkeypatch.setitem(
+        sys.modules,
+        "espeakng_loader",
+        SimpleNamespace(get_library_path=lambda: "bundled-library", get_data_path=lambda: "bundled-data"),
+    )
+    monkeypatch.setitem(sys.modules, "phonemizer.backend", SimpleNamespace(EspeakBackend=backend))
+    monkeypatch.setitem(sys.modules, "phonemizer.backend.espeak.wrapper", SimpleNamespace(EspeakWrapper=wrapper))
+    assert media._piper_phonemizer("en-us") is backend.return_value
+    wrapper.set_library.assert_called_once_with("bundled-library")
+    wrapper.set_data_path.assert_called_once_with("bundled-data")
+    backend.assert_called_once_with(
+        "en-us", preserve_punctuation=True, with_stress=True, language_switch="remove-flags"
+    )
+
+
+def test_non_windows_runtime_does_not_import_windows_only_onnxruntime(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setitem(sys.modules, "onnxruntime", None)
+    assert media._preload_windows_runtime() is None
 
 
 def test_windows_runtime_preloads_packaged_dll_not_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

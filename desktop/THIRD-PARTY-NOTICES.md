@@ -18,6 +18,12 @@
   <https://github.com/Pillow/Pillow>,
   <https://github.com/chrisstaite/lameenc>,
   <https://lame.sourceforge.io/>.
+- Piper's offline text frontend uses phonemizer-fork (GPL-3.0) and eSpeak NG
+  (GPL-3.0), bundled through espeakng-loader. The distribution includes the
+  frontend's license metadata and native library/data. Source repositories:
+  <https://github.com/bootphon/phonemizer>,
+  <https://github.com/espeak-ng/espeak-ng>,
+  <https://github.com/thewh1teagle/espeakng-loader>.
 - Voices are downloaded separately by Studio with checksum verification.
   See Studio's voice metadata for the selected voice's license.
 - Microsoft Learn course attribution is embedded in generated manifests;

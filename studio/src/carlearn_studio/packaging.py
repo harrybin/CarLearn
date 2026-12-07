@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import uuid
 import zipfile
@@ -31,7 +32,7 @@ def public_key_base64(private_key: Ed25519PrivateKey) -> str:
 
 
 def protect_private_file(path: Path) -> None:
-    if os.name != "nt":
+    if sys.platform != "win32":
         path.chmod(0o600)
         return
     import ctypes

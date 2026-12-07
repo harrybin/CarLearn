@@ -46,7 +46,7 @@ def main() -> None:
         import onnxruntime  # noqa: F401
         import sherpa_onnx
         from carlearn_studio.builder import run_build
-        from carlearn_studio.media import lexicon_entries, normalize_german
+        from carlearn_studio.media import _piper_phonemizer, lexicon_entries, normalize_german
         from carlearn_studio.renderer import _font
         from copilot import CopilotClient
         from PIL import ImageFont
@@ -60,6 +60,9 @@ def main() -> None:
         entries = lexicon_entries()
         if entries == 0 or normalize_german("50 %") != "50 Prozent":
             raise RuntimeError("Bundled German pronunciation lexicon is empty or not applied")
+        phonemes = _piper_phonemizer("de").phonemize(["Lokaler Sprachtest."], strip=True)
+        if not phonemes or not any(sentence.strip() for sentence in phonemes):
+            raise RuntimeError("Bundled eSpeak frontend produced empty phonemes")
         print(
             json.dumps(
                 {
@@ -67,6 +70,7 @@ def main() -> None:
                     "pipeline": callable(run_build),
                     "sdk": callable(CopilotClient),
                     "tts": bool(sherpa_onnx.__version__),
+                    "phonemizer": True,
                     "mp3": callable(lameenc.Encoder),
                     "fonts": families,
                     "lexiconEntries": entries,

@@ -399,6 +399,16 @@ def _preload_windows_runtime() -> object | None:
     return ctypes.WinDLL(str(Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"))
 
 
+def _piper_phonemizer(language: str) -> Any:
+    import espeakng_loader  # type: ignore[import-untyped]
+    from phonemizer.backend import EspeakBackend  # type: ignore[import-untyped]
+    from phonemizer.backend.espeak.wrapper import EspeakWrapper  # type: ignore[import-untyped]
+
+    EspeakWrapper.set_library(espeakng_loader.get_library_path())
+    EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+    return EspeakBackend(language, preserve_punctuation=True, with_stress=True, language_switch="remove-flags")
+
+
 class PiperVoice:
     """One loaded engine per instance; synthesis is serialized for native safety."""
 
@@ -406,11 +416,9 @@ class PiperVoice:
         self._runtime = _preload_windows_runtime()
         import sherpa_onnx  # type: ignore[import-untyped]
 
-        version = str(getattr(sherpa_onnx, "__version__", ""))
-        if not version.startswith("1."):
-            raise RuntimeError(
-                f"Piper requires sherpa-onnx==1.12.40 with its built-in eSpeak frontend; installed {version}"
-            )
+        if not hasattr(sherpa_onnx, "GenerationConfig"):
+            raise RuntimeError("Piper requires sherpa-onnx 2 with GenerationConfig phoneme input")
+        self._generation_config = sherpa_onnx.GenerationConfig
         config = sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(
                 vits=sherpa_onnx.OfflineTtsVitsModelConfig(
@@ -422,17 +430,23 @@ class PiperVoice:
             )
         )
         self._engine = sherpa_onnx.OfflineTts(config)
+        self._phonemizer = _piper_phonemizer(self._engine.lang)
         self._lock = threading.Lock()
 
     def generate(self, text: str) -> VoiceAudio:
         with self._lock:
-            audio = self._engine.generate(text, sid=0, speed=1.0)
+            phonemes = self._phonemizer.phonemize([text], strip=True)
+            if not phonemes or not any(sentence.strip() for sentence in phonemes):
+                raise RuntimeError("Piper frontend produced empty phonemes")
+            config = self._generation_config()
+            config.sid = 0
+            config.speed = 1.0
+            config.phoneme_codepoints = [[ord(phoneme) for phoneme in sentence] for sentence in phonemes]
+            audio = self._engine.generate("", config)
         samples = np.asarray(audio.samples, dtype=np.float32)
         rate = int(audio.sample_rate)
         if samples.ndim != 1 or not len(samples) or rate <= 0 or not np.isfinite(samples).all():
-            raise RuntimeError(
-                "Piper produced invalid or empty audio; use sherpa-onnx==1.12.40 with its built-in eSpeak frontend"
-            )
+            raise RuntimeError("Piper produced invalid or empty audio; check the voice model and eSpeak frontend")
         return VoiceAudio(samples, rate)
 
 

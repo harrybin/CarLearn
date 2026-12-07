@@ -251,6 +251,16 @@ def make_tts(model_dir: Path) -> sherpa_onnx.OfflineTts:
     return sherpa_onnx.OfflineTts(cfg)
 
 
+def _piper_phonemizer(language: str):
+    import espeakng_loader
+    from phonemizer.backend import EspeakBackend
+    from phonemizer.backend.espeak.wrapper import EspeakWrapper
+
+    EspeakWrapper.set_library(espeakng_loader.get_library_path())
+    EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+    return EspeakBackend(language, preserve_punctuation=True, with_stress=True, language_switch="remove-flags")
+
+
 def resample(samples: np.ndarray, src: int, dst: int) -> np.ndarray:
     if src == dst:
         return samples
@@ -260,13 +270,22 @@ def resample(samples: np.ndarray, src: int, dst: int) -> np.ndarray:
 
 
 def synthesize(tts: sherpa_onnx.OfflineTts, chapter: ChapterSpec) -> tuple[bytes, list[dict[str, object]], int]:
+    phonemizer = _piper_phonemizer(tts.lang)
     pieces: list[np.ndarray] = []
     segments: list[dict[str, object]] = []
     total = 0
     pause = np.zeros(OUT_RATE * PAUSE_MS // 1000, dtype=np.float32)
     for seg_id, text in chapter.segments:
-        audio = tts.generate(text, sid=0, speed=1.0)
-        samples = resample(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate, OUT_RATE)
+        phonemes = phonemizer.phonemize([text], strip=True)
+        if not phonemes or not any(sentence.strip() for sentence in phonemes):
+            raise RuntimeError("Piper frontend produced empty phonemes")
+        config = sherpa_onnx.GenerationConfig()
+        config.phoneme_codepoints = [[ord(phoneme) for phoneme in sentence] for sentence in phonemes]
+        audio = tts.generate("", config)
+        samples = np.asarray(audio.samples, dtype=np.float32)
+        if samples.ndim != 1 or not len(samples) or audio.sample_rate <= 0 or not np.isfinite(samples).all():
+            raise RuntimeError("Piper produced invalid or empty audio")
+        samples = resample(samples, audio.sample_rate, OUT_RATE)
         start = total
         pieces += [samples, pause]
         total += len(samples) + len(pause)

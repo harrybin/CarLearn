@@ -24,6 +24,6 @@ Danach prüft `core:data`-Test `imports the bundled AB-730 sample package`, ob d
 
 ## Stolperfallen
 
-- **sherpa-onnx < 2 ist gepinnt.** Version 2.x hat das espeak-Frontend für Piper-VITS entfernt. `generate()` liefert dann leeres Audio mit der Meldung `phoneme_codepoints is empty`.
+- **sherpa-onnx 2 braucht externe Phoneme.** Das Skript nutzt `phonemizer-fork` mit der gebuendelten Bibliothek aus `espeakng-loader` und uebergibt die Codepoints per `GenerationConfig`. Eine systemweite eSpeak-Installation ist nicht erforderlich. Leere Phoneme oder ungueltiges Audio brechen den Build ab.
 - **Windows: alte `onnxruntime.dll` im PATH.** Andere Programme bringen teils eine alte Version (1.17) mit, die die passende Version überdeckt. Typisches Symptom: `API version [28] not available`. Das Skript lädt deshalb vor dem Import von `sherpa_onnx` die DLL aus dem `onnxruntime`-Wheel per `ctypes.WinDLL`.
 - Python ist auf 3.12 gepinnt (`.python-version`), damit die Wheels für Windows, Linux und macOS verfügbar sind.
