@@ -6,15 +6,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +43,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import de.harrybin.carlearn.core.hermes.HermesController
+import de.harrybin.carlearn.core.hermes.HermesErrorKind
+import de.harrybin.carlearn.core.hermes.HermesErrors
 import de.harrybin.carlearn.core.hermes.HermesLanguages
 import de.harrybin.carlearn.core.hermes.HermesPackageItem
 import de.harrybin.carlearn.core.hermes.HermesUiState
@@ -53,6 +59,7 @@ fun HermesScreen(
     initialUrl: String = "",
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.connectionVersion) { if (state.connectionVersion > 0) editing = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -61,28 +68,37 @@ fun HermesScreen(
             )
         },
     ) { padding ->
+        // Stable keys: inserting the progress/message rows must not move the form to a new slot and reset its fields.
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.testTag("hermes"),
         ) {
-            if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            state.message?.let { text -> item { Text(text, style = MaterialTheme.typography.bodyMedium) } }
+            if (state.busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            state.message?.let { text -> item(key = "message") { Text(text, style = MaterialTheme.typography.bodyMedium) } }
             if (!state.connected || editing) {
-                item { ConnectForm(state) { url, user, pw -> actions.connect(url, user, pw).also { editing = false } } }
+                item(key = "connect-form") {
+                    ConnectForm(state, onCancel = if (state.connected) ({ editing = false }) else null, onConnect = actions::connect)
+                }
             } else {
-                item {
+                item(key = "connection") {
                     ConnectionCard(
                         state,
                         onEdit = { editing = true },
-                        onRefresh = actions::refresh,
+                        onTest = actions::test,
                         onDisconnect = actions::disconnect,
                     )
                 }
-                item { NewPackageCard(enabled = !state.busy, initialUrl = initialUrl, onCreate = actions::createPackage) }
-                state.activeJob?.let { job -> item { JobCard(job, onCancel = actions::cancelJob) } }
-                item { Text("Lernpakete auf Hermes", style = MaterialTheme.typography.titleMedium) }
-                if (state.packages.isEmpty()) item { Text("Noch keine Pakete. Schick Hermes eine Microsoft-Learn-URL.") }
+                item(key = "new-package") {
+                    NewPackageCard(enabled = !state.busy, initialUrl = initialUrl, onCreate = actions::createPackage)
+                }
+                state.activeJob?.let { job -> item(key = "job") { JobCard(job, onCancel = actions::cancelJob) } }
+                item(key = "packages-title") { Text("Lernpakete auf Hermes", style = MaterialTheme.typography.titleMedium) }
+                if (state.packages.isEmpty()) {
+                    item(
+                        key = "packages-empty",
+                    ) { Text("Noch keine Pakete. Schick Hermes eine Microsoft-Learn-URL.") }
+                }
                 items(state.packages, key = { it.remote.id }) { item -> PackageRow(item, enabled = !state.busy) { actions.install(item) } }
             }
         }
@@ -105,12 +121,14 @@ fun HermesScreen(
 @Composable
 private fun ConnectForm(
     state: HermesUiState,
+    onCancel: (() -> Unit)?,
     onConnect: (String, String, String) -> Unit,
 ) {
-    var url by rememberSaveable { mutableStateOf(state.baseUrl ?: "https://") }
-    var user by rememberSaveable { mutableStateOf(state.username ?: "") }
+    var url by rememberSaveable(state.formUrl) { mutableStateOf(state.formUrl) }
+    var user by rememberSaveable(state.formUser) { mutableStateOf(state.formUser) }
     var password by rememberSaveable { mutableStateOf("") }
-    Card(Modifier.fillMaxWidth()) {
+    val enabled = !state.connecting
+    Card(Modifier.fillMaxWidth().testTag("hermes-connect-form")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Mit Hermes verbinden", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -122,46 +140,90 @@ private fun ConnectForm(
                 { url = it },
                 label = { Text("Adresse") },
                 singleLine = true,
+                enabled = enabled,
+                isError = state.connectError?.kind in URL_ERRORS,
+                supportingText =
+                    if (HermesErrors.pathHasUppercase(url)) {
+                        { Text("Achtung: Großbuchstaben im Pfad – der Pfad ist meist klein, z. B. /hermes/.") }
+                    } else {
+                        null
+                    },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(user, { user = it }, label = { Text("Benutzer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                user,
+                { user = it },
+                label = { Text("Benutzer") },
+                singleLine = true,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 password,
                 { password = it },
                 label = { Text("Passwort") },
                 singleLine = true,
+                enabled = enabled,
+                isError = state.connectError?.kind == HermesErrorKind.AUTH,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(
-                onClick = { onConnect(url, user, password) },
-                enabled = !state.busy && url.length > "https://".length && user.isNotBlank() && password.isNotEmpty(),
-            ) { Text("Verbinden") }
+            state.connectError?.let { problem ->
+                Text(
+                    problem.message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("hermes-connect-error"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { onConnect(url, user, password) },
+                    enabled = enabled && url.trim().length > "https://".length && user.isNotBlank() && password.isNotEmpty(),
+                ) { Text(if (state.connecting) "Verbinde …" else "Verbinden") }
+                if (state.connecting) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                if (onCancel != null && enabled) TextButton(onClick = onCancel) { Text("Abbrechen") }
+            }
         }
     }
 }
+
+private val URL_ERRORS =
+    setOf(
+        HermesErrorKind.NOT_FOUND,
+        HermesErrorKind.TLS,
+        HermesErrorKind.UNKNOWN_HOST,
+        HermesErrorKind.UNREACHABLE,
+        HermesErrorKind.TIMEOUT,
+    )
 
 @Composable
 private fun ConnectionCard(
     state: HermesUiState,
     onEdit: () -> Unit,
-    onRefresh: () -> Unit,
+    onTest: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().testTag("hermes-connected")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${state.username} @ ${state.baseUrl}", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(connectedLabel(state), style = MaterialTheme.typography.titleSmall)
+            }
+            Text(state.baseUrl.orEmpty(), style = MaterialTheme.typography.bodySmall)
             Text("Schlüssel: ${short(state.fingerprint.orEmpty())}", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRefresh, enabled = !state.busy) { Text("Aktualisieren") }
-                TextButton(onClick = onEdit) { Text("Ändern") }
+                OutlinedButton(onClick = onTest, enabled = !state.busy) { Text("Testen") }
+                TextButton(onClick = onEdit, enabled = !state.busy) { Text("Ändern") }
                 TextButton(onClick = onDisconnect) { Text("Trennen") }
             }
         }
     }
 }
+
+internal fun connectedLabel(state: HermesUiState): String = "Verbunden als ${state.username} @ ${state.host}"
 
 @Composable
 private fun NewPackageCard(

@@ -21,8 +21,17 @@ data class HermesUiState(
     val busy: Boolean = false,
     val message: String? = null,
     val keyChange: KeyChangedException? = null,
+    /** Address and user typed into the connect form; survive failed attempts so the user only fixes the mistake. */
+    val formUrl: String = baseUrl ?: "https://",
+    val formUser: String = username.orEmpty(),
+    val connecting: Boolean = false,
+    val connectError: HermesProblem? = null,
+    /** Increments on every successful connect so the form can clear the password and close. */
+    val connectionVersion: Int = 0,
 ) {
     val connected: Boolean get() = baseUrl != null && fingerprint != null
+
+    val host: String? get() = baseUrl?.substringAfter("://")?.substringBefore('/')
 }
 
 /** UI-facing state holder for the "Hermes" import source. Pure Kotlin so it stays JVM-testable. */
@@ -44,14 +53,38 @@ class HermesController(
         username: String,
         password: String,
         trustNewKey: Boolean = false,
-    ) = launchTask("Verbinde mit Hermes …") {
-        val account = HermesAccount(baseUrl, username, password)
-        lastAttempt = account
-        val connection = repository.connect(account, trustNewKey)
-        lastAttempt = null
-        _state.update { initialState().copy(fingerprint = connection.fingerprint) }
-        loadPackages()
+    ) {
+        val url = baseUrl.trim()
+        val user = username.trim()
+        _state.update { it.copy(formUrl = url, formUser = user, connecting = true, connectError = null, message = null, keyChange = null) }
+        scope.launch {
+            try {
+                val connection =
+                    withContext(io) {
+                        val account = HermesAccount(url, user, password)
+                        lastAttempt = account
+                        repository.connect(account, trustNewKey).also { lastAttempt = null }
+                    }
+                val version = _state.value.connectionVersion + 1
+                _state.update { initialState().copy(fingerprint = connection.fingerprint, connectionVersion = version) }
+                withContext(io) { loadPackages() }
+            } catch (e: KeyChangedException) {
+                _state.update { it.copy(keyChange = e, message = e.message) }
+            } catch (e: Exception) {
+                _state.update { it.copy(connectError = HermesErrors.describe(e)) }
+            } finally {
+                _state.update { it.copy(connecting = false) }
+            }
+        }
     }
+
+    /** "Testen": checks login session, reachability and the pinned key, then reloads the package list. */
+    fun test() =
+        launchTask("Teste Verbindung …") {
+            repository.check()
+            loadPackages()
+            _state.update { it.copy(message = "Verbindung OK – Schlüssel bestätigt.") }
+        }
 
     /** Re-connects with the last attempted credentials, accepting the new signing key the user just confirmed. */
     fun confirmNewKey() {
@@ -90,7 +123,7 @@ class HermesController(
         _state.value = HermesUiState()
     }
 
-    fun dismissMessage() = _state.update { it.copy(message = null, keyChange = null) }
+    fun dismissMessage() = _state.update { it.copy(message = null, keyChange = null, connectError = null) }
 
     private fun poll(jobId: String) {
         polling?.cancel()
@@ -153,5 +186,5 @@ class HermesController(
         return HermesUiState(baseUrl = account?.baseUrl, username = account?.username, fingerprint = repository.pinnedKey?.fingerprint)
     }
 
-    private fun describe(error: Throwable): String = error.message ?: error.javaClass.simpleName
+    private fun describe(error: Throwable): String = HermesErrors.describe(error).message
 }

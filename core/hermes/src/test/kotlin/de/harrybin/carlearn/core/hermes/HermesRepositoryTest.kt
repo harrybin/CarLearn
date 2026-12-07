@@ -138,10 +138,22 @@ class HermesRepositoryTest {
             val controller = HermesController(repository, this, io = dispatcher, pollIntervalMs = 10)
             controller.connect(server.url("/").toString(), "harry", "wrong")
             advanceUntilIdle()
-            assertEquals("Benutzername oder Passwort falsch", controller.state.value.message)
+            val failed = controller.state.value
+            assertEquals(HermesErrorKind.AUTH, failed.connectError?.kind)
+            assertTrue(failed.connectError!!.message.contains("401"))
+            assertEquals(server.url("/").toString(), failed.formUrl)
+            assertEquals("harry", failed.formUser)
+            assertFalse(failed.connecting)
+            assertFalse(failed.connected)
 
             controller.connect(server.url("/").toString(), "harry", "secret")
             advanceUntilIdle()
+            assertNull(controller.state.value.connectError)
+            assertEquals(1, controller.state.value.connectionVersion)
+            assertEquals("${server.hostName}:${server.port}", controller.state.value.host)
+            controller.test()
+            advanceUntilIdle()
+            assertEquals("Verbindung OK – Schlüssel bestätigt.", controller.state.value.message)
             fake.jobResult = "failed"
             controller.createPackage("https://learn.microsoft.com/de-de/x", "de")
             advanceUntilIdle()

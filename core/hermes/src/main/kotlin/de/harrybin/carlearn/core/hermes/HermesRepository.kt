@@ -65,6 +65,15 @@ class HermesRepository(
         }
     }
 
+    /** Verifies the stored session and that Hermes still presents the pinned signing key. */
+    fun check(): HermesInfo {
+        val pinned = store.pinnedKey ?: throw HermesIntegrityException("Kein vertrauter Hermes-Schlüssel – bitte neu verbinden")
+        val info = client.info()
+        val fingerprint = PackageSignatureVerifier.fingerprint(info.signingKey.publicKey)
+        if (fingerprint != pinned.fingerprint) throw KeyChangedException(pinned.fingerprint, fingerprint)
+        return info
+    }
+
     fun disconnect() = store.clear()
 
     fun packages(): List<HermesPackageItem> = client.packages().packages.map { HermesPackageItem(it, courses.isInstalled(it.courseId)) }
