@@ -28,9 +28,29 @@ Invoke-Checked uv (@(
     '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
     'src\carlearn_desktop\app.py'
 ) + $lexicons)
+Copy-Item 'assets\CarLearn-Studio.exe.config' 'dist\CarLearn-Studio\CarLearn-Studio.exe.config'
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
 Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
 Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\CarLearn-Studio'
 Compress-Archive -Path 'dist\CarLearn-Studio' -DestinationPath 'dist\CarLearn-Studio-windows-x64.zip' -Force
+
+# Release test: a browser-downloaded ZIP marks every extracted file with Mark-of-the-Web (ZoneId=3);
+# pythonnet must still load Python.Runtime.dll from such a copy.
+$motw = Join-Path ([IO.Path]::GetTempPath()) "carlearn-motw-$PID"
+Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
+Expand-Archive 'dist\CarLearn-Studio-windows-x64.zip' $motw
+try {
+    Get-ChildItem $motw -Recurse -File | ForEach-Object {
+        Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+    }
+    $runtime = Get-ChildItem $motw -Recurse -Filter 'Python.Runtime.dll' | Select-Object -First 1
+    if (-not $runtime -or -not (Get-Item -LiteralPath $runtime.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue)) {
+        throw 'MOTW release test could not mark Python.Runtime.dll'
+    }
+    $smoke = & (Join-Path $motw 'CarLearn-Studio\CarLearn-Studio.exe') --smoke
+    if ($LASTEXITCODE -ne 0 -or -not ($smoke -match '"clr": true')) { throw "MOTW smoke failed: $smoke" }
+} finally {
+    Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
+}
 Get-FileHash 'dist\CarLearn-Studio-windows-x64.zip' -Algorithm SHA256

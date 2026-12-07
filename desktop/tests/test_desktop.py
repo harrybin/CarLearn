@@ -940,3 +940,22 @@ def test_close_prompt_is_translated() -> None:
     assert not close_allowed("GH-200 · Actions", lambda message: asked.append(message) or False)
     assert "“GH-200 · Actions” is being produced" in asked[0]
     assert asked[0].endswith("Close CarLearn Studio anyway?")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="NTFS alternate data streams")
+def test_unblock_bundle_removes_mark_of_the_web_from_native_files(tmp_path: Path) -> None:
+    from carlearn_desktop.app import unblock_bundle
+
+    runtime = tmp_path / "pythonnet" / "runtime" / "Python.Runtime.dll"
+    runtime.parent.mkdir(parents=True)
+    runtime.write_bytes(b"MZ")
+    readme = tmp_path / "README.md"
+    readme.write_text("doc", encoding="utf-8")
+    for path in (runtime, readme):
+        Path(f"{path}:Zone.Identifier").write_text("[ZoneTransfer]\r\nZoneId=3\r\n", encoding="utf-8")
+    (tmp_path / "plain.pyd").write_bytes(b"MZ")
+
+    assert unblock_bundle(tmp_path) == 1
+    assert not Path(f"{runtime}:Zone.Identifier").exists()
+    assert Path(f"{readme}:Zone.Identifier").exists()
+    assert runtime.read_bytes() == b"MZ"
