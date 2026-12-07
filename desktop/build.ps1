@@ -21,9 +21,11 @@ Invoke-Checked uv (@(
     '--paths', 'src', '--paths', '..\studio\src',
     '--collect-all', 'webview', '--collect-all', 'copilot',
     '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
+    '--collect-all', 'espeakng_loader', '--collect-all', 'language_tags',
     '--collect-all', 'keyring', '--hidden-import', 'keyring.backends.Windows',
     '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
     '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
+    '--copy-metadata', 'phonemizer-fork',
     '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
     '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
     'src\carlearn_desktop\app.py'

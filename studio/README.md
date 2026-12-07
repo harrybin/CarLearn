@@ -24,3 +24,8 @@ The first synthesis downloads and verifies the pinned voice archive; subsequent
 synthesis is offline. Copilot must be signed in locally. Tests use recorded
 responses and block external network connections. The shared Python API is
 documented in [docs/studio.md](../docs/studio.md#library-api).
+
+Sherpa ONNX 2 no longer includes Piper's eSpeak frontend. Studio uses the bundled
+`espeakng-loader` library through `phonemizer-fork`, selects the language from
+the voice model, and supplies phoneme codepoints to Sherpa's `GenerationConfig`.
+No system eSpeak installation or network service is needed for synthesis.
