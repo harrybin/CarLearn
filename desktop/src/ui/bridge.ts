@@ -1,4 +1,5 @@
 import type { ChapterMedia, PreviewCourse } from "./playback";
+import { t, type LanguageSetting } from "./i18n";
 export type Job = {
     id: string;
     url: string;
@@ -50,6 +51,11 @@ export type Snapshot = {
         phonePaired?: boolean;
         phoneSeen?: string;
     };
+    ui?: {
+        setting: LanguageSetting;
+        language: "de" | "en";
+        system: "de" | "en";
+    };
 };
 
 export type AuthStatus = { authenticated: boolean; storedToken: boolean };
@@ -95,6 +101,7 @@ export interface DesktopApi {
     start_pairing(host: string): Promise<void>;
     stop_pairing(): Promise<void>;
     open_library(): Promise<void>;
+    set_ui_language(setting: LanguageSetting): Promise<void>;
 }
 
 declare global {
@@ -105,9 +112,7 @@ declare global {
 
 export function desktopApi(): DesktopApi {
     if (!window.pywebview?.api) {
-        throw new Error(
-            "Desktop-Verbindung fehlt. Bitte CarLearn Studio als Windows-App starten.",
-        );
+        throw new Error(t("bridge.missing"));
     }
     return window.pywebview.api;
 }
@@ -163,16 +168,18 @@ export function deliveryText(
     switch (delivery?.state) {
         case "waiting":
             return phonePaired
-                ? "Wartet aufs Handy – CarLearn auf dem Handy öffnen (gleiches WLAN)."
-                : "Erst koppeln: QR-Code mit der CarLearn-App scannen.";
+                ? t("delivery.waitingPaired")
+                : t("delivery.waitingUnpaired");
         case "transferring":
-            return `Wird übertragen … ${delivery.progress ?? 0} %`;
+            return t("delivery.transferring", {
+                progress: delivery.progress ?? 0,
+            });
         case "sent":
-            return "Übertragen – das Handy importiert den Kurs.";
+            return t("delivery.sent");
         case "received":
-            return "Auf dem Handy ✓";
+            return t("delivery.received");
         case "outdated":
-            return "Umbenannt – erneut senden, damit das Handy den neuen Titel bekommt.";
+            return t("delivery.outdated");
         default:
             return "";
     }

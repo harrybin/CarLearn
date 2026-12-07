@@ -10,6 +10,7 @@ import {
     type ChapterMedia,
     type PreviewCourse,
 } from "./playback";
+import { locale, t } from "./i18n";
 
 function message(reason: unknown): string {
     return reason instanceof Error ? reason.message : String(reason);
@@ -100,18 +101,18 @@ export function Player({
     }
 
     return (
-        <section className="card player" aria-label="Vorschau-Player">
+        <section className="card player" aria-label={t("player.label")}>
             <header className="player-head">
                 <div>
-                    <p className="eyebrow">Vorschau · signiert geprüft</p>
+                    <p className="eyebrow">{t("player.eyebrow")}</p>
                     <h2>
                         {course
                             ? courseLabel(course.examCode, course.title)
-                            : "Paket wird geprüft …"}
+                            : t("player.checking")}
                     </h2>
                 </div>
                 <button type="button" className="secondary" onClick={onClose}>
-                    Schließen ✕
+                    {t("player.close")}
                 </button>
             </header>
             {error ? (
@@ -121,7 +122,7 @@ export function Player({
             ) : null}
             {course ? (
                 <div className="player-body">
-                    <ol className="chapters" aria-label="Kapitel">
+                    <ol className="chapters" aria-label={t("player.chapters")}>
                         {course.chapters.map((item, index) => (
                             <li key={item.id}>
                                 <button
@@ -189,14 +190,14 @@ export function Player({
                             />
                         ) : (
                             <p className="hint" role="status">
-                                Kapitel wird geladen …
+                                {t("player.loading")}
                             </p>
                         )}
                         <div className="transport">
                             <button
                                 type="button"
                                 className="secondary"
-                                aria-label="15 Sekunden zurück"
+                                aria-label={t("player.back")}
                                 disabled={!media}
                                 onClick={() => seek(positionMs - SKIP_MS)}
                             >
@@ -205,7 +206,11 @@ export function Player({
                             <button
                                 type="button"
                                 className="primary play"
-                                aria-label={playing ? "Pause" : "Abspielen"}
+                                aria-label={
+                                    playing
+                                        ? t("player.pause")
+                                        : t("player.play")
+                                }
                                 disabled={!media}
                                 onClick={toggle}
                             >
@@ -214,7 +219,7 @@ export function Player({
                             <button
                                 type="button"
                                 className="secondary"
-                                aria-label="15 Sekunden vor"
+                                aria-label={t("player.forward")}
                                 disabled={!media}
                                 onClick={() => seek(positionMs + SKIP_MS)}
                             >
@@ -222,7 +227,7 @@ export function Player({
                             </button>
                             <input
                                 type="range"
-                                aria-label="Position"
+                                aria-label={t("player.position")}
                                 min={0}
                                 max={durationMs}
                                 step={1000}
@@ -237,7 +242,7 @@ export function Player({
                                 {formatClock(durationMs)}
                             </span>
                             <label className="speed">
-                                Tempo
+                                {t("player.speed")}
                                 <select
                                     value={speed}
                                     onChange={(event) =>
@@ -246,7 +251,7 @@ export function Player({
                                 >
                                     {SPEEDS.map((value) => (
                                         <option key={value} value={value}>
-                                            {value.toLocaleString("de-DE")}×
+                                            {value.toLocaleString(locale())}×
                                         </option>
                                     ))}
                                 </select>
@@ -260,10 +265,13 @@ export function Player({
                                     setTranscript(event.target.checked)
                                 }
                             />{" "}
-                            Text einblenden
+                            {t("player.showText")}
                         </label>
                         {transcript && chapter ? (
-                            <div className="transcript" aria-label="Transkript">
+                            <div
+                                className="transcript"
+                                aria-label={t("player.transcript")}
+                            >
                                 {chapter.segments.map((segment) => (
                                     <p
                                         key={segment.id}

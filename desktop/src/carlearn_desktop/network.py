@@ -7,6 +7,7 @@ from typing import Any
 
 import psutil
 
+from carlearn_desktop.i18n import tr
 from carlearn_desktop.pairing import validate_host
 
 VIRTUAL = re.compile(
@@ -17,7 +18,6 @@ VIRTUAL = re.compile(
 WIRELESS = re.compile(r"wlan|wi-?fi|wireless", re.IGNORECASE)
 WIRED = re.compile(r"ethernet|\blan\b", re.IGNORECASE)
 KIND_RANK = {"wlan": 0, "ethernet": 1, "other": 2, "virtual": 3}
-KIND_LABEL = {"wlan": "WLAN", "ethernet": "Ethernet", "other": "Netzwerk", "virtual": "virtuell"}
 
 
 def default_route_address() -> str | None:
@@ -67,7 +67,7 @@ def candidate_hosts(
                 "adapter": adapter,
                 "kind": kind,
                 "gateway": address == gateway,
-                "label": f"{address} · {KIND_LABEL[kind]} ({adapter})",
+                "label": f"{address} · {tr('net.' + kind)} ({adapter})",
             }
     return sorted(
         found.values(),

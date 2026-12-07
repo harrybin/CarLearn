@@ -1,4 +1,5 @@
 import type { Job } from "./bridge";
+import { t, type MessageKey } from "./i18n";
 
 export type ProductionState = "running" | "interrupted" | "failed" | "done";
 
@@ -19,12 +20,16 @@ export function productionState(job: Job): ProductionState {
     }
 }
 
-export const stateLabels: Record<ProductionState, string> = {
-    running: "Läuft",
-    interrupted: "Unterbrochen",
-    failed: "Fehlgeschlagen",
-    done: "Fertig",
+const stateKeys: Record<ProductionState, MessageKey> = {
+    running: "state.running",
+    interrupted: "state.interrupted",
+    failed: "state.failed",
+    done: "state.done",
 };
+
+export function stateLabel(state: ProductionState): string {
+    return t(stateKeys[state]);
+}
 
 function elapsedSince(iso: string | undefined, now: number): number {
     const start = iso ? Date.parse(iso) : Number.NaN;
@@ -54,7 +59,7 @@ export function isStalled(job: Job, now: number): boolean {
 
 /**
  * Chapter counter for the card. While a chapter is still being worked on the
- * counter names that chapter ("Kapitel 1 von 8"), not the finished count.
+ * counter names that chapter ("Chapter 1 of 8"), not the finished count.
  */
 export function chapterCounter(job: Job): string | undefined {
     if (job.total <= 0) return undefined;
@@ -62,8 +67,12 @@ export function chapterCounter(job: Job): string | undefined {
         productionState(job) === "running" &&
         (job.stage === "structure" || job.stage === "media") &&
         job.completed < job.total;
-    if (working) return `Kapitel ${job.completed + 1} von ${job.total}`;
-    return `${job.completed} von ${job.total} Kapiteln fertig`;
+    if (working)
+        return t("counter.working", {
+            current: job.completed + 1,
+            total: job.total,
+        });
+    return t("counter.done", { completed: job.completed, total: job.total });
 }
 
 export function stageStatus(

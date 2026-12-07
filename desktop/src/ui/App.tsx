@@ -16,13 +16,21 @@ import {
 import logo from "./assets/carlearn.svg";
 import { ProductionCard } from "./ProductionCard";
 import { Player } from "./Player";
+import {
+    language as uiLanguage,
+    locale,
+    setLanguage as setUiLanguage,
+    t,
+    type LanguageSetting,
+    type MessageKey,
+} from "./i18n";
 
 type Tab = "studio" | "library" | "pairing" | "settings";
-const tabs: { id: Tab; label: string; icon: string }[] = [
-    { id: "studio", label: "Kurs erstellen", icon: "+" },
-    { id: "library", label: "Bibliothek", icon: "▤" },
-    { id: "pairing", label: "Handy koppeln", icon: "⇄" },
-    { id: "settings", label: "Copilot & Logs", icon: "⚙" },
+const tabs: { id: Tab; label: MessageKey; icon: string }[] = [
+    { id: "studio", label: "tab.studio", icon: "+" },
+    { id: "library", label: "tab.library", icon: "▤" },
+    { id: "pairing", label: "tab.pairing", icon: "⇄" },
+    { id: "settings", label: "tab.settings", icon: "⚙" },
 ];
 const empty: Snapshot = {
     jobs: [],
@@ -44,7 +52,7 @@ export function App() {
     const [hosts, setHosts] = useState<HostCandidate[] | null>(null);
     const [selectedHost, setSelectedHost] = useState("");
     const [token, setToken] = useState("");
-    const [auth, setAuth] = useState("Noch nicht geprüft");
+    const [auth, setAuth] = useState<string | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const [title, setTitle] = useState("");
     const [examCode, setExamCode] = useState("");
@@ -150,11 +158,13 @@ export function App() {
         void act(
             () => desktopApi().send_to_phone(id),
             (result) =>
-                result.phonePaired
-                    ? "Freigegeben. Öffne CarLearn auf dem Handy im selben WLAN – der Kurs wird automatisch geladen."
-                    : "Noch kein Handy gekoppelt: QR-Code mit der CarLearn-App scannen, danach lädt das Handy den Kurs automatisch.",
+                result.phonePaired ? t("send.paired") : t("send.unpaired"),
         );
     }
+
+    setUiLanguage(snapshot.ui?.language ?? "de");
+    const languageSetting = snapshot.ui?.setting ?? "system";
+    const languageNames = { de: "Deutsch", en: "English" } as const;
 
     const current = snapshot.jobs.find(isActive) ?? snapshot.jobs[0];
     const running = snapshot.jobs.find(isActive);
@@ -175,13 +185,13 @@ export function App() {
         <div className="shell">
             <aside className="sidebar">
                 <div className="brand">
-                    <img src={logo} alt="CarLearn Logo" />
+                    <img src={logo} alt={t("brand.logo")} />
                     <div>
                         CarLearn<span>STUDIO</span>
                     </div>
                 </div>
-                <p className="eyebrow workspace">DEIN LERN-WORKSPACE</p>
-                <nav aria-label="Hauptnavigation">
+                <p className="eyebrow workspace">{t("brand.workspace")}</p>
+                <nav aria-label={t("nav.label")}>
                     {tabs.map((item) => (
                         <button
                             key={item.id}
@@ -190,7 +200,7 @@ export function App() {
                             onClick={() => setTab(item.id)}
                         >
                             <span aria-hidden="true">{item.icon}</span>
-                            {item.label}
+                            {t(item.label)}
                         </button>
                     ))}
                 </nav>
@@ -203,23 +213,25 @@ export function App() {
                         <span className="spinner" aria-hidden="true" />
                         <span className="mini-text">
                             <strong>
-                                Produktion läuft · {running.progress}%
+                                {t("mini.running", {
+                                    progress: running.progress,
+                                })}
                             </strong>
                             <span>{label(running)}</span>
                         </span>
                         <progress
                             max={100}
                             value={running.progress}
-                            aria-label="Produktion im Hintergrund"
+                            aria-label={t("mini.background")}
                         />
                     </button>
                 ) : null}
                 <div className="local-note">
-                    <span className="dot" /> Lokal auf deinem PC
+                    <span className="dot" /> {t("side.local")}
                     <p>
-                        Deine Stimme. Dein Tempo.
+                        {t("side.tagline1")}
                         <br />
-                        Dein Wissen für unterwegs.
+                        {t("side.tagline2")}
                     </p>
                 </div>
                 <div className="version">CarLearn Studio · Windows · v0.1</div>
@@ -231,12 +243,17 @@ export function App() {
                 </header>
                 <div className="page-title">
                     <div>
-                        <p className="eyebrow">WISSEN WIRD HÖRBAR</p>
-                        <h1>{tabs.find((item) => item.id === tab)?.label}</h1>
+                        <p className="eyebrow">{t("header.eyebrow")}</p>
+                        <h1>
+                            {t(
+                                tabs.find((item) => item.id === tab)?.label ??
+                                    "tab.studio",
+                            )}
+                        </h1>
                     </div>
                     <span className="connection">
                         <span className={ready ? "dot" : "dot offline"} />
-                        {ready ? "Studio verbunden" : "Studio verbindet …"}
+                        {ready ? t("header.connected") : t("header.connecting")}
                     </span>
                 </div>
                 {error ? (
@@ -253,24 +270,17 @@ export function App() {
                 {waitingForPairing ? (
                     <section
                         className="card inline-pair"
-                        aria-label="Handy koppeln"
+                        aria-label={t("inlinePair.label")}
                     >
                         <img
                             className="qr"
                             src={snapshot.pairing.qr}
-                            alt="Einmaliger QR-Code zur sicheren Studio-Kopplung"
+                            alt={t("qr.alt")}
                         />
                         <div>
-                            <p className="eyebrow">EINMAL KOPPELN</p>
-                            <h2>
-                                Mit CarLearn scannen – dann geht der Kurs los.
-                            </h2>
-                            <p>
-                                In der CarLearn-App „QR-Code scannen“ tippen.
-                                Nach der Kopplung lädt das Handy wartende Kurse
-                                automatisch. Beim nächsten Mal ist kein Scan
-                                mehr nötig.
-                            </p>
+                            <p className="eyebrow">{t("inlinePair.eyebrow")}</p>
+                            <h2>{t("inlinePair.title")}</h2>
+                            <p>{t("inlinePair.text")}</p>
                             <p className="hint">{snapshot.pairing.address}</p>
                         </div>
                     </section>
@@ -283,22 +293,18 @@ export function App() {
                                 ▶
                             </div>
                             <div>
-                                <h2>
-                                    Dein nächster Aha-Moment. Für unterwegs.
-                                </h2>
+                                <h2>{t("hero.title")}</h2>
                                 <p>
-                                    Aus Microsoft Learn wird ein Hörkurs mit
-                                    synchronen Visuals.
+                                    {t("hero.text1")}
                                     <br />
-                                    Audio und Bilder entstehen direkt hier auf
-                                    deinem PC.
+                                    {t("hero.text2")}
                                 </p>
                             </div>
                         </section>
                         <div className="columns">
                             <section className="card">
-                                <p className="eyebrow">01 / QUELLE</p>
-                                <h2>Was möchtest du lernen?</h2>
+                                <p className="eyebrow">{t("form.eyebrow")}</p>
+                                <h2>{t("form.title")}</h2>
                                 <form
                                     onSubmit={(event) => {
                                         event.preventDefault();
@@ -319,7 +325,7 @@ export function App() {
                                     }}
                                 >
                                     <label htmlFor="course-url">
-                                        Microsoft-Learn-URL
+                                        {t("form.url")}
                                     </label>
                                     <input
                                         id="course-url"
@@ -334,14 +340,11 @@ export function App() {
                                             setExamCode("");
                                         }}
                                         onBlur={() => void detectIdentity()}
-                                        placeholder="https://learn.microsoft.com/de-de/training/…"
+                                        placeholder={t("form.urlPlaceholder")}
                                     />
-                                    <p className="hint">
-                                        Zertifikat, Lernpfad, Modul oder
-                                        einzelne Lerneinheit.
-                                    </p>
+                                    <p className="hint">{t("form.urlHint")}</p>
                                     <label htmlFor="language">
-                                        Sprache des Hörkurses
+                                        {t("form.language")}
                                     </label>
                                     <select
                                         id="language"
@@ -356,7 +359,7 @@ export function App() {
                                     <div className="identity-row">
                                         <div>
                                             <label htmlFor="exam-code">
-                                                Prüfungscode
+                                                {t("form.examCode")}
                                             </label>
                                             <input
                                                 id="exam-code"
@@ -377,7 +380,7 @@ export function App() {
                                         </div>
                                         <div>
                                             <label htmlFor="course-title">
-                                                Kurstitel
+                                                {t("form.courseTitle")}
                                             </label>
                                             <input
                                                 id="course-title"
@@ -386,7 +389,9 @@ export function App() {
                                                 onChange={(event) =>
                                                     setTitle(event.target.value)
                                                 }
-                                                placeholder="Wird aus der Seite übernommen"
+                                                placeholder={t(
+                                                    "form.titlePlaceholder",
+                                                )}
                                             />
                                         </div>
                                     </div>
@@ -396,10 +401,10 @@ export function App() {
                                         }
                                     >
                                         {detecting
-                                            ? "Titel und Prüfungscode werden erkannt …"
+                                            ? t("form.detecting")
                                             : codeValid
-                                              ? "Leer lassen = automatisch erkennen. Beides später in der Bibliothek änderbar."
-                                              : "Prüfungscode wie GH-200 oder AB-730 – oder leer lassen."}{" "}
+                                              ? t("form.identityHint")
+                                              : t("form.codeInvalid")}{" "}
                                         {url.trim() && !detecting ? (
                                             <button
                                                 type="button"
@@ -408,12 +413,12 @@ export function App() {
                                                     void detectIdentity(true)
                                                 }
                                             >
-                                                Erkennen
+                                                {t("form.detect")}
                                             </button>
                                         ) : null}
                                     </p>
                                     <label htmlFor="instructions">
-                                        Hinweise zur Erstellung (optional)
+                                        {t("form.instructions")}
                                     </label>
                                     <textarea
                                         id="instructions"
@@ -423,13 +428,12 @@ export function App() {
                                         onChange={(event) =>
                                             setInstructions(event.target.value)
                                         }
-                                        placeholder={
-                                            "z. B. „Mehr Praxisbeispiele aus dem Alltag“\n„Prüfungsrelevante Begriffe wiederholen“\n„Kapitel kurz halten, Fachbegriffe auf Englisch lassen“"
-                                        }
+                                        placeholder={t(
+                                            "form.instructionsPlaceholder",
+                                        )}
                                     />
                                     <p className="hint counter">
-                                        Copilot berücksichtigt die Hinweise bei
-                                        Struktur und Text.{" "}
+                                        {t("form.instructionsHint")}{" "}
                                         <span>
                                             {instructions.length} /{" "}
                                             {MAX_INSTRUCTIONS}
@@ -445,12 +449,9 @@ export function App() {
                                         }
                                         type="submit"
                                     >
-                                        Hörkurs erstellen <span>→</span>
+                                        {t("form.submit")} <span>→</span>
                                     </button>
-                                    <p className="hint">
-                                        Copilot erstellt die Inhalte. Piper
-                                        spricht sie offline ein.
-                                    </p>
+                                    <p className="hint">{t("form.footer")}</p>
                                 </form>
                             </section>
                             <ProductionCard
@@ -466,7 +467,7 @@ export function App() {
                                 onResume={(id) =>
                                     void act(
                                         () => desktopApi().resume_build(id),
-                                        "Produktion wird fortgesetzt; fertige Kapitel werden übernommen.",
+                                        t("studio.resumed"),
                                     )
                                 }
                                 phonePaired={phonePaired}
@@ -479,19 +480,15 @@ export function App() {
                                             );
                                         setUrl(request.url);
                                         setLanguage(request.language);
-                                    }, "Verworfen. Quelle ist eingetragen – mit „Hörkurs erstellen“ neu starten.")
+                                    }, t("studio.discarded"))
                                 }
                             />
                         </div>
                         <div className="bottom-note">
                             <span>↻</span>
                             <div>
-                                <strong>Eine Pause ist kein Neustart.</strong>
-                                <p>
-                                    Fertige Kapiteltexte und Audio bleiben
-                                    erhalten. Nach einer Unterbrechung setzt
-                                    „Produktion fortsetzen“ dort an.
-                                </p>
+                                <strong>{t("studio.pauseTitle")}</strong>
+                                <p>{t("studio.pauseText")}</p>
                             </div>
                         </div>
                     </>
@@ -509,12 +506,12 @@ export function App() {
                         <section className="section-head">
                             <div>
                                 <h2>
-                                    Deine Hörkurse{" "}
+                                    {t("library.title")}{" "}
                                     <span className="count">
                                         {packages.length}
                                     </span>
                                 </h2>
-                                <p>Fertige, signierte Pakete für dein Handy.</p>
+                                <p>{t("library.subtitle")}</p>
                             </div>
                             <button
                                 className="secondary"
@@ -523,21 +520,18 @@ export function App() {
                                     void act(() => desktopApi().open_library())
                                 }
                             >
-                                Im Explorer öffnen ↗
+                                {t("library.explorer")}
                             </button>
                         </section>
                         {packages.length === 0 ? (
                             <section className="card empty">
-                                <h2>Dein Wissen bekommt hier ein Zuhause.</h2>
-                                <p>
-                                    Erstelle deinen ersten Hörkurs. Fertige
-                                    Pakete erscheinen automatisch.
-                                </p>
+                                <h2>{t("library.emptyTitle")}</h2>
+                                <p>{t("library.emptyText")}</p>
                                 <button
                                     className="primary"
                                     onClick={() => setTab("studio")}
                                 >
-                                    Ersten Kurs erstellen →
+                                    {t("library.emptyAction")}
                                 </button>
                             </section>
                         ) : (
@@ -568,15 +562,21 @@ export function App() {
                                             )}
                                         </h2>
                                         <p>
-                                            {job.chapterCount} Kapitel ·{" "}
-                                            {Math.ceil(job.durationMs / 60000)}{" "}
-                                            Min. · {job.language.toUpperCase()}
+                                            {t("library.meta", {
+                                                chapters: job.chapterCount,
+                                                minutes: Math.ceil(
+                                                    job.durationMs / 60000,
+                                                ),
+                                                language:
+                                                    job.language.toUpperCase(),
+                                            })}
                                         </p>
                                         <p className="hint">
-                                            Ed25519-signiert ·{" "}
-                                            {new Date(
-                                                job.created,
-                                            ).toLocaleDateString("de-DE")}
+                                            {t("library.signed", {
+                                                date: new Date(
+                                                    job.created,
+                                                ).toLocaleDateString(locale()),
+                                            })}
                                         </p>
                                         {job.url ? (
                                             <p className="source">
@@ -594,14 +594,14 @@ export function App() {
                                                         )
                                                     }
                                                 >
-                                                    Original öffnen ↗
+                                                    {t("library.openOriginal")}
                                                 </button>
                                             </p>
                                         ) : null}
                                         {job.instructions ? (
                                             <details className="notes">
                                                 <summary>
-                                                    Hinweise zur Erstellung
+                                                    {t("library.notes")}
                                                 </summary>
                                                 <p>{job.instructions}</p>
                                             </details>
@@ -633,7 +633,7 @@ export function App() {
                                                                     job.url,
                                                                 ),
                                                             ),
-                                                        "Umbenannt und neu signiert – ohne neue Produktion.",
+                                                        t("library.renamed"),
                                                     ).then(() =>
                                                         setRenaming(null),
                                                     );
@@ -642,7 +642,7 @@ export function App() {
                                                 <label
                                                     htmlFor={`code-${job.id}`}
                                                 >
-                                                    Prüfungscode
+                                                    {t("form.examCode")}
                                                 </label>
                                                 <input
                                                     id={`code-${job.id}`}
@@ -660,7 +660,7 @@ export function App() {
                                                 <label
                                                     htmlFor={`title-${job.id}`}
                                                 >
-                                                    Kurstitel
+                                                    {t("form.courseTitle")}
                                                 </label>
                                                 <input
                                                     id={`title-${job.id}`}
@@ -677,14 +677,15 @@ export function App() {
                                                 />
                                                 {job.officialTitle ? (
                                                     <p className="hint">
-                                                        Original:{" "}
-                                                        {job.officialTitle}
+                                                        {t("library.original", {
+                                                            title: job.officialTitle,
+                                                        })}
                                                     </p>
                                                 ) : null}
                                                 <label
                                                     htmlFor={`url-${job.id}`}
                                                 >
-                                                    Original-Adresse
+                                                    {t("library.sourceUrl")}
                                                 </label>
                                                 <input
                                                     id={`url-${job.id}`}
@@ -720,7 +721,7 @@ export function App() {
                                                             )
                                                         }
                                                     >
-                                                        Speichern
+                                                        {t("library.save")}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -729,7 +730,7 @@ export function App() {
                                                             setRenaming(null)
                                                         }
                                                     >
-                                                        Abbrechen
+                                                        {t("common.cancel")}
                                                     </button>
                                                 </div>
                                             </form>
@@ -750,8 +751,8 @@ export function App() {
                                                 >
                                                     {job.delivery?.state ===
                                                     "received"
-                                                        ? "Erneut senden"
-                                                        : "An Handy senden"}{" "}
+                                                        ? t("send.again")
+                                                        : t("send.button")}{" "}
                                                     <span>→</span>
                                                 </button>
                                                 <button
@@ -768,7 +769,7 @@ export function App() {
                                                         })
                                                     }
                                                 >
-                                                    Umbenennen
+                                                    {t("library.rename")}
                                                 </button>
                                                 <button
                                                     className="secondary"
@@ -777,7 +778,7 @@ export function App() {
                                                         setPreviewing(job.id)
                                                     }
                                                 >
-                                                    Anhören ▶
+                                                    {t("library.listen")}
                                                 </button>
                                                 <button
                                                     className="danger"
@@ -786,7 +787,7 @@ export function App() {
                                                         setDeleting(job)
                                                     }
                                                 >
-                                                    Löschen
+                                                    {t("common.delete")}
                                                 </button>
                                             </div>
                                         )}
@@ -796,7 +797,7 @@ export function App() {
                         )}
                         {drafts.length > 0 ? (
                             <section className="drafts">
-                                <h2>Entwürfe & unterbrochene Aufträge</h2>
+                                <h2>{t("library.drafts")}</h2>
                                 {drafts.map((job) => (
                                     <article
                                         className="card draft"
@@ -820,14 +821,14 @@ export function App() {
                                                 )
                                             }
                                         >
-                                            Fortsetzen ↻
+                                            {t("library.resume")}
                                         </button>
                                         <button
                                             className="danger"
                                             disabled={busy}
                                             onClick={() => setDeleting(job)}
                                         >
-                                            Löschen
+                                            {t("common.delete")}
                                         </button>
                                     </article>
                                 ))}
@@ -839,28 +840,13 @@ export function App() {
                 {tab === "pairing" ? (
                     <div className="columns">
                         <section className="card">
-                            <p className="eyebrow">DEIN WISSEN GEHT MIT</p>
-                            <h2>Vom PC aufs Handy.</h2>
+                            <p className="eyebrow">{t("pair.eyebrow")}</p>
+                            <h2>{t("pair.title")}</h2>
                             <ol className="instructions">
-                                <li>
-                                    PC und Android-Handy mit demselben privaten
-                                    WLAN verbinden.
-                                </li>
-                                <li>
-                                    „Freigabe & QR-Code starten“ klicken. Die
-                                    IP-Adresse dieses PCs wird automatisch
-                                    erkannt und steckt im QR-Code.
-                                </li>
-                                <li>
-                                    In der CarLearn-App auf dem Handy „QR-Code
-                                    scannen“ tippen und den Code scannen. Ältere
-                                    App: Code mit einer Scanner-App öffnen.
-                                </li>
-                                <li>
-                                    Fertig: Die Kopplung bleibt gespeichert.
-                                    Kurse schickst du in der Bibliothek mit „An
-                                    Handy senden“.
-                                </li>
+                                <li>{t("pair.step1")}</li>
+                                <li>{t("pair.step2")}</li>
+                                <li>{t("pair.step3")}</li>
+                                <li>{t("pair.step4")}</li>
                             </ol>
                             <form
                                 onSubmit={(event) => {
@@ -874,11 +860,12 @@ export function App() {
                             >
                                 {hosts === null ? (
                                     <p className="hint">
-                                        Netzwerkadresse wird erkannt …
+                                        {t("pair.detecting")}
                                     </p>
                                 ) : hosts.length > 0 ? (
                                     <p className="detected-host">
-                                        <span className="dot" /> Erkannt:{" "}
+                                        <span className="dot" />{" "}
+                                        {t("pair.detected")}{" "}
                                         <strong>
                                             {host.trim() ||
                                                 hosts.find(
@@ -889,22 +876,17 @@ export function App() {
                                         </strong>
                                     </p>
                                 ) : (
-                                    <p className="hint">
-                                        Keine private WLAN- oder LAN-Adresse
-                                        gefunden. PC mit dem Heimnetz verbinden
-                                        und neu suchen oder unter „Erweitert“
-                                        eintragen.
-                                    </p>
+                                    <p className="hint">{t("pair.noHost")}</p>
                                 )}
                                 <details
                                     className="advanced"
                                     open={hosts?.length === 0 || undefined}
                                 >
-                                    <summary>Erweitert</summary>
+                                    <summary>{t("pair.advanced")}</summary>
                                     {hosts && hosts.length > 1 ? (
                                         <>
                                             <label htmlFor="network-host">
-                                                Netzwerk für die Kopplung
+                                                {t("pair.network")}
                                             </label>
                                             <select
                                                 id="network-host"
@@ -926,7 +908,9 @@ export function App() {
                                                     >
                                                         {item.label}
                                                         {item.gateway
-                                                            ? " – empfohlen"
+                                                            ? t(
+                                                                  "pair.recommended",
+                                                              )
                                                             : ""}
                                                     </option>
                                                 ))}
@@ -934,7 +918,7 @@ export function App() {
                                         </>
                                     ) : null}
                                     <label htmlFor="host">
-                                        IPv4-Adresse manuell eingeben
+                                        {t("pair.manual")}
                                     </label>
                                     <input
                                         id="host"
@@ -946,9 +930,7 @@ export function App() {
                                         placeholder="192.168.1.20"
                                     />
                                     <p className="hint">
-                                        Nur nötig, wenn die erkannte Adresse
-                                        nicht passt. Windows: Einstellungen →
-                                        Netzwerk & Internet → Eigenschaften.
+                                        {t("pair.manualHint")}
                                     </p>
                                     <button
                                         type="button"
@@ -956,7 +938,7 @@ export function App() {
                                         disabled={snapshot.pairing.active}
                                         onClick={() => void loadHosts()}
                                     >
-                                        Netzwerk neu suchen
+                                        {t("pair.rescan")}
                                     </button>
                                 </details>
                                 {!snapshot.pairing.active ? (
@@ -964,16 +946,22 @@ export function App() {
                                         className="primary"
                                         disabled={busy || !ready}
                                     >
-                                        Freigabe & QR-Code starten →
+                                        {t("pair.start")}
                                     </button>
                                 ) : null}
                             </form>
                             {phonePaired ? (
                                 <div className="phone-status">
                                     <p className="detected-host">
-                                        <span className="dot" /> Handy gekoppelt
+                                        <span className="dot" />{" "}
+                                        {t("pair.phonePaired")}
                                         {snapshot.pairing.phoneSeen
-                                            ? ` · zuletzt gesehen ${new Date(snapshot.pairing.phoneSeen).toLocaleString("de-DE")}`
+                                            ? t("pair.lastSeen", {
+                                                  time: new Date(
+                                                      snapshot.pairing
+                                                          .phoneSeen,
+                                                  ).toLocaleString(locale()),
+                                              })
                                             : ""}
                                     </p>
                                     <button
@@ -983,11 +971,11 @@ export function App() {
                                             void act(
                                                 () =>
                                                     desktopApi().forget_phone(),
-                                                "Kopplung aufgehoben. Für ein Handy erneut den QR-Code scannen.",
+                                                t("pair.forgotten"),
                                             )
                                         }
                                     >
-                                        Kopplung aufheben
+                                        {t("pair.forget")}
                                     </button>
                                 </div>
                             ) : null}
@@ -1001,15 +989,13 @@ export function App() {
                                         )
                                     }
                                 >
-                                    Freigabe stoppen
+                                    {t("pair.stop")}
                                 </button>
                             ) : null}
                             <p className="hint">
-                                Port 8765 · TLS 1.2+ · Zertifikat-Pinning ·
-                                Token erforderlich.
+                                {t("pair.security1")}
                                 <br />
-                                Firewall nur im privaten Netz freigeben. Kein
-                                Cloud-Upload.
+                                {t("pair.security2")}
                             </p>
                         </section>
                         <section className="card qr-panel">
@@ -1017,14 +1003,14 @@ export function App() {
                                 <>
                                     <h2>
                                         {snapshot.pairing.paired
-                                            ? "Handy gekoppelt"
-                                            : "Mit CarLearn scannen"}
+                                            ? t("pair.phonePaired")
+                                            : t("pair.scan")}
                                     </h2>
                                     {!snapshot.pairing.paired ? (
                                         <img
                                             className="qr"
                                             src={snapshot.pairing.qr}
-                                            alt="Einmaliger QR-Code zur sicheren Studio-Kopplung"
+                                            alt={t("qr.alt")}
                                         />
                                     ) : (
                                         <div className="paired-symbol">✓</div>
@@ -1032,8 +1018,8 @@ export function App() {
                                     <p>{snapshot.pairing.address}</p>
                                     <p className="hint">
                                         {snapshot.pairing.paired
-                                            ? "Für ein weiteres Handy Freigabe stoppen und erneut starten."
-                                            : "Der QR-Code ist ein Zugangsschlüssel. Nicht teilen oder fotografieren."}
+                                            ? t("pair.another")
+                                            : t("pair.secret")}
                                     </p>
                                 </>
                             ) : (
@@ -1044,11 +1030,8 @@ export function App() {
                                     >
                                         ⇄
                                     </div>
-                                    <h2>Nur an, wenn du es willst.</h2>
-                                    <p>
-                                        Die Netzwerkfreigabe ist standardmäßig
-                                        aus.
-                                    </p>
+                                    <h2>{t("pair.offTitle")}</h2>
+                                    <p>{t("pair.offText")}</p>
                                 </>
                             )}
                         </section>
@@ -1057,15 +1040,45 @@ export function App() {
 
                 {tab === "settings" ? (
                     <>
+                        <section className="card language-card">
+                            <p className="eyebrow">
+                                {t("settings.languageEyebrow")}
+                            </p>
+                            <h2>{t("settings.languageTitle")}</h2>
+                            <label htmlFor="ui-language">
+                                {t("settings.languageLabel")}
+                            </label>
+                            <select
+                                id="ui-language"
+                                value={languageSetting}
+                                disabled={busy}
+                                onChange={(event) => {
+                                    const setting = event.target
+                                        .value as LanguageSetting;
+                                    void act(() =>
+                                        desktopApi().set_ui_language(setting),
+                                    );
+                                }}
+                            >
+                                <option value="system">
+                                    {t("settings.languageSystem", {
+                                        language:
+                                            languageNames[
+                                                snapshot.ui?.system ??
+                                                    uiLanguage()
+                                            ],
+                                    })}
+                                </option>
+                                <option value="de">Deutsch</option>
+                                <option value="en">English</option>
+                            </select>
+                            <p className="hint">{t("settings.languageHint")}</p>
+                        </section>
                         <div className="columns">
                             <section className="card">
-                                <p className="eyebrow">GITHUB COPILOT</p>
-                                <h2>Deine Anmeldung</h2>
-                                <p>
-                                    Nutze deine bestehende Copilot-CLI-Anmeldung
-                                    oder einen GitHub-Token mit
-                                    Copilot-Berechtigung.
-                                </p>
+                                <p className="eyebrow">{t("auth.eyebrow")}</p>
+                                <h2>{t("auth.title")}</h2>
+                                <p>{t("auth.text")}</p>
                                 <div className="actions">
                                     <button
                                         className="secondary"
@@ -1073,11 +1086,11 @@ export function App() {
                                         onClick={() =>
                                             void act(
                                                 () => desktopApi().login(),
-                                                "Anmeldung im separaten Copilot-Fenster abschließen, danach prüfen.",
+                                                t("auth.loginStarted"),
                                             )
                                         }
                                     >
-                                        Copilot anmelden ↗
+                                        {t("auth.login")}
                                     </button>
                                     <button
                                         className="secondary"
@@ -1088,28 +1101,29 @@ export function App() {
                                                     await desktopApi().auth_status();
                                                 setAuth(
                                                     result.authenticated
-                                                        ? `Angemeldet · ${result.storedToken ? "Windows-Tresor" : "Copilot CLI"}`
-                                                        : "Nicht angemeldet",
+                                                        ? t("auth.signedIn", {
+                                                              source: result.storedToken
+                                                                  ? t(
+                                                                        "auth.vault",
+                                                                    )
+                                                                  : "Copilot CLI",
+                                                          })
+                                                        : t("auth.signedOut"),
                                                 );
                                             })
                                         }
                                     >
-                                        Anmeldung prüfen
+                                        {t("auth.check")}
                                     </button>
                                 </div>
                                 <p className="auth-state" role="status">
-                                    {auth}
+                                    {auth ?? t("auth.unchecked")}
                                 </p>
-                                <p className="hint">
-                                    Die erste Prüfung kann die Copilot-Laufzeit
-                                    herunterladen und etwas dauern.
-                                </p>
+                                <p className="hint">{t("auth.hint")}</p>
                             </section>
                             <section className="card">
-                                <p className="eyebrow">
-                                    OPTIONAL / WINDOWS-TRESOR
-                                </p>
-                                <h2>Token sicher hinterlegen</h2>
+                                <p className="eyebrow">{t("token.eyebrow")}</p>
+                                <h2>{t("token.title")}</h2>
                                 <form
                                     onSubmit={(event) => {
                                         event.preventDefault();
@@ -1118,11 +1132,13 @@ export function App() {
                                         void act(
                                             () =>
                                                 desktopApi().save_token(value),
-                                            "Token im Windows Credential Manager gespeichert.",
+                                            t("token.saved"),
                                         );
                                     }}
                                 >
-                                    <label htmlFor="token">GitHub-Token</label>
+                                    <label htmlFor="token">
+                                        {t("token.label")}
+                                    </label>
                                     <input
                                         id="token"
                                         type="password"
@@ -1132,14 +1148,14 @@ export function App() {
                                         onChange={(event) =>
                                             setToken(event.target.value)
                                         }
-                                        placeholder="Wird niemals zurückgelesen oder angezeigt"
+                                        placeholder={t("token.placeholder")}
                                     />
                                     <div className="actions">
                                         <button
                                             className="primary"
                                             disabled={busy || !token}
                                         >
-                                            Sicher speichern
+                                            {t("token.save")}
                                         </button>
                                         <button
                                             className="secondary"
@@ -1149,37 +1165,30 @@ export function App() {
                                                 void act(
                                                     () =>
                                                         desktopApi().delete_token(),
-                                                    "Gespeicherten Token entfernt.",
+                                                    t("token.removed"),
                                                 )
                                             }
                                         >
-                                            Token entfernen
+                                            {t("token.remove")}
                                         </button>
                                     </div>
                                 </form>
-                                <p className="hint">
-                                    Nur im Windows Credential Manager, nie in
-                                    Einstellungen, Paketen oder Logs. Die App
-                                    zeigt gespeicherte Tokens nicht an.
-                                </p>
+                                <p className="hint">{t("token.hint")}</p>
                             </section>
                         </div>
                         <section className="card logs">
-                            <h2>Studio-Protokoll</h2>
-                            <p className="hint">
-                                Lokale Phasenmeldungen, keine SDK-Debugausgaben
-                                oder Zugangsdaten.
-                            </p>
-                            <pre aria-label="Protokoll">
+                            <h2>{t("logs.title")}</h2>
+                            <p className="hint">{t("logs.hint")}</p>
+                            <pre aria-label={t("logs.label")}>
                                 {snapshot.logs.length
                                     ? snapshot.logs.join("\n")
-                                    : "Noch keine Ereignisse."}
+                                    : t("logs.empty")}
                             </pre>
                         </section>
                     </>
                 ) : null}
                 <footer>
-                    Fürs Lernen gebaut. Nicht für die Cloud.
+                    {t("footer.text")}
                     <span>harrybin / CarLearn</span>
                 </footer>
             </main>
@@ -1192,24 +1201,19 @@ export function App() {
                         aria-labelledby="delete-title"
                         aria-describedby="delete-text"
                     >
-                        <h2 id="delete-title">„{label(deleting)}“ löschen?</h2>
+                        <h2 id="delete-title">
+                            {t("delete.title", { label: label(deleting) })}
+                        </h2>
                         <div id="delete-text">
                             <p>
                                 {deleting.status === "completed"
-                                    ? "Das signierte Paket und alle Arbeitsdaten werden von diesem PC entfernt."
-                                    : "Der Auftrag und seine Arbeitsdaten werden von diesem PC entfernt; ein Fortsetzen ist danach nicht mehr möglich."}
+                                    ? t("delete.package")
+                                    : t("delete.job")}
                             </p>
                             {isActive(deleting) ? (
-                                <p className="warning">
-                                    Die Produktion läuft gerade und wird dabei
-                                    beendet.
-                                </p>
+                                <p className="warning">{t("delete.running")}</p>
                             ) : null}
-                            <p className="hint">
-                                Ein noch nicht abgeholter Versand ans Handy wird
-                                zurückgezogen. Auf dem Handy bereits
-                                gespeicherte Kurse bleiben erhalten.
-                            </p>
+                            <p className="hint">{t("delete.phone")}</p>
                         </div>
                         <div className="actions">
                             <button
@@ -1223,7 +1227,9 @@ export function App() {
                                                 target.id,
                                                 isActive(target),
                                             ),
-                                        `Gelöscht: ${label(target)}`,
+                                        t("delete.done", {
+                                            label: label(target),
+                                        }),
                                     ).then(() => {
                                         setDeleting(null);
                                         if (previewing === target.id)
@@ -1232,15 +1238,15 @@ export function App() {
                                 }}
                             >
                                 {isActive(deleting)
-                                    ? "Anhalten und löschen"
-                                    : "Endgültig löschen"}
+                                    ? t("delete.stopAndDelete")
+                                    : t("delete.confirm")}
                             </button>
                             <button
                                 className="secondary"
                                 autoFocus
                                 onClick={() => setDeleting(null)}
                             >
-                                Abbrechen
+                                {t("common.cancel")}
                             </button>
                         </div>
                     </div>

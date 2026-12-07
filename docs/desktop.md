@@ -1,32 +1,32 @@
-# CarLearn Studio - Windows-PC-App
+# CarLearn Studio - Windows PC app
 
-Die PC-App erzeugt aus Microsoft Learn signierte Hörkurse mit MP3, Visuals und
-Zeitmarken. Die React-Oberfläche nutzt die bestehende Python-Pipeline direkt;
-TTS und MP3 laufen auf dem PC. Nur die Texterstellung nutzt GitHub Copilot.
-Die Entscheidung steht in [ADR 005](adr/005-windows-desktop.md).
+The PC app turns Microsoft Learn content into signed audio courses with MP3,
+visuals and timestamps. The React interface uses the existing Python pipeline
+directly; TTS and MP3 encoding run on the PC. Only text generation uses GitHub
+Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
 
-## Installation: portables ZIP
+## Installation: portable ZIP
 
-1. Im GitHub-Actions-Lauf **desktop-ci** das Artefakt
-   **CarLearn-Studio-windows-x64** herunterladen und vollständig entpacken.
-2. Windows 10/11 x64 mit Microsoft Edge **WebView2 Evergreen Runtime** verwenden.
-   Auf Windows 11 ist diese normalerweise vorhanden; andernfalls die Runtime von
-   Microsoft installieren. Nicht nur die EXE aus dem Ordner kopieren.
-3. `CarLearn-Studio.exe` im entpackten Ordner starten. EXE, Fenster und
-   Taskleiste zeigen das CarLearn-Icon (Lenkrad mit blauer Audiowelle,
-   `desktop/assets/carlearn.ico` aus `docs/design/carlearn.ico`). Python und Node sind für
-   die portable App nicht erforderlich. Der Build ist derzeit **nicht signiert**.
-   Sicherheitswarnungen nicht automatisiert umgehen; für eine reguläre Verteilung
-   ist noch Code-Signing erforderlich.
+1. Download the **CarLearn-Studio-windows-x64** artifact from a **desktop-ci**
+   GitHub Actions run and extract it completely.
+2. Use Windows 10/11 x64 with the Microsoft Edge **WebView2 Evergreen Runtime**.
+   It is normally present on Windows 11; otherwise install the runtime from
+   Microsoft. Do not copy just the EXE out of the folder.
+3. Start `CarLearn-Studio.exe` in the extracted folder. The EXE, window and
+   taskbar show the CarLearn icon (steering wheel with a blue audio wave,
+   `desktop/assets/carlearn.ico` from `docs/design/carlearn.ico`). Python and
+   Node are not required for the portable app. The build is currently
+   **not signed**. Do not bypass security warnings automatically; code signing
+   is still required for regular distribution.
 
-Die App braucht weder einen Windows-Dienst noch Administratorrechte oder einen
-Cloud-Server. Deinstallation: App schließen und den entpackten Programmordner
-entfernen. Nutzerdaten bleiben bewusst erhalten.
+The app needs no Windows service, no administrator rights and no cloud server.
+To uninstall, close the app and delete the extracted program folder. User data
+is intentionally kept.
 
-## Aus dem Repository starten
+## Running from the repository
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Node.js 22+ und WebView2.
-Im Repository-Stamm:
+Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22+ and WebView2.
+From the repository root:
 
 ```powershell
 Set-Location desktop
@@ -36,278 +36,310 @@ uv sync --locked
 uv run carlearn-desktop
 ```
 
-Portables ZIP lokal bauen:
+Build the portable ZIP locally:
 
 ```powershell
 Set-Location desktop
 .\build.ps1
 ```
 
-Das Ergebnis liegt in `desktop\dist\CarLearn-Studio-windows-x64.zip`.
-Der Build bündelt Python, Studio, native TTS-/MP3-Bibliotheken und die UI.
-Beide Atkinson-Schriften für Kursvisuals werden mitgeliefert und dem Worker
-über `CARLEARN_STUDIO_FONT_DIR` zugänglich gemacht; der Smoke-Test lädt sie wirklich.
-Die Copilot-Laufzeit und verifizierte Piper-Stimmen werden bei Bedarf wie im
-Studio heruntergeladen. Für den ersten Lauf also Internet und ausreichend
-freien Speicher einplanen; Stimmen/Runtime sind nicht im ZIP enthalten.
+The result is written to `desktop\dist\CarLearn-Studio-windows-x64.zip`.
+The build bundles Python, Studio, the native TTS/MP3 libraries and the UI.
+Both Atkinson fonts for course visuals are included and made available to the
+worker via `CARLEARN_STUDIO_FONT_DIR`; the smoke test actually loads them.
+The Copilot runtime and verified Piper voices are downloaded on demand, as in
+Studio. Plan for an internet connection and enough free disk space on the first
+run; voices and runtime are not included in the ZIP.
 
-## Anmeldung
+## Sign-in
 
-Unter **Copilot & Logs**:
+Under **Settings**:
 
-- **Copilot anmelden** öffnet die installierte Copilot CLI in einem separaten
-  Konsolenfenster. Anmeldung dort interaktiv abschließen und danach
-  **Anmeldung prüfen** wählen. Die CLI muss hierfür im PATH sein.
-- Alternativ einen GitHub-Token mit Copilot-Berechtigung eingeben und
-  **Sicher speichern** wählen. Ein beliebiger Repository-Token genügt nicht.
-  Speicherung ausschließlich im **Windows Credential Manager**, Dienst
-  `CarLearn Studio`, Konto `copilot`. Der Token wird nicht zurück an die UI gegeben.
-- **Token entfernen** löscht nur diesen Tresoreintrag, nicht die CLI-Anmeldung.
+- **"Sign in to Copilot"** opens the installed Copilot CLI in a separate
+  console window. Complete the sign-in there interactively, then choose
+  **"Check sign-in"**. The CLI must be on the PATH for this.
+- Alternatively, enter a GitHub token with Copilot permission and choose
+  **"Save securely"**. An arbitrary repository token is not sufficient.
+  The token is stored only in the **Windows Credential Manager**, service
+  `CarLearn Studio`, account `copilot`. It is never returned to the UI.
+- **"Remove token"** deletes only this vault entry, not the CLI sign-in.
 
-Die erste Prüfung kann wegen des Runtime-Downloads länger dauern (Timeout:
-120 Sekunden). Ohne Anmeldung schlägt die Erzeugung sichtbar fehl.
-Keine Tokens in Kommandozeilen, Screenshots, Logs oder Git-Dateien eintragen.
-Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
+The first check can take longer because of the runtime download (timeout:
+120 seconds). Without sign-in, generation fails visibly.
+Never put tokens in command lines, screenshots, logs or Git files.
+The desktop app sets a vault token only in the isolated worker environment.
 
-## Kurs erzeugen und fortsetzen
+## Language
 
-1. Unter **Kurs erstellen** eine HTTPS-URL von `learn.microsoft.com` eingeben:
-   Zertifikat, Lernpfad, Modul oder einzelne Lerneinheit.
-2. **Deutsch** oder **English** wählen. Beim Verlassen des URL-Felds erkennt die
-   App **Prüfungscode** (z. B. `GH-200`, `AB-730`) und **Kurstitel** der Seite
-   (nur die Kursseite wird gelesen, keine KI). Beides ist vorbelegt und
-   änderbar; **Erkennen** liest erneut. Leer lassen bedeutet „automatisch“, ein
-   geleerter, vorher erkannter Code entfernt ihn. Erlaubt sind Codes nach
-   `^[A-Z]{2,5}-\d{2,4}$` und Titel bis 200 Zeichen ohne Steuerzeichen. Angezeigt
-   wird überall „GH-200 · Titel“.
-3. Optional **Hinweise zur Erstellung** eintragen (mehrzeilig, höchstens 2000
-   Zeichen, Zähler unter dem Feld), z. B. „Mehr Praxisbeispiele“, „Prüfungsrelevante
-   Begriffe wiederholen“ oder „Fachbegriffe auf Englisch lassen“. Copilot
-   berücksichtigt sie bei Struktur und Text (Studio `instructions`). Nicht
-   erlaubt sind Markup/Code und `<<<`/`>>>`. Die Hinweise stehen in der
-   Produktionskarte, in der Bibliothek (aufklappbar) und im Paket
-   (`authoringNotes`); **Produktion fortsetzen** verwendet die gespeicherten
-   Hinweise. Geänderte Hinweise erzeugen neue Kapiteltexte, gleiche treffen den
-   Entwurfs-Cache. Dann **Hörkurs erstellen** starten.
-4. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
-   **Unterbrochen**, **Fehlgeschlagen** oder **Fertig**. Während der Worker
-   arbeitet, pulsiert der Punkt der aktiven Phase, ein Schimmer läuft über den
-   Fortschrittsbalken und „läuft seit m:ss“ zählt mit. Über der Phase steht der
-   Kurstitel, sobald die Quellen gelesen sind. Darunter folgt der Titel des
-   gerade bearbeiteten Kapitels mit Zähler, z. B. „Kapitel 1 von 8“, während das
-   erste Kapitel entsteht (lange Titel werden gekürzt, der volle Titel steht im
-   Tooltip), danach die letzte Statusmeldung. Bleibt eine neue Meldung länger
-   als 60 s aus, erscheint der Hinweis **„Arbeitet noch …“**; lange Kapitel
-   brauchen beim Vertonen so lange. Bei aktivierter Windows-Einstellung
-   „Animationen reduzieren“ (`prefers-reduced-motion`) entfallen die Animationen,
-   die Texte bleiben. Der Fortschritt wird persistent gespeichert.
-5. **Anhalten** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
-   Modell- oder Syntheseschritt kann noch Zeit benötigen. Beim Schließen wartet
-   die App kurz und beendet notfalls den Worker.
-6. Nach Anhalten, Fehler, Absturz, geschlossener App oder PC-Neustart zeigt die
-   Produktionskarte beim nächsten Start **Unterbrochen** bzw.
-   **Fehlgeschlagen** mit dem Button **Produktion fortsetzen ↻**. Das startet
-   denselben Auftrag neu und übernimmt alles Fertige:
-   - Kapiteltexte aus `drafts\` (kein erneuter Copilot-Aufruf),
-   - vertonte Kapitel aus `audio\` (keine erneute Sprachsynthese).
-   Visuals werden in Sekunden neu gerendert, Quellen neu gelesen. Ein Abbruch schon
-   beim Quellenlesen (1 %) setzt deshalb einfach dort wieder an.
-   **Verwerfen / neu starten** entfernt den Auftrag und trägt URL und Sprache
-   wieder ins Formular ein. Die inhaltsadressierten Caches bleiben erhalten;
-   unveränderte Kapitel werden also auch beim Neustart wiederverwendet.
-   Alternativ geht das auch über **Bibliothek → Entwürfe & unterbrochene Aufträge**.
+The app UI is available in German and English. By default it follows the
+Windows display language (German for any language other than English).
+Under **Settings → "Language"** you can choose **"Windows language"**,
+**"Deutsch"** or **"English"**. The choice is stored in `settings.json` in the
+data folder (see [Data and logs](#data-and-logs)) and applies immediately,
+including error messages, the close prompt and Studio progress messages of new
+productions. Status texts already saved with older jobs keep their language.
 
-**Hintergrund:** Die Produktion läuft im eigenen Worker-Prozess, unabhängig von
-der Ansicht. Wechsel zu Bibliothek, Koppeln oder Einstellungen unterbrechen sie
-nicht. Solange sie läuft, zeigt die Seitenleiste **Produktion läuft · n %** mit
-Kurstitel; ein Klick führt zurück zur Produktionskarte. Beenden nur über
-**Anhalten** oder durch Schließen der App. Beim Schließen während einer
-Produktion fragt die App nach („Produktion abbrechen und schließen?“, Standard:
-Nein). Nach dem Schließen setzt **Produktion fortsetzen** wieder an.
+The course language (**"Audio course language"** in the **"Create course"**
+form, German or English) is independent of the UI language.
 
-Es läuft maximal ein Desktop-Auftrag gleichzeitig. Für einen kurzen Probelauf
-eine einzelne Learn-Lerneinheit statt einer ganzen Zertifikatsseite verwenden.
-Fehler und Unterbrechungen erscheinen explizit; unfertige Pakete werden weder als
-fertig angezeigt noch über die Bibliothek freigegeben.
+## Creating and resuming a course
 
-## Bibliothek und Übertragung
+1. Under **"Create course"**, enter an HTTPS URL from `learn.microsoft.com`:
+   a certification, learning path, module or single unit.
+2. Choose **Deutsch** or **English** as the **"Audio course language"**. When
+   you leave the URL field, the app detects the **"Exam code"** (e.g. `GH-200`,
+   `AB-730`) and **"Course title"** of the page (only the course page is read,
+   no AI). Both are prefilled and editable; **"Detect"** reads them again.
+   Leaving a field empty means "automatic"; clearing a previously detected code
+   removes it. Codes must match `^[A-Z]{2,5}-\d{2,4}$`; titles may have up to
+   200 characters without control characters. Courses are shown everywhere as
+   "GH-200 · Title".
+3. Optionally enter **"Authoring notes"** (multi-line, at most 2000 characters,
+   counter below the field), e.g. "More practical examples", "Repeat
+   exam-relevant terms" or "Keep technical terms in English". Copilot takes
+   them into account for structure and text (Studio `instructions`). Markup,
+   code and `<<<`/`>>>` are not allowed. The notes are shown on the production
+   card, in the library (expandable) and stored in the package
+   (`authoringNotes`); **"Resume production"** uses the saved notes. Changed
+   notes produce new chapter texts; identical notes hit the draft cache. Then
+   start **"Create audio course"**.
+4. The **02 / Production** card shows the state as a badge: **Running**,
+   **Interrupted**, **Failed** or **Done**. The phases are **Preparing**,
+   **Reading sources**, **Writing chapters**, **Audio & visuals** and
+   **Package ready**. While the worker is active, the dot of the current phase
+   pulses, a shimmer runs across the progress bar and an elapsed-time counter
+   (m:ss) keeps counting. Once the sources have been read, the course title
+   appears above the phase. Below it, the title of the chapter currently being
+   worked on is shown with a counter, e.g. "Chapter 1 of 8" while the first
+   chapter is being produced (long titles are shortened; the full title is in
+   the tooltip), followed by the latest status message. If no new message
+   arrives for more than 60 s, a **"Still working …"** hint appears; long
+   chapters take that long to synthesize. If the Windows setting to reduce
+   animations is enabled (`prefers-reduced-motion`), the animations are
+   omitted and the texts remain. Progress is saved persistently.
+5. **"Stop"** requests a cooperative cancellation. A running crawl, model or
+   synthesis step may still take some time. When closing, the app waits briefly
+   and terminates the worker if necessary.
+6. After a stop, error, crash, closed app or PC restart, the production card
+   shows **Interrupted** or **Failed** on the next start, with the button
+   **"Resume production" ↻**. This restarts the same job and reuses everything
+   already finished:
+   - chapter texts from `drafts\` (no new Copilot call),
+   - synthesized chapters from `audio\` (no new speech synthesis).
+   Visuals are re-rendered in seconds and sources are read again. A cancellation
+   during source reading (1 %) therefore simply resumes there.
+   **"Discard / start over"** removes the job and puts the URL and language back
+   into the form. The content-addressed caches are kept, so unchanged chapters
+   are reused even after starting over.
+   You can also do this under **"Library" → "Drafts & interrupted jobs"**.
 
-**Bibliothek** zeigt fertige Kurse als „Prüfungscode · Titel“ mit Sprache, Dauer
-und Kapitelanzahl. **Im Explorer öffnen** öffnet den Paketordner; jede
-`course.clpkg` kann auch über den Android-Dateiimport übertragen werden.
-Unter dem Titel steht die eingegebene Original-URL (`originalUrl` im Paket);
-**Original öffnen ↗** öffnet sie im Standardbrowser, z. B. um die Learn-Seite
-erneut aufzurufen. Erstellungshinweise lassen sich dort aufklappen.
+**Background:** Production runs in its own worker process, independent of the
+current view. Switching to Library, Pair phone or Settings does not interrupt
+it. While it is running, the sidebar shows the running production with its
+progress (n %) and course title; clicking it returns to the production card.
+It ends only via **"Stop"** or by closing the app. If you close the app during
+a production, it asks for confirmation whether to cancel the production and
+close (default: No). After closing, **"Resume production"** picks up again.
 
-**Umbenennen** ändert Titel und Prüfungscode eines fertigen Kurses ohne neue
-Produktion: Manifest und Cover werden neu geschrieben und das Paket mit dem
-lokalen Ed25519-Schlüssel neu signiert (Studio `retitle_package`). Der
-Originaltitel der Seite (`officialTitle`) bleibt erhalten und steht als Tooltip
-bzw. im Formular. Liegt der Kurs schon auf dem Handy, zeigt die Karte
-„Umbenannt – erneut senden“; das Handy ersetzt den Kurs dann und behält den
-Hörfortschritt. Im Umbenennen-Formular bleibt die **Original-Adresse** sichtbar
-und kann korrigiert werden (nur `https://` mit Hostname, höchstens 2048
-Zeichen, ohne Leerzeichen, Anführungszeichen, `<>`, Backslash oder Backtick –
-dieselbe Regel wie Studio und Android-Import). Die Korrektur wird wie Titel und
-Code als `originalUrl` ins Paket geschrieben und neu signiert; nach erneutem
-Senden sieht auch das Handy die neue Adresse.
+At most one desktop job runs at a time. For a short trial run, use a single
+Learn unit instead of an entire certification page.
+Errors and interruptions are shown explicitly; unfinished packages are neither
+shown as finished nor shared via the library.
 
-### Vorschau-Player (Anhören)
+## Library and transfer
 
-**Anhören ▶** auf einer fertigen Karte öffnet den Kurs zum Probehören, bevor er
-aufs Handy geht:
+**"Library"** shows finished courses as "Exam code · Title" with language,
+duration and chapter count. **"Open in Explorer"** opens the package folder;
+every `course.clpkg` can also be transferred via the Android file import.
+Below the title is the original URL that was entered (`originalUrl` in the
+package); **"Open original" ↗** opens it in the default browser, e.g. to revisit
+the Learn page. Authoring notes can be expanded there.
 
-- Kapitelliste links, Wechsel per Klick; am Kapitelende geht es automatisch weiter.
-- Abspielen/Pause, ±15 s, Positionsregler und Tempo 0,75×–2×.
-- Visuals laufen synchron zu `cues.json` mit derselben Regel wie auf dem Handy
-  (halboffene Bereiche, bei Überlappung gewinnt der später beginnende Cue). Vor
-  dem ersten Cue erscheint das Cover.
-- **Text einblenden** zeigt das Transkript (Segmente) mit hervorgehobener
-  aktueller Stelle; Klick auf einen Absatz springt dorthin. Darunter stehen die
-  Kernaussagen.
+**"Rename"** changes the title and exam code of a finished course without a new
+production: the manifest and cover are rewritten and the package is re-signed
+with the local Ed25519 key (Studio `retitle_package`). The page's original
+title (`officialTitle`) is kept and shown as a tooltip and in the form. If the
+course is already on the phone, the card indicates that it was renamed and
+should be sent again; the phone then replaces the course and keeps the
+listening progress. The rename form keeps the **original address** visible and
+lets you correct it (only `https://` with a host name, at most 2048 characters,
+no spaces, quotes, `<>`, backslash or backtick – the same rule as Studio and
+the Android import). The correction is written to the package as `originalUrl`,
+like the title and code, and the package is re-signed; after sending it again,
+the phone also sees the new address.
 
-Sicherheit: Vor dem Abspielen prüft die App die Ed25519-Signatur des Manifests
-gegen den eigenen Studio-Schlüssel, danach jede gelesene Datei gegen ihre
-SHA-256 aus dem Manifest. Medienpfade sind auf `mp3/png/webp/jpg` beschränkt,
-Texte mit Markup werden abgelehnt. Es wird nichts entpackt und nichts über das
-Netz ausgeliefert: Audio und Bilder gehen als `data:`-URLs direkt an die
-Oberfläche (CSP `media-src data:`). Fremde oder veränderte Pakete zeigen eine
-Fehlermeldung statt abzuspielen.
+### Preview player ("Listen")
 
-Folgevorschlag (noch nicht umgesetzt): auffällige Stellen mit Zeitmarke
-markieren und ein einzelnes Kapitel gezielt neu erzeugen.
+**"Listen" ▶** on a finished card opens the course for a test listen before it
+goes to the phone:
 
-### Löschen
+- Chapter list on the left, switch by clicking; playback continues
+  automatically at the end of a chapter.
+- Play/pause, ±15 s, position slider and **"Speed"** 0.75×–2×.
+- Visuals run in sync with `cues.json` using the same rule as on the phone
+  (half-open ranges; on overlap, the cue that starts later wins). The cover is
+  shown before the first cue.
+- **"Show text"** shows the transcript (segments) with the current position
+  highlighted; clicking a paragraph jumps there. The key takeaways are listed
+  below.
 
-**Löschen** steht an jedem Kurs in der Bibliothek, an abgebrochenen oder fehlgeschlagenen Aufträgen unter „Entwürfe“ und auf der Produktionskarte. Ein Bestätigungsdialog nennt Prüfungscode und Titel, z. B. „GH-200 · GitHub Actions“.
+Security: Before playback, the app verifies the manifest's Ed25519 signature
+against its own Studio key, then every file read against its SHA-256 from the
+manifest. Media paths are restricted to `mp3/png/webp/jpg`; texts containing
+markup are rejected. Nothing is extracted and nothing is served over the
+network: audio and images are passed directly to the interface as `data:` URLs
+(CSP `media-src data:`). Foreign or modified packages show an error message
+instead of playing.
 
-- Entfernt werden das Paket `course.clpkg` und der Auftragsordner `desktop-jobs\<id>` mit Status und Arbeitsdaten.
-- Eine laufende Produktion wird nur nach ausdrücklicher Bestätigung („Anhalten und löschen“) beendet und dann gelöscht.
-- Ein noch ausstehender Eintrag in der Handy-Outbox wird zurückgezogen.
-- Auf dem Handy wird **nichts** gelöscht. Bereits importierte Kurse bleiben dort, bis du sie in der App entfernst.
-- Der gemeinsame Kapitel- und Audio-Cache (`drafts\`, `audio\`) bleibt, damit eine erneute Erzeugung derselben URL schnell geht.
+Possible follow-up (not yet implemented): mark problematic passages with a
+timestamp and regenerate a single chapter.
 
-### An Handy senden
+### Deleting
 
-1. PC und Handy in dasselbe **private WLAN** bringen.
-2. In der Bibliothek (oder in der fertigen Produktionskarte) **An Handy senden**.
-   Die App startet die HTTPS-Freigabe bei Bedarf selbst und stellt den Kurs in
-   die **Outbox**.
-3. **Handy schon gekoppelt:** CarLearn auf dem Handy öffnen. Es fragt die Outbox
-   ab, lädt den Kurs und bestätigt den Import. Die Karte zeigt nacheinander
-   „Wartet aufs Handy“, „Wird übertragen … n %“, „Übertragen – das Handy
-   importiert“ und **„Auf dem Handy ✓“**.
-4. **Noch nicht gekoppelt:** Der QR-Code erscheint direkt oben in der Ansicht. In
-   der CarLearn-App **QR-Code scannen**; danach geht es automatisch mit Schritt 3
-   weiter.
+**"Delete"** is available on every course in the library, on cancelled or
+failed jobs under drafts, and on the production card. A confirmation dialog
+names the exam code and title, e.g. "GH-200 · GitHub Actions".
 
-Die Kopplung **bleibt über App-Neustarts erhalten**: TLS-Zertifikat
-(Fingerprint), Signierschlüssel und Zugangstoken liegen persistent im
-Datenordner, das gekoppelte Handy in `phone.json`. Ein erneuter Scan ist nicht
-nötig. **Handy koppeln → Kopplung aufheben** widerruft den Zugang (Token wird
-gelöscht); danach ist ein neuer Scan nötig. Nach einem Neustart ist die
-Freigabe aus, bis wieder **An Handy senden** oder **Freigabe & QR-Code starten**
-geklickt wird; wartende Kurse bleiben in der Outbox.
+- The package `course.clpkg` and the job folder `desktop-jobs\<id>` with status
+  and working data are removed.
+- A running production is only stopped and then deleted after explicit
+  confirmation (**"Stop and delete"**).
+- A pending entry in the phone outbox is withdrawn.
+- **Nothing** is deleted on the phone. Courses already imported stay there
+  until you remove them in the app.
+- The shared chapter and audio cache (`drafts\`, `audio\`) is kept so that
+  generating the same URL again is fast.
 
-### Handy koppeln (Tab)
+### Sending to the phone
 
-1. **Handy koppeln** öffnen. Die App erkennt die private IPv4-Adresse dieses PCs
-   automatisch: Aktive WLAN- und Ethernet-Adapter mit Standard-Gateway kommen zuerst.
-   Virtuelle Adapter (Hyper-V/vEthernet, WSL, VPN, Docker, Bluetooth) werden nie
-   vorgewählt. Das zuletzt gekoppelte Handy-Netz wird bevorzugt.
-2. **Freigabe & QR-Code starten** bindet HTTPS nur an diese Adresse, Port
-   **8765**, und zeigt sofort den QR-Code mit Adresse, Port,
-   Zertifikats-Fingerprint und Einmal-Token. Falls die Windows-Firewall fragt,
-   nur das private Netzwerk zulassen.
-3. In der Android-App **QR-Code scannen**. Ältere App-Versionen ohne Scanner:
-   QR-Code mit einer Scanner-App öffnen; der `carlearn://`-Link öffnet CarLearn.
-4. **Freigabe stoppen** beendet den Server. Ein Pairing-Code gilt genau einmal.
+1. Put the PC and the phone on the same **private Wi-Fi**.
+2. In the library (or on the finished production card), click
+   **"Send to phone"**. The app starts HTTPS sharing itself if needed and puts
+   the course into the **outbox**.
+3. **Phone already paired:** Open CarLearn on the phone. It queries the outbox,
+   downloads the course and confirms the import. The card shows in turn that
+   it is waiting for the phone, the transfer progress (n %), that the phone is
+   importing, and finally **"On the phone ✓"**.
+4. **Not yet paired:** The QR code appears directly at the top of the view. In
+   the CarLearn app, tap **"Scan QR code"**; it then continues automatically
+   with step 3.
 
-**Erweitert:** Bei mehreren passenden Adressen (z. B. WLAN und LAN) eine andere
-wählen; manuelle Eingabe nur, wenn keine erkannt wird. **Netzwerk neu suchen**
-liest die Adapter neu ein. Jede Adresse durchläuft dieselbe Prüfung: nur private
-IPv4, kein Loopback, Link-Local, Multicast oder `0.0.0.0`. Die Gateway-Erkennung
-nutzt nur die lokale Routing-Tabelle (UDP-`connect` ohne gesendetes Paket).
+If the transfer needs to be repeated (e.g. after renaming), use
+**"Send again"**.
 
-**QR-Codes sind Secrets. Nicht veröffentlichen.** Keine Bindung an `0.0.0.0`,
-öffentliche IPs oder Hostnamen, keine Portweiterleitung. Der Server bindet unter
-Windows exklusiv (`SO_EXCLUSIVEADDRUSE`): Ein zweiter Prozess kann Port 8765 nicht
-mitbenutzen, sodass Anfragen nie bei einer veralteten Instanz landen.
+Pairing **persists across app restarts**: the TLS certificate (fingerprint),
+signing key and access token are stored persistently in the data folder, the
+paired phone in `phone.json`. Scanning again is not necessary.
+**"Pair phone" → "Unpair"** revokes access (the token is deleted); a new scan
+is required afterwards. After a restart, sharing is off until
+**"Send to phone"** or **"Start sharing & QR code"** is clicked again; queued
+courses stay in the outbox.
 
-### HTTPS-Schnittstelle
+### Pair phone (tab)
 
-Unverändert aus Studio: `GET /pair`, `GET /jobs/<id>`, `GET /jobs/<id>/package`.
-Alle weiteren Endpunkte verlangen das gepaarte Bearer-Token (sonst 401):
+1. Open **"Pair phone"**. The app detects this PC's private IPv4 address
+   automatically: active Wi-Fi and Ethernet adapters with a default gateway
+   come first. Virtual adapters (Hyper-V/vEthernet, WSL, VPN, Docker,
+   Bluetooth) are never preselected. The network of the last paired phone is
+   preferred.
+2. **"Start sharing & QR code"** binds HTTPS to this address only, port
+   **8765**, and immediately shows the QR code with address, port, certificate
+   fingerprint and one-time token. If Windows Firewall asks, allow only the
+   private network.
+3. In the Android app, tap **"Scan QR code"**. Older app versions without a
+   scanner: open the QR code with a scanner app; the `carlearn://` link opens
+   CarLearn.
+4. **"Stop sharing"** shuts down the server. A pairing code is valid exactly
+   once.
 
-| Endpunkt | Antwort |
+**"Advanced":** If there are several suitable addresses (e.g. Wi-Fi and LAN),
+choose a different one; manual entry is only offered if none is detected.
+**"Search network again"** rereads the adapters. Every address goes through
+the same check: private IPv4 only, no loopback, link-local, multicast or
+`0.0.0.0`. Gateway detection uses only the local routing table (UDP `connect`
+without sending a packet).
+
+**QR codes are secrets. Do not publish them.** No binding to `0.0.0.0`, public
+IPs or host names, no port forwarding. On Windows the server binds exclusively
+(`SO_EXCLUSIVEADDRUSE`): a second process cannot share port 8765, so requests
+never end up at a stale instance.
+
+### HTTPS interface
+
+Unchanged from Studio: `GET /pair`, `GET /jobs/<id>`, `GET /jobs/<id>/package`.
+All other endpoints require the paired bearer token (otherwise 401):
+
+| Endpoint | Response |
 |---|---|
-| `GET /library` | alle fertigen Pakete `{"packages":[…]}` |
-| `GET /outbox` | nur zum Senden markierte Pakete (Zustand wartend/übertragend/gesendet) |
-| `POST /outbox/<id>/received` (Body `{}`) | 204 nach erfolgreichem Import auf dem Handy; 404, wenn nicht in der Outbox |
+| `GET /library` | all finished packages `{"packages":[…]}` |
+| `GET /outbox` | only packages marked for sending (state waiting/transferring/sent) |
+| `POST /outbox/<id>/received` (body `{}`) | 204 after a successful import on the phone; 404 if not in the outbox |
 
-Einträge: `id` (32 hex, passt zu `^[A-Za-z0-9_-]{1,64}$`), `title`, `examCode`,
-`language`, `chapterCount`, `durationMs`, `sha256`, `sizeBytes`. Andere `POST`
-liefern 405 (Freigabe bleibt ansonsten read-only). Pakete sind mit dem Schlüssel
-signiert, dessen `publicKey` `/pair` liefert. Gleiche `id` mit neuer `sha256`
-(Umbenennen) ersetzt den Kurs auf dem Handy. Ein Handy ohne Outbox-Unterstützung
-behandelt 404 auf `/outbox` als „Studio ohne Outbox“. Der QR-URI bleibt
-`carlearn://pair?host=&port=&fp=&token=`.
+Entries: `id` (32 hex, matches `^[A-Za-z0-9_-]{1,64}$`), `title`, `examCode`,
+`language`, `chapterCount`, `durationMs`, `sha256`, `sizeBytes`. Other `POST`
+requests return 405 (sharing is otherwise read-only). Packages are signed with
+the key whose `publicKey` is returned by `/pair`. The same `id` with a new
+`sha256` (rename) replaces the course on the phone. A phone without outbox
+support treats a 404 on `/outbox` as "Studio without outbox". The QR URI
+remains `carlearn://pair?host=&port=&fp=&token=`.
 
-## Daten und Protokolle
+## Data and logs
 
-Standard: `%LOCALAPPDATA%\CarLearnStudio`.
+Default: `%LOCALAPPDATA%\CarLearnStudio`.
 
-| Inhalt | Zweck |
+| Content | Purpose |
 |---|---|
-| `desktop-jobs\<id>\request.json` | URL, Sprache, optional Titel/Prüfungscode und Erstellungshinweise; keine Zugangsdaten |
-| `desktop-jobs\<id>\status.json` | Persistenter Auftragszustand |
-| `desktop-jobs\<id>\course.clpkg` | Fertiges Paket |
-| `drafts\` | Validierte Kapitelentwürfe zum Fortsetzen |
-| `audio\` | Fertig vertonte Kapitel (MP3 + Zeitmarken, SHA-256-geprüft) zum Fortsetzen |
-| `voices\` | Lokale, verifizierte TTS-Modelle |
-| `signing.key`, `tls.key`, `access.token` | Private Studio-Identität; restriktive Windows-ACLs durch Studio |
-| `phone.json` | Gekoppeltes Handy: Adresse, Kopplungs- und Zuletzt-gesehen-Zeit |
-| `desktop.log` | Letzte 200 bereinigte Phasen-/Fehlermeldungen |
+| `desktop-jobs\<id>\request.json` | URL, language, optional title/exam code and authoring notes; no credentials |
+| `desktop-jobs\<id>\status.json` | Persistent job state |
+| `desktop-jobs\<id>\course.clpkg` | Finished package |
+| `drafts\` | Validated chapter drafts for resuming |
+| `audio\` | Fully synthesized chapters (MP3 + timestamps, SHA-256-verified) for resuming |
+| `voices\` | Local, verified TTS models |
+| `signing.key`, `tls.key`, `access.token` | Private Studio identity; restrictive Windows ACLs set by Studio |
+| `phone.json` | Paired phone: address, pairing and last-seen time |
+| `settings.json` | App settings, e.g. the UI language |
+| `desktop.log` | Last 200 sanitized phase/error messages |
 
-`CARLEARN_DESKTOP_HOME` kann für einen isolierten Datenordner gesetzt werden.
-Die App überschreibt nicht den Standard-Datenordner einer separat laufenden
-Studio-CLI. Signierschlüssel sichern: Nach Verlust muss das Handy neu gekoppelt werden.
-Der Copilot-Token liegt **nicht** in diesem Datenordner, sondern im Windows-Tresor.
+`CARLEARN_DESKTOP_HOME` can be set for an isolated data folder.
+The app does not overwrite the default data folder of a separately running
+Studio CLI. Back up the signing key: if it is lost, the phone must be paired
+again. The Copilot token is **not** stored in this data folder but in the
+Windows vault.
 
-Die UI ist lokal gebündelt, hat keine CDN-Abhängigkeit, lädt keine Kurs-HTML-Seiten
-und rendert Texte mit React-Escaping. Es gibt keine eigene UI-REST-API.
-pywebview kann die lokalen statischen UI-Dateien intern über Loopback ausliefern;
-dieser Server enthält keine Desktop-API. Die Bridge ist nur im lokalen WebView.
-Die CSP sperrt Netzwerkzugriffe der UI; `unsafe-eval` wird für pywebviews
-Bridge-Auswertung benötigt, nicht für Modellinhalte.
+The UI is bundled locally, has no CDN dependency, does not load course HTML
+pages and renders text with React escaping. There is no separate UI REST API.
+pywebview may serve the local static UI files internally via loopback; this
+server contains no desktop API. The bridge exists only in the local WebView.
+The CSP blocks network access from the UI; `unsafe-eval` is required for
+pywebview's bridge evaluation, not for model content.
 
-## Fehlerbehebung
+## Troubleshooting
 
-| Symptom | Maßnahme |
+| Symptom | Action |
 |---|---|
-| Fenster startet nicht / WebView2 fehlt | WebView2 Runtime prüfen; ganzes ZIP entpacken |
-| „UI fehlt“ aus dem Quellcode | `npm ci` und `npm run build` in `desktop` ausführen |
-| Nicht angemeldet | CLI-Anmeldung oder Copilot-berechtigten Tresor-Token prüfen |
-| „Copilot CLI fehlt“ beim Anmelden | CLI installieren und PATH prüfen; alternativ Tresor-Token verwenden |
-| Erster Lauf langsam | Stimmen/Runtime werden einmalig heruntergeladen; Speicher und Internet prüfen |
-| ONNX-DLL-Fehler | Python 3.12 x64 und gelockte Abhängigkeiten verwenden; kein Upgrade auf sherpa-onnx 2.x |
-| `FileNotFoundError … lexicon.de.yaml` (deutscher Kurs, ZIP) | ZIP ab dieser Version verwenden bzw. mit `build.ps1` neu bauen; Auftrag danach in der Bibliothek fortsetzen |
-| Abbruch braucht Zeit | Laufender Schritt endet kooperativ; danach **Produktion fortsetzen** |
-| „Arbeitet noch …“ bleibt lange stehen | Vertonung langer Kapitel dauert; Fortschritt kommt pro Kapitel. Bei Hängern App schließen und **Produktion fortsetzen** – Fertiges bleibt |
-| Handy erreicht PC nicht | Unter „Erweitert“ die Adresse des gemeinsamen WLANs wählen; privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
-| Keine Adresse erkannt | PC mit dem Heimnetz verbinden, „Netzwerk neu suchen“ oder unter „Erweitert“ manuell eintragen |
-| QR schon verwendet | Freigabe stoppen und erneut starten |
-| „An Handy senden“ bleibt bei „Wartet aufs Handy“ | CarLearn auf dem Handy öffnen (gleiches WLAN); Firewall für Port 8765 im privaten Netz erlauben |
-| Handy meldet „neu koppeln“ | Kopplung wurde aufgehoben oder Datenordner gewechselt: QR-Code erneut scannen |
-| Port 8765 belegt | Eine andere CarLearn-Instanz/`carlearn-studio serve` läuft; diese beenden |
-| Prüfungscode wird abgelehnt | Format wie `GH-200`; oder Feld leeren |
-| Hinweise werden abgelehnt | Höchstens 2000 Zeichen, nur Text: kein HTML/Markup, keine Code-Blöcke, kein `<<<`/`>>>` |
-| „Original öffnen“ fehlt | Ältere Aufträge ohne gespeicherte URL; unter **Umbenennen** eine `https://`-Adresse eintragen |
-| Anhören meldet „Signatur ungültig“ | Paket wurde verändert oder mit einem anderen Datenordner/Schlüssel erzeugt; Kurs neu erzeugen |
-| Löschen meldet „Datei in Benutzung“ | Vorschau-Player schließen bzw. laufende Übertragung abwarten und erneut löschen |
-| Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
+| Window does not start / WebView2 missing | Check the WebView2 Runtime; extract the entire ZIP |
+| "UI missing" when running from source | Run `npm ci` and `npm run build` in `desktop` |
+| Not signed in | Check the CLI sign-in or the Copilot-enabled vault token |
+| "Copilot CLI missing" when signing in | Install the CLI and check PATH; alternatively use a vault token |
+| First run is slow | Voices/runtime are downloaded once; check disk space and internet |
+| ONNX DLL error | Use Python 3.12 x64 and the locked dependencies; do not upgrade to sherpa-onnx 2.x |
+| `FileNotFoundError … lexicon.de.yaml` (German course, ZIP) | Use a ZIP from this version or rebuild with `build.ps1`; then resume the job in the library |
+| Cancelling takes time | The running step ends cooperatively; then use **"Resume production"** |
+| "Still working …" stays for a long time | Synthesizing long chapters takes time; progress is reported per chapter. If it hangs, close the app and use **"Resume production"** – finished work is kept |
+| Phone cannot reach the PC | Under **"Advanced"**, choose the address of the shared Wi-Fi; private network, firewall port 8765, no guest network/AP isolation |
+| No address detected | Connect the PC to the home network, use **"Search network again"** or enter it manually under **"Advanced"** |
+| QR already used | Stop sharing and start it again |
+| **"Send to phone"** stays at waiting for the phone | Open CarLearn on the phone (same Wi-Fi); allow port 8765 in the firewall for the private network |
+| Phone asks to pair again | Pairing was revoked or the data folder changed: scan the QR code again |
+| Port 8765 in use | Another CarLearn instance/`carlearn-studio serve` is running; stop it |
+| Exam code is rejected | Use a format like `GH-200`, or clear the field |
+| Notes are rejected | At most 2000 characters, text only: no HTML/markup, no code blocks, no `<<<`/`>>>` |
+| **"Open original"** is missing | Older jobs without a stored URL; enter an `https://` address under **"Rename"** |
+| **"Listen"** reports an invalid signature | The package was modified or created with a different data folder/key; regenerate the course |
+| **"Delete"** reports "file in use" | Close the preview player or wait for a running transfer, then delete again |
+| Older Android app shows no PC library | Use the file import until the library client is installed |
 
-## Entwicklung und Qualität
+## Development and quality
 
 ```powershell
 Set-Location desktop
@@ -322,38 +354,39 @@ uv run python -m carlearn_desktop --selfcheck
 uv run python -m carlearn_desktop --smoke
 ```
 
-Tests ersetzen Copilot und Pipeline durch Fakes; ein HTTPS-Test nutzt ausschließlich
-Loopback und prüft Pairing, Authentifizierung und Paketdownload. Kein echter
-Modellzugriff in CI. `desktop-ci.yml` prüft Windows und lädt ein portables ZIP hoch.
-`--selfcheck` entspricht `carlearn-studio selfcheck` (Version und Anzahl der
-Lexikon-Einträge als JSON, Exit-Code ≠ 0 bei fehlendem Lexikon). `--smoke` prüft
-zusätzlich die nativen gebündelten Imports, Schriften und das deutsche
-Aussprache-Lexikon ohne Anmeldung oder Kurslauf; `build.ps1` führt beides am
-fertigen EXE aus. Neue Datendateien in `studio/` müssen in `build.ps1` per
-`--add-data` ergänzt werden. Fortschrittstexte kommen deutsch aus dem Studio
-(`message`); `stage` und die übrigen Statusfelder bleiben unverändert.
-Ein Rückwechsel auf das vorige portable ZIP verändert Nutzerdaten nicht.
+Tests replace Copilot and the pipeline with fakes; one HTTPS test uses loopback
+only and checks pairing, authentication and package download. No real model
+access in CI. `desktop-ci.yml` checks Windows and uploads a portable ZIP.
+`--selfcheck` corresponds to `carlearn-studio selfcheck` (version and number of
+lexicon entries as JSON, exit code ≠ 0 if the lexicon is missing). `--smoke`
+additionally checks the native bundled imports, fonts and the German
+pronunciation lexicon without sign-in or a course run; `build.ps1` runs both
+against the finished EXE. New data files in `studio/` must be added to
+`build.ps1` via `--add-data`. Progress texts come from Studio (`message`) in
+the UI language selected when the production starts; `stage` and the other
+status fields stay unchanged.
+Switching back to the previous portable ZIP does not change user data.
 
-### Sicherheitsgrenzen (OWASP-Check der Desktop-Integration)
+### Security boundaries (OWASP check of the desktop integration)
 
-Kein unabhängiger Penetrationstest. Geprüft wurden der neue Desktop-Code, seine
-Trust-Grenzen und die automatisierten Regressionstests; unveränderte Studio- und
-Android-Komponenten behalten ihre eigenen Sicherheitsprüfungen.
+This is not an independent penetration test. The review covered the new
+desktop code, its trust boundaries and the automated regression tests;
+unchanged Studio and Android components keep their own security reviews.
 
-| Kategorie | Desktop-Kontrolle / verbleibende Grenze |
+| Category | Desktop control / remaining limit |
 |---|---|
-| A01 Zugriff | HTTPS-Paketliste und Downloads brauchen das gepaarte Token; keine freien Dateipfade in der Bridge |
-| A02 Kryptografie | Windows-Tresor für Copilot; Studio-Ed25519, TLS und Fingerprint-Pinning wiederverwendet |
-| A03 Injection | React-Escaping, CSP, keine Shell-Interpolation; ein Regressionstest prüft HTML in Fehlermeldungen |
-| A04 Design | Netzwerkfreigabe opt-in, read-only; maximal ein Worker; keine unfertigen Pakete in der Liste |
-| A05 Konfiguration | Konkrete private IPv4, kein Wildcard-Bind; UI nur lokal, kein Debug-WebView |
-| A06 Komponenten | Gelockte Python/npm-Abhängigkeiten; npm-Produktionsaudit ohne Befund; kein vollständiger Python-CVE-Audit |
-| A07 Anmeldung | Einmaliger Pairing-Code; gespeicherter Copilot-Token wird nie zurückgegeben; Anmeldung explizit prüfbar |
-| A08 Integrität | Signierte Pakete und verifizierte Stimmen aus Studio; portables Programm noch ohne Code-Signing |
-| A09 Protokolle | Bereinigte, begrenzte Phasen-/Fehlermeldungen; keine SDK-Debugausgaben oder Pairing-URIs |
-| A10 SSRF | Desktop validiert über Studios URL-Allowlist; der Crawler prüft Redirects erneut |
+| A01 Access control | HTTPS package list and downloads require the paired token; no arbitrary file paths in the bridge |
+| A02 Cryptography | Windows vault for Copilot; Studio Ed25519, TLS and fingerprint pinning reused |
+| A03 Injection | React escaping, CSP, no shell interpolation; a regression test checks HTML in error messages |
+| A04 Design | Network sharing is opt-in and read-only; at most one worker; no unfinished packages in the list |
+| A05 Configuration | Specific private IPv4, no wildcard bind; UI local only, no debug WebView |
+| A06 Components | Locked Python/npm dependencies; npm production audit without findings; no full Python CVE audit |
+| A07 Authentication | One-time pairing code; stored Copilot token is never returned; sign-in can be checked explicitly |
+| A08 Integrity | Signed packages and verified voices from Studio; portable program not yet code-signed |
+| A09 Logging | Sanitized, bounded phase/error messages; no SDK debug output or pairing URIs |
+| A10 SSRF | Desktop validates via Studio's URL allowlist; the crawler re-checks redirects |
 
-Vor breiter Verteilung bleiben Code-Signing und ein vollständiger Abhängigkeits-
-Advisory-Scan erforderlich. Native UI, Firewall-Dialog und Handy-Übertragung
-brauchen zusätzlich einen beaufsichtigten Windows-/Gerätetest; CI allein beweist
-diese Integrationsschritte nicht.
+Before broad distribution, code signing and a complete dependency advisory scan
+are still required. The native UI, firewall dialog and phone transfer also need
+a supervised Windows/device test; CI alone does not prove these integration
+steps.

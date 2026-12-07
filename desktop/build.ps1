@@ -10,7 +10,11 @@ function Invoke-Checked {
 Invoke-Checked npm @('ci', '--no-audit', '--no-fund')
 Invoke-Checked npm @('run', 'build')
 Invoke-Checked uv @('sync', '--locked')
-Invoke-Checked uv @(
+# Every pronunciation lexicon the bundled Studio ships (lexicon.de.yaml, lexicon.en.yaml, ...).
+$lexicons = Get-ChildItem '..\studio\src\carlearn_studio\lexicon.*.yaml' |
+    ForEach-Object { '--add-data', "$($_.FullName);carlearn_studio" }
+if (-not ($lexicons -match 'lexicon\.de\.yaml')) { throw 'German lexicon missing' }
+Invoke-Checked uv (@(
     'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
     '--hide-console', 'hide-early', '--name', 'CarLearn-Studio',
     '--icon', 'assets\carlearn.ico',
@@ -21,10 +25,9 @@ Invoke-Checked uv @(
     '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
     '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
     '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
-    '--add-data', '..\studio\src\carlearn_studio\lexicon.de.yaml;carlearn_studio',
     '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
     'src\carlearn_desktop\app.py'
-)
+) + $lexicons)
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
 Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'

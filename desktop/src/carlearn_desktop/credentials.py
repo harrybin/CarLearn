@@ -3,6 +3,8 @@
 import sys
 from typing import Protocol, cast
 
+from carlearn_desktop.i18n import tr
+
 SERVICE = "CarLearn Studio"
 ACCOUNT = "copilot"
 
@@ -15,7 +17,7 @@ class CredentialVault(Protocol):
 
 def vault() -> CredentialVault:
     if sys.platform != "win32":
-        raise RuntimeError("Token storage requires Windows Credential Manager")
+        raise RuntimeError(tr("token.vault"))
     from keyring.backends.Windows import WinVaultKeyring
 
     return cast(CredentialVault, WinVaultKeyring())  # type: ignore[no-untyped-call]
@@ -27,7 +29,7 @@ def read_token() -> str | None:
 
 def save_token(token: str) -> None:
     if not 10 <= len(token) <= 4096 or any(char.isspace() for char in token):
-        raise ValueError("Token must contain 10-4096 characters without whitespace")
+        raise ValueError(tr("token.invalid"))
     vault().set_password(SERVICE, ACCOUNT, token)
 
 

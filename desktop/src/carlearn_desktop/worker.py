@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from carlearn_desktop.credentials import read_token
+from carlearn_desktop.i18n import set_language, tr
 
 
 def safe_message(message: str, secret: str | None = None) -> str:
@@ -130,6 +131,7 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
             if directory is None:
                 raise ValueError("Build directory required")
             request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
+            ui_language = set_language(request.get("uiLanguage"))
             emit(
                 {
                     "kind": "progress",
@@ -137,7 +139,7 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                     "progress": 0,
                     "completed": 0,
                     "total": 0,
-                    "message": "Studio-Bibliotheken werden geladen …",
+                    "message": tr("worker.loading"),
                 }
             )
             threading.Thread(target=listen, daemon=True).start()
@@ -154,14 +156,14 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                 if name in request
             }
             if "instructions" in overrides and "instructions" not in supported(build_package, overrides):
-                raise ValueError("Diese Studio-Version unterstützt noch keine Hinweise zur Erstellung")
+                raise ValueError(tr("worker.notesUnsupported"))
             result = build_package(
                 request["url"],
                 request["language"],
                 directory,
                 progress=progress,
                 cancel=cancel,
-                ui_language="de",
+                ui_language=ui_language,
                 **overrides,
             )
             emit(result_event(result))
