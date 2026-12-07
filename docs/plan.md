@@ -103,10 +103,10 @@ Goal: ≥ 80 % coverage in `core:*` and `carlearn_studio`, cue engine 100 %.
 | `android-ci.yml` | PR, push `main` | JDK 21, Gradle cache, Lint/detekt/ktlint, unit + screenshot tests, debug APK artifact |
 | `studio-ci.yml` | PR, push (`studio/**`) | uv, ruff, mypy strict, pytest with fake Copilot and fixtures; matrix Windows/Linux/macOS |
 | `codeql.yml` | PR, weekly | Kotlin + Python |
-| `release-android.yml` | `workflow_dispatch` (bump, play_status, test_only, release_notes, build_only) | Next version + tag, signed AAB, Play **internal testing** + GitHub pre-release, production promotion after approval |
+| `release-android.yml` | `workflow_dispatch` (bump, track, play_status, test_only, release_notes, build_only) | Next version + tag, signed AAB, Play test track (default **internal**; skipped cleanly without service account) + GitHub pre-release, production promotion after approval |
 | `release-studio.yml` | Tag `studio-v*` | Build wheel, optional PyInstaller EXE (Windows), GitHub release |
 
-`versionCode` from the run number, `versionName` from the tag, automatic release notes.
+Android: `versionName` `X.Y.Z` and `versionCode` `X*1000000 + Y*10000 + Z*100` from `tools/release/next_version.py` (see docs/release.md).
 
 ## 9. Google Play test app
 1. Create the Play Console app "CarLearn" (same developer account as Alfather).
