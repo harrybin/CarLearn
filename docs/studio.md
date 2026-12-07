@@ -129,7 +129,9 @@ der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
 - `PairingScan.interpret` lehnt fremde, leere oder überlange Codes (> 2048 Zeichen)
   mit einer einheitlichen deutschen Meldung ab. `PairingScan.pairingError` erklärt
   ein abgelaufenes oder schon benutztes Token (HTTP 400/401/403/410), ein fehlendes gemeinsames
-  WLAN (Verbindungsfehler oder Timeout) und ein abweichendes Zertifikat.
+  WLAN (Verbindungsfehler oder Timeout) und ein abweichendes Zertifikat. Das gilt
+  nur für `/pair`; bei späteren Aufträgen meldet `StudioWorker` HTTP 401/403 als
+  „Studio-Zugang abgelehnt. Bitte neu koppeln.“
 - Die Sicherheit bleibt unverändert: Fingerprint-Pinning, Einmal-Token, und
   Token sowie Rohinhalt des Scans werden nicht protokolliert.
 - Geprüft auf einem Pixel über WLAN (12/2026):

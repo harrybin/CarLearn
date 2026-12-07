@@ -73,6 +73,8 @@ class PairingPayloadTest {
         assertTrue(PairingScan.pairingError(StudioHttpException(401))!!.contains("abgelaufen"))
         assertTrue(PairingScan.pairingError(StudioHttpException(403))!!.contains("neuen QR-Code"))
         assertTrue(PairingScan.pairingError(StudioHttpException(400))!!.contains("schon verwendet"))
+        assertTrue(PairingScan.pairingError(StudioHttpException(410))!!.contains("schon verwendet"))
+        assertNull(PairingScan.pairingError(StudioHttpException(404)))
         assertTrue(PairingScan.pairingError(java.net.ConnectException())!!.contains("selben WLAN"))
         assertTrue(PairingScan.pairingError(java.net.SocketTimeoutException())!!.contains("selben WLAN"))
         assertTrue(PairingScan.pairingError(java.security.cert.CertificateException())!!.contains("Zertifikat"))
