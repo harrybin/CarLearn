@@ -374,22 +374,26 @@ class Controller:
             if process.stdin:
                 process.stdin.close()
             with self._lock:
-                job = self._jobs[job_id]
-                if job["status"] == "cancelling":
-                    job.update(status="cancelled", message="Abgebrochen. Entwürfe bleiben zum Fortsetzen erhalten.")
-                elif code == 0 and result is not None and (self.jobs_root / job_id / "course.clpkg").is_file():
-                    original_url = str(result.pop("originalUrl", "") or "")
-                    notes = str(result.pop("authoringNotes", "") or "")
-                    job.update(result)
-                    if original_url and not job.get("url"):
-                        job["url"] = original_url
-                    if notes and not job.get("instructions"):
-                        job["instructions"] = notes
-                    job.update(status="completed", progress=100, stage="completed", message="Paket bereit")
-                else:
-                    job.update(status="failed", message=failure or f"Worker beendet (Exit {code}); bitte fortsetzen.")
-                self._log(job["message"])
-                self._save(job)
+                # A confirmed delete may already have removed the job.
+                job = self._jobs.get(job_id) or {}
+                if job:
+                    if job["status"] == "cancelling":
+                        job.update(status="cancelled", message="Abgebrochen. Entwürfe bleiben zum Fortsetzen erhalten.")
+                    elif code == 0 and result is not None and (self.jobs_root / job_id / "course.clpkg").is_file():
+                        original_url = str(result.pop("originalUrl", "") or "")
+                        notes = str(result.pop("authoringNotes", "") or "")
+                        job.update(result)
+                        if original_url and not job.get("url"):
+                            job["url"] = original_url
+                        if notes and not job.get("instructions"):
+                            job["instructions"] = notes
+                        job.update(status="completed", progress=100, stage="completed", message="Paket bereit")
+                    else:
+                        job.update(
+                            status="failed", message=failure or f"Worker beendet (Exit {code}); bitte fortsetzen."
+                        )
+                    self._log(job["message"])
+                    self._save(job)
 
     def cancel(self, job_id: str) -> None:
         with self._lock:
@@ -412,6 +416,35 @@ class Controller:
             del self._jobs[job_id]
             self._log("Auftrag verworfen: " + job_id)
             return {"url": job["url"], "language": job["language"]}
+
+    def delete(self, job_id: str, stop_running: bool = False) -> None:
+        """Remove a course or job with its working data. Nothing on the phone is touched.
+
+        A running production is only stopped when the caller explicitly confirmed it.
+        """
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise ValueError("Kurs nicht gefunden")
+            running = job["status"] in ACTIVE
+            if running and not stop_running:
+                raise ValueError("Produktion läuft noch. Erst anhalten oder Löschen bestätigen.")
+            process, reader = (self._process, self._reader) if running else (None, None)
+            if running:
+                self._log("Laufende Produktion wird zum Löschen beendet: " + job["title"])
+        if process is not None and process.poll() is None:
+            terminate_worker(process)
+        if reader is not None:
+            reader.join(timeout=15)
+        with self._lock:
+            self._jobs.pop(job_id, None)
+            directory = self.jobs_root / job_id
+            shutil.rmtree(directory, ignore_errors=True)
+            if directory.exists():
+                raise ValueError("Dateien sind noch in Benutzung; bitte später erneut löschen")
+            if self._pairing:
+                self._pairing.update(list(self._jobs.values()), self.jobs_root)
+            self._log(f"Gelöscht: {job['title']} (auf dem Handy bleibt der Kurs erhalten)")
 
     def start_pairing(self, host: str = "") -> None:
         with self._lock:
@@ -656,6 +689,9 @@ class Bridge:
 
     def resume_build(self, job_id: str) -> dict[str, Any]:
         return self._controller.resume(job_id)
+
+    def delete_course(self, job_id: str, stop_running: bool = False) -> None:
+        self._controller.delete(job_id, bool(stop_running))
 
     def discard_build(self, job_id: str) -> dict[str, str]:
         return self._controller.discard(job_id)

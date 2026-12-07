@@ -177,6 +177,16 @@ Fehlermeldung statt abzuspielen.
 Folgevorschlag (noch nicht umgesetzt): auffällige Stellen mit Zeitmarke
 markieren und ein einzelnes Kapitel gezielt neu erzeugen.
 
+### Löschen
+
+**Löschen** steht an jedem Kurs in der Bibliothek, an abgebrochenen oder fehlgeschlagenen Aufträgen unter „Entwürfe“ und auf der Produktionskarte. Ein Bestätigungsdialog nennt Prüfungscode und Titel, z. B. „GH-200 · GitHub Actions“.
+
+- Entfernt werden das Paket `course.clpkg` und der Auftragsordner `desktop-jobs\<id>` mit Status und Arbeitsdaten.
+- Eine laufende Produktion wird nur nach ausdrücklicher Bestätigung („Anhalten und löschen“) beendet und dann gelöscht.
+- Ein noch ausstehender Eintrag in der Handy-Outbox wird zurückgezogen.
+- Auf dem Handy wird **nichts** gelöscht. Bereits importierte Kurse bleiben dort, bis du sie in der App entfernst.
+- Der gemeinsame Kapitel- und Audio-Cache (`drafts\`, `audio\`) bleibt, damit eine erneute Erzeugung derselben URL schnell geht.
+
 ### An Handy senden
 
 1. PC und Handy in dasselbe **private WLAN** bringen.
@@ -294,6 +304,7 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | Hinweise werden abgelehnt | Höchstens 2000 Zeichen, nur Text: kein HTML/Markup, keine Code-Blöcke, kein `<<<`/`>>>` |
 | „Original öffnen“ fehlt | Ältere Aufträge ohne gespeicherte URL; unter **Umbenennen** eine `https://`-Adresse eintragen |
 | Anhören meldet „Signatur ungültig“ | Paket wurde verändert oder mit einem anderen Datenordner/Schlüssel erzeugt; Kurs neu erzeugen |
+| Löschen meldet „Datei in Benutzung“ | Vorschau-Player schließen bzw. laufende Übertragung abwarten und erneut löschen |
 | Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
 
 ## Entwicklung und Qualität

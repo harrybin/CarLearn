@@ -85,6 +85,7 @@ export interface DesktopApi {
     forget_phone(): Promise<void>;
     cancel_build(id: string): Promise<void>;
     resume_build(id: string): Promise<Job>;
+    delete_course(id: string, stopRunning: boolean): Promise<void>;
     discard_build(id: string): Promise<{ url: string; language: string }>;
     save_token(token: string): Promise<void>;
     delete_token(): Promise<void>;
