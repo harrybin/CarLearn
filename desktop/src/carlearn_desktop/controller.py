@@ -17,6 +17,7 @@ import psutil
 from carlearn_studio.allowlist import is_allowed_url
 
 from carlearn_desktop import credentials
+from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer
 from carlearn_desktop.worker import safe_message
 
@@ -225,13 +226,22 @@ class Controller:
             self._save(job)
             (self.jobs_root / job_id / "cancel.request").touch()
 
-    def start_pairing(self, host: str) -> None:
+    def start_pairing(self, host: str = "") -> None:
         with self._lock:
             if self._pairing:
                 raise ValueError("Kopplung läuft bereits. Für neuen QR-Code zuerst stoppen.")
+            host = host.strip()
+            if not host:
+                hosts = candidate_hosts()
+                if not hosts:
+                    raise ValueError(
+                        "Keine private WLAN- oder LAN-Adresse gefunden. PC mit dem Heimnetz verbinden "
+                        "oder unter „Erweitert“ eine Adresse eingeben."
+                    )
+                host = hosts[0]["address"]
             self._pairing = PairingServer(self.root, host)
             self._pairing.update(list(self._jobs.values()), self.jobs_root)
-            self._log("HTTPS-Freigabe gestartet (Port 8765).")
+            self._log(f"HTTPS-Freigabe gestartet ({self._pairing.address}).")
 
     def stop_pairing(self) -> None:
         with self._lock:
@@ -307,7 +317,10 @@ class Bridge:
             creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == "win32" else 0,
         )
 
-    def start_pairing(self, host: str) -> None:
+    def network_hosts(self) -> list[dict[str, Any]]:
+        return candidate_hosts()
+
+    def start_pairing(self, host: str = "") -> None:
         self._controller.start_pairing(host)
 
     def stop_pairing(self) -> None:

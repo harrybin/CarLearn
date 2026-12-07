@@ -96,12 +96,18 @@ fertig angezeigt noch über die Bibliothek freigegeben.
 Für WLAN:
 
 1. PC und Handy in dasselbe **private WLAN** bringen.
-2. Unter **Handy koppeln** die konkrete IPv4-Adresse dieses PCs eintragen
-   (Windows: Einstellungen → Netzwerk & Internet → WLAN → Eigenschaften).
-3. **Freigabe starten** bindet HTTPS an diese Adresse, Port **8765**. Falls
-   Windows Firewall fragt, nur das private Netzwerk zulassen.
-4. In der Android-App **Studio koppeln** öffnen und den QR-Code scannen.
-   Die Android-App pinnt das Zertifikat und erhält den Paket-Signierschlüssel.
+2. **Handy koppeln** öffnen. Die App erkennt die private IPv4-Adresse dieses PCs
+   automatisch: Aktive WLAN- und Ethernet-Adapter mit Standard-Gateway kommen zuerst.
+   Virtuelle Adapter (Hyper-V/vEthernet, WSL, VPN, Docker, Bluetooth) werden nie
+   vorgewählt. Ein Eintragen ist nicht nötig.
+3. **Freigabe & QR-Code starten** bindet HTTPS nur an diese Adresse, Port
+   **8765**, und zeigt sofort den QR-Code. Er enthält Adresse, Port,
+   Zertifikats-Fingerprint und Einmal-Token. Falls die Windows-Firewall fragt,
+   nur das private Netzwerk zulassen.
+4. In der Android-App **QR-Code scannen** tippen und den Code am Bildschirm
+   scannen. Die App pinnt das Zertifikat und erhält den Paket-Signierschlüssel.
+   Ältere App-Versionen ohne eingebauten Scanner: QR-Code mit einer Scanner-App
+   öffnen; der `carlearn://`-Link öffnet CarLearn.
 5. Die Bibliothek am Handy laden und das gewünschte Paket herunterladen.
    Dieser Schritt setzt eine Android-Version mit Bibliotheks-Client voraus;
    ältere Clients mit ausschließlich Auftragserstellung können stattdessen den
@@ -109,9 +115,18 @@ Für WLAN:
 6. Anschließend **Freigabe stoppen**. Für ein weiteres Handy stoppen und neu starten:
    Ein Pairing-Code kann genau einmal verwendet werden.
 
+**Erweitert:** Hat der PC mehrere passende Adressen (z. B. WLAN und LAN), kann man
+dort eine andere aus der Liste wählen. Die manuelle Eingabe ist nur nötig, wenn
+keine Adresse erkannt wird. **Netzwerk neu suchen** liest die Adapter nach einem
+Netzwerkwechsel neu ein. Jede Adresse durchläuft dieselbe Prüfung: nur private
+IPv4, kein Loopback, Link-Local, Multicast oder `0.0.0.0`.
+Die Gateway-Erkennung nutzt nur die lokale Routing-Tabelle (UDP-`connect` ohne
+gesendetes Paket).
+
 **QR-Codes sind Secrets. Nicht veröffentlichen.** Die Netzwerkfreigabe startet
-niemals automatisch. Keine Bindung an `0.0.0.0`, öffentliche IPs oder Hostnamen.
-Keine Portweiterleitung ins Internet. Das Handy benötigt keinen Zugriff auf die UI.
+niemals automatisch, sondern erst nach dem Klick. Keine Bindung an `0.0.0.0`,
+öffentliche IPs oder Hostnamen. Keine Portweiterleitung ins Internet. Das Handy
+benötigt keinen Zugriff auf die UI.
 
 ### HTTPS-Schnittstelle
 
@@ -175,7 +190,8 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | ONNX-DLL-Fehler | Python 3.12 x64 und gelockte Abhängigkeiten verwenden; kein Upgrade auf sherpa-onnx 2.x |
 | `FileNotFoundError … lexicon.de.yaml` (deutscher Kurs, ZIP) | ZIP ab dieser Version verwenden bzw. mit `build.ps1` neu bauen; Auftrag danach in der Bibliothek fortsetzen |
 | Abbruch braucht Zeit | Laufender Schritt endet kooperativ; beim Neustart Entwurf fortsetzen |
-| Handy erreicht PC nicht | Konkrete WLAN-IP, privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
+| Handy erreicht PC nicht | Unter „Erweitert“ die Adresse des gemeinsamen WLANs wählen; privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
+| Keine Adresse erkannt | PC mit dem Heimnetz verbinden, „Netzwerk neu suchen“ oder unter „Erweitert“ manuell eintragen |
 | QR schon verwendet | Freigabe stoppen und erneut starten |
 | Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
 

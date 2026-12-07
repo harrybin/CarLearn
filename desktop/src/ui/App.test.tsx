@@ -30,6 +30,22 @@ function installBridge(snapshot = state) {
             .mockResolvedValue({ authenticated: true, storedToken: false }),
         login: vi.fn().mockResolvedValue(undefined),
         start_pairing: vi.fn().mockResolvedValue(undefined),
+        network_hosts: vi.fn().mockResolvedValue([
+            {
+                address: "192.168.178.162",
+                adapter: "Ethernet",
+                kind: "ethernet",
+                gateway: true,
+                label: "192.168.178.162 · Ethernet (Ethernet)",
+            },
+            {
+                address: "172.20.96.1",
+                adapter: "vEthernet (Default Switch)",
+                kind: "virtual",
+                gateway: false,
+                label: "172.20.96.1 · virtuell (vEthernet (Default Switch))",
+            },
+        ]),
         stop_pairing: vi.fn().mockResolvedValue(undefined),
         open_library: vi.fn().mockResolvedValue(undefined),
     };
@@ -101,5 +117,41 @@ describe("desktop actions", () => {
             "<img",
         );
         expect(container.querySelector("img[src=x]")).toBeNull();
+    });
+
+    it("starts pairing with one click on the detected address", async () => {
+        const api = installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Handy koppeln/ }));
+        await screen.findByText("192.168.178.162 · Ethernet (Ethernet)", {
+            selector: "strong",
+        });
+        fireEvent.click(
+            screen.getByRole("button", { name: /Freigabe & QR-Code starten/ }),
+        );
+        await waitFor(() =>
+            expect(api.start_pairing).toHaveBeenCalledWith("192.168.178.162"),
+        );
+    });
+
+    it("prefers a manual address from the advanced section", async () => {
+        const api = installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Handy koppeln/ }));
+        await screen.findByLabelText("Netzwerk für die Kopplung");
+        fireEvent.change(
+            screen.getByLabelText("IPv4-Adresse manuell eingeben"),
+            {
+                target: { value: " 10.0.0.5 " },
+            },
+        );
+        fireEvent.click(
+            screen.getByRole("button", { name: /Freigabe & QR-Code starten/ }),
+        );
+        await waitFor(() =>
+            expect(api.start_pairing).toHaveBeenCalledWith("10.0.0.5"),
+        );
     });
 });

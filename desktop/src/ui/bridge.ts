@@ -35,6 +35,14 @@ export type Snapshot = {
 
 export type AuthStatus = { authenticated: boolean; storedToken: boolean };
 
+export type HostCandidate = {
+    address: string;
+    adapter: string;
+    kind: "wlan" | "ethernet" | "other" | "virtual";
+    gateway: boolean;
+    label: string;
+};
+
 export interface DesktopApi {
     get_snapshot(): Promise<Snapshot>;
     start_build(url: string, language: string): Promise<Job>;
@@ -44,6 +52,7 @@ export interface DesktopApi {
     delete_token(): Promise<void>;
     auth_status(): Promise<AuthStatus>;
     login(): Promise<void>;
+    network_hosts(): Promise<HostCandidate[]>;
     start_pairing(host: string): Promise<void>;
     stop_pairing(): Promise<void>;
     open_library(): Promise<void>;

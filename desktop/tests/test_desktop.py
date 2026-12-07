@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -15,6 +16,7 @@ from carlearn_studio.pipeline import BuildResult, ProgressEvent
 
 from carlearn_desktop import credentials, worker
 from carlearn_desktop.controller import Bridge, Controller, terminate_worker, validate_request
+from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer, validate_host
 
 URL = "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/2-introduction-cloud-compute"
@@ -38,6 +40,60 @@ def test_invalid_requests_are_rejected(url: str, language: str) -> None:
 def test_sharing_requires_specific_private_wifi_address(host: str) -> None:
     with pytest.raises(ValueError):
         validate_host(host)
+
+
+def _nic(*addresses: str) -> list[Any]:
+    return [SimpleNamespace(family=socket.AF_INET, address=address) for address in addresses]
+
+
+def test_host_candidates_prefer_gateway_lan_and_skip_virtual_or_invalid() -> None:
+    addresses = {
+        "vEthernet (WSL (Hyper-V firewall))": _nic("172.18.160.1"),
+        "WLAN": _nic("192.168.178.127"),
+        "Ethernet": _nic("192.168.178.162"),
+        "Loopback Pseudo-Interface 1": _nic("127.0.0.1"),
+        "Bluetooth-Netzwerkverbindung": _nic("169.254.155.223"),
+        "OpenVPN TAP": _nic("10.8.0.2"),
+        "Public": _nic("8.8.4.4"),
+        "Down": _nic("192.168.5.5"),
+    }
+    stats = {name: SimpleNamespace(isup=name != "Down") for name in addresses}
+    hosts = candidate_hosts(addresses, stats, route=lambda: "192.168.178.162")
+    assert [(host["address"], host["kind"], host["gateway"]) for host in hosts] == [
+        ("192.168.178.162", "ethernet", True),
+        ("192.168.178.127", "wlan", False),
+        ("10.8.0.2", "virtual", False),
+        ("172.18.160.1", "virtual", False),
+    ]
+    without_route = candidate_hosts(addresses, stats, route=lambda: None)
+    assert without_route[0]["address"] == "192.168.178.127"
+
+
+def test_pairing_without_address_uses_best_detected_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    started: list[str] = []
+
+    class Server:
+        address = "192.168.178.162:8765"
+
+        def __init__(self, root: Path, host: str) -> None:
+            started.append(host)
+
+        def update(self, jobs: list[dict[str, Any]], root: Path) -> None:
+            pass
+
+    monkeypatch.setattr("carlearn_desktop.controller.PairingServer", Server)
+    monkeypatch.setattr(
+        "carlearn_desktop.controller.candidate_hosts", lambda: [{"address": "192.168.178.162"}, {"address": "10.0.0.2"}]
+    )
+    controller = Controller(tmp_path)
+    controller.start_pairing("  ")
+    controller._pairing = None
+    controller.start_pairing(" 10.0.0.9 ")
+    controller._pairing = None
+    monkeypatch.setattr("carlearn_desktop.controller.candidate_hosts", lambda: [])
+    with pytest.raises(ValueError, match="Erweitert"):
+        controller.start_pairing()
+    assert started == ["192.168.178.162", "10.0.0.9"]
 
 
 def test_vault_never_returns_secret_through_bridge(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { desktopApi, isActive, type Snapshot } from "./bridge";
+import {
+    desktopApi,
+    isActive,
+    type HostCandidate,
+    type Snapshot,
+} from "./bridge";
 import logo from "./assets/logo-ai.svg";
 
 type Tab = "studio" | "library" | "pairing" | "settings";
@@ -33,6 +38,8 @@ export function App() {
     const [url, setUrl] = useState("");
     const [language, setLanguage] = useState("de");
     const [host, setHost] = useState("");
+    const [hosts, setHosts] = useState<HostCandidate[] | null>(null);
+    const [selectedHost, setSelectedHost] = useState("");
     const [token, setToken] = useState("");
     const [auth, setAuth] = useState("Noch nicht geprüft");
 
@@ -62,6 +69,22 @@ export function App() {
             window.removeEventListener("pywebviewready", connect);
         };
     }, []);
+
+    useEffect(() => {
+        if (tab !== "pairing" || !ready || hosts !== null) return;
+        void loadHosts();
+    }, [tab, ready, hosts]);
+
+    async function loadHosts() {
+        try {
+            const found = await desktopApi().network_hosts();
+            setHosts(found);
+            setSelectedHost(found[0]?.address ?? "");
+        } catch (reason) {
+            setHosts([]);
+            setError(reason instanceof Error ? reason.message : String(reason));
+        }
+    }
 
     async function act(action: () => Promise<unknown>, success = "") {
         setBusy(true);
@@ -445,12 +468,14 @@ export function App() {
                                     WLAN verbinden.
                                 </li>
                                 <li>
-                                    IPv4-Adresse dieses PCs eingeben und
-                                    HTTPS-Freigabe starten.
+                                    „Freigabe & QR-Code starten“ klicken. Die
+                                    IP-Adresse dieses PCs wird automatisch
+                                    erkannt und steckt im QR-Code.
                                 </li>
                                 <li>
-                                    In CarLearn auf dem Handy „Studio koppeln“
-                                    öffnen und QR-Code scannen.
+                                    In der CarLearn-App auf dem Handy „QR-Code
+                                    scannen“ tippen und den Code scannen. Ältere
+                                    App: Code mit einer Scanner-App öffnen.
                                 </li>
                                 <li>
                                     Bibliothek auf dem Handy laden und den
@@ -461,33 +486,105 @@ export function App() {
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     void act(() =>
-                                        desktopApi().start_pairing(host),
+                                        desktopApi().start_pairing(
+                                            host.trim() || selectedHost,
+                                        ),
                                     );
                                 }}
                             >
-                                <label htmlFor="host">
-                                    WLAN-IPv4-Adresse dieses PCs
-                                </label>
-                                <input
-                                    id="host"
-                                    required
-                                    value={host}
-                                    disabled={snapshot.pairing.active}
-                                    onChange={(event) =>
-                                        setHost(event.target.value)
-                                    }
-                                    placeholder="192.168.1.20"
-                                />
-                                <p className="hint">
-                                    Windows: Einstellungen → Netzwerk & Internet
-                                    → WLAN → Eigenschaften.
-                                </p>
+                                {hosts === null ? (
+                                    <p className="hint">
+                                        Netzwerkadresse wird erkannt …
+                                    </p>
+                                ) : hosts.length > 0 ? (
+                                    <p className="detected-host">
+                                        <span className="dot" /> Erkannt:{" "}
+                                        <strong>
+                                            {host.trim() ||
+                                                hosts.find(
+                                                    (item) =>
+                                                        item.address ===
+                                                        selectedHost,
+                                                )?.label}
+                                        </strong>
+                                    </p>
+                                ) : (
+                                    <p className="hint">
+                                        Keine private WLAN- oder LAN-Adresse
+                                        gefunden. PC mit dem Heimnetz verbinden
+                                        und neu suchen oder unter „Erweitert“
+                                        eintragen.
+                                    </p>
+                                )}
+                                <details
+                                    className="advanced"
+                                    open={hosts?.length === 0 || undefined}
+                                >
+                                    <summary>Erweitert</summary>
+                                    {hosts && hosts.length > 1 ? (
+                                        <>
+                                            <label htmlFor="network-host">
+                                                Netzwerk für die Kopplung
+                                            </label>
+                                            <select
+                                                id="network-host"
+                                                value={selectedHost}
+                                                disabled={
+                                                    snapshot.pairing.active ||
+                                                    host.trim() !== ""
+                                                }
+                                                onChange={(event) =>
+                                                    setSelectedHost(
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            >
+                                                {hosts.map((item) => (
+                                                    <option
+                                                        key={item.address}
+                                                        value={item.address}
+                                                    >
+                                                        {item.label}
+                                                        {item.gateway
+                                                            ? " – empfohlen"
+                                                            : ""}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </>
+                                    ) : null}
+                                    <label htmlFor="host">
+                                        IPv4-Adresse manuell eingeben
+                                    </label>
+                                    <input
+                                        id="host"
+                                        value={host}
+                                        disabled={snapshot.pairing.active}
+                                        onChange={(event) =>
+                                            setHost(event.target.value)
+                                        }
+                                        placeholder="192.168.1.20"
+                                    />
+                                    <p className="hint">
+                                        Nur nötig, wenn die erkannte Adresse
+                                        nicht passt. Windows: Einstellungen →
+                                        Netzwerk & Internet → Eigenschaften.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        className="secondary"
+                                        disabled={snapshot.pairing.active}
+                                        onClick={() => void loadHosts()}
+                                    >
+                                        Netzwerk neu suchen
+                                    </button>
+                                </details>
                                 {!snapshot.pairing.active ? (
                                     <button
                                         className="primary"
                                         disabled={busy || !ready}
                                     >
-                                        Freigabe starten →
+                                        Freigabe & QR-Code starten →
                                     </button>
                                 ) : null}
                             </form>

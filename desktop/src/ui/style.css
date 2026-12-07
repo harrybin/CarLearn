@@ -282,6 +282,27 @@ select {
     line-height: 1.6;
     margin: 11px 0;
 }
+.detected-host {
+    margin: 22px 0 14px;
+    padding: 13px 14px;
+    border: 1px solid #3a3b47;
+    border-radius: 9px;
+    background: #0c0e16;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.advanced {
+    margin: 0 0 18px;
+}
+.advanced summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    color: #27bbed;
+}
+.advanced .secondary {
+    margin-top: 4px;
+}
 .primary,
 .secondary {
     border-radius: 9px;
