@@ -78,6 +78,25 @@ Zertifikats-URLs verwenden weiterhin Catalog-/HTML-Erfassung für den vollständ
 Lernumfang. Ungültige, leere oder nicht erreichbare Quellen schlagen ausdrücklich
 fehl; es gibt keinen Rückfall auf einen kompletten Zertifikatskurs.
 
+### Lange Lerneinheiten
+
+Units mit bis zu 18 000 Zeichen bereinigtem Text werden unverändert als ein Kapitel
+verarbeitet, vorhandene Entwürfe im Cache bleiben gültig. Längere Units (z. B. zwei
+Units im GitHub-Actions-Zertifikat mit rund 21 000 und 23 000 Zeichen) brechen nicht mehr mit
+„Learn unit exceeds 18000 characters“ ab. Der Crawler teilt sie verlustfrei in Teile von höchstens 12 000 Zeichen:
+
+1. zuerst an Überschriften,
+2. bei zu großen Abschnitten an Absätzen, Listenpunkten oder Tabellenzeilen,
+3. erst danach an Satz- bzw. Wortgrenzen.
+
+Es wird nichts abgeschnitten: Die Wortfolge aller Teile muss exakt dem
+Originaltext entsprechen, sonst schlägt der Lauf ausdrücklich fehl. Jeder Teil
+wird ein eigenes Kapitel („Titel (Teil 1/2)“ bzw. „(Part 1/2)“) mit eigenen
+Segmenten, Cues und Visuals; die Quell-URL bleibt dieselbe. Der Prompt nennt der
+KI den Teil und verbietet Wiederholungen früherer Teile. Die Kapitel bleiben in
+Originalreihenfolge zusammen (auch bei Gewichtung nach Skills). Das Paketlimit
+von 100 Kapiteln gilt weiterhin.
+
 ## Entwicklung
 
 ```powershell

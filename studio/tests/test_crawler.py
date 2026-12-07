@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from carlearn_studio.crawler import LearnCrawler, UnitSource, clean_html, prioritize_units
+from carlearn_studio.crawler import MAX_SOURCE, LearnCrawler, UnitSource, clean_html, prioritize_units, split_source
 from carlearn_studio.language import detect_language
 
 BASE = "https://learn.microsoft.com"
@@ -145,3 +145,36 @@ def test_weighted_domains_order_modules_but_preserve_unit_dependencies() -> None
     assert [unit.url for unit in result] == [units[1].url, units[2].url, units[0].url]
     assert result[0].skill_weight == 30
     assert result[0].skill_domain == "Prompt engineering"
+
+
+def _long_unit() -> str:
+    sections = "".join(
+        f"<h2>Section {s}</h2>" + "".join(f"<p>Paragraph {s}.{p} " + "word " * 50 + "end.</p>" for p in range(6))
+        for s in range(5)
+    )
+    return f"<main><h1>Long unit</h1>{sections}<ul><li>Item " + "x " * 9000 + "</li></ul></main>"
+
+
+def test_split_source_is_lossless_bounded_and_starts_parts_at_headings() -> None:
+    html = _long_unit()
+    parts = split_source(html, limit=4000)
+    assert len(parts) > 1
+    assert all(len(part) <= 4000 for part in parts)
+    assert " ".join(parts).split() == clean_html(html).split()
+    assert parts[1].startswith("Section")
+
+
+def test_oversized_unit_becomes_ordered_parts_with_titles() -> None:
+    html = _long_unit()
+    assert len(clean_html(html)) > MAX_SOURCE
+    pages = {"/robots.txt": "User-agent: *\n", httpx.URL(UNIT).path: html}
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=pages[r.url.path]))) as client:
+        result = LearnCrawler(client, interval=0).crawl(UNIT)
+    count = len(result.units)
+    assert count > 1
+    assert [(unit.url, unit.part, unit.parts) for unit in result.units] == [
+        (UNIT, i, count) for i in range(1, count + 1)
+    ]
+    assert result.units[0].title == f"Long unit (Teil 1/{count})"
+    assert all(len(unit.text) <= MAX_SOURCE for unit in result.units)
+    assert " ".join(unit.text for unit in result.units).split() == clean_html(html).split()
