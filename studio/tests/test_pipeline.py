@@ -1,4 +1,6 @@
+import json
 import threading
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +14,8 @@ from carlearn_studio.media import VoiceAudio
 from carlearn_studio.messages import MESSAGES, resolve_ui_language
 from carlearn_studio.models import ChapterDraft
 from carlearn_studio.packaging import build_package as package_media
-from carlearn_studio.pipeline import ProgressEvent, build_package
+from carlearn_studio.packaging import retitle_package as retitle_core
+from carlearn_studio.pipeline import ProgressEvent, build_package, display_title, retitle_package
 
 URL = "https://learn.microsoft.com/de-de/training/modules/test/1-introduction/"
 
@@ -73,6 +76,8 @@ def fake_media(
     model_cache: Path,
     progress: Callable[[int, int], None] | None,
     cancel: threading.Event | None,
+    exam_code: str | None = None,
+    official_title: str | None = None,
 ) -> Path:
     return package_media(
         source_url,
@@ -84,16 +89,86 @@ def fake_media(
         language=language,
         progress=progress,
         cancel=cancel,
+        exam_code=exam_code,
+        official_title=official_title,
     )
 
 
-def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: CourseSource | None = None) -> None:
     monkeypatch.setenv("CARLEARN_STUDIO_HOME", str(tmp_path / "state"))
     monkeypatch.setattr("carlearn_studio.builder.CopilotClient", FakeClient)
     monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", FakeAI)
-    source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
+    if source is None:
+        source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
     monkeypatch.setattr("carlearn_studio.builder.LearnCrawler.crawl", lambda self, url: source)
     monkeypatch.setattr("carlearn_studio.builder.package_media", fake_media)
+
+
+def read_manifest(path: Path) -> dict[str, object]:
+    with zipfile.ZipFile(path) as archive:
+        manifest: dict[str, object] = json.loads(archive.read("manifest.json"))
+    return manifest
+
+
+CERT_SOURCE = CourseSource(
+    URL,
+    "Learn page heading",
+    "",
+    [UnitSource(URL, "Grundlagen", "Original Learn data")],
+    exam_code="GH-200",
+    official_title="GitHub Actions",
+)
+
+
+def test_official_identity_is_written_and_can_be_overridden(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
+    events: list[ProgressEvent] = []
+    result = build_package(URL, "de", tmp_path / "a", progress=events.append)
+    manifest = read_manifest(result.package_path)
+    assert (result.title, result.exam_code) == ("GitHub Actions", "GH-200")
+    assert manifest["title"] == "GitHub Actions"
+    assert manifest["examCode"] == "GH-200"
+    assert manifest["officialTitle"] == "GitHub Actions"
+    assert events[-1].params["examCode"] == "GH-200"
+    assert display_title(result.title, result.exam_code) == "GH-200 · GitHub Actions"
+
+    edited = build_package(URL, "de", tmp_path / "b", title="Actions kompakt", exam_code="")
+    manifest = read_manifest(edited.package_path)
+    assert manifest["title"] == "Actions kompakt"
+    assert "examCode" not in manifest
+    assert manifest["officialTitle"] == "GitHub Actions"
+
+
+def test_invalid_overrides_fail_before_crawling(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
+    with pytest.raises(ValueError, match="Exam code"):
+        build_package(URL, "de", tmp_path / "out", exam_code="not a code")
+    with pytest.raises(ValueError, match="markup"):
+        build_package(URL, "de", tmp_path / "out", title="<b>x</b>")
+
+
+def test_retitle_rewrites_and_resigns_without_rebuilding(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
+    original = build_package(URL, "de", tmp_path / "out")
+    before = read_manifest(original.package_path)
+    renamed = retitle_package(original.package_path, title="Meine Actions", exam_code="gh-200")
+    after = read_manifest(renamed.package_path)
+    assert (renamed.title, renamed.exam_code) == ("Meine Actions", "GH-200")
+    assert after["id"] == before["id"]
+    assert after["chapters"] == before["chapters"]
+    assert renamed.sha256 != original.sha256
+    # retitling again verifies the new signature against the Studio key
+    cleared = retitle_package(renamed.package_path, exam_code="")
+    assert (cleared.title, cleared.exam_code) == ("Meine Actions", None)
+    assert "examCode" not in read_manifest(cleared.package_path)
+
+
+def test_retitle_rejects_foreign_packages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
+    package = build_package(URL, "de", tmp_path / "out").package_path
+    foreign = Ed25519PrivateKey.generate()
+    with pytest.raises(ValueError, match="not signed by this Studio"):
+        retitle_core(package, foreign, title="Fremd")
 
 
 def test_public_api_produces_signed_package_and_reuses_validated_drafts(
@@ -154,7 +229,13 @@ def test_progress_texts_default_to_german_with_stable_keys(monkeypatch: pytest.M
     assert events[0].message == "Lerneinheiten auf Microsoft Learn werden ermittelt"
     assert events[1].message == "1 Lerneinheiten gefunden"
     assert events[3].message == "Kapitel 1/1: Grundlagen"
-    assert events[3].params == {"completed": 1, "total": 1, "title": "Grundlagen"}
+    assert events[3].params == {
+        "completed": 1,
+        "total": 1,
+        "title": "Grundlagen",
+        "course": "Einführung",
+        "examCode": "",
+    }
     assert events[-1].message == "Fertig: Einführung"
 
 

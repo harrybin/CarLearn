@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import secrets
+import socket
 import ssl
 import threading
 import uuid
@@ -29,7 +30,7 @@ from cryptography.x509.oid import NameOID
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.crawler import LearnCrawler
 from carlearn_studio.language import detect_language, validate_language
-from carlearn_studio.packaging import protect_private_file
+from carlearn_studio.packaging import protect_private_file, validate_identity
 from carlearn_studio.pipeline import ProgressEvent, build_package
 from carlearn_studio.state import signing_key, state_directory, write_secret
 
@@ -44,6 +45,8 @@ class Job(TypedDict):
     packageReady: bool
     stage: NotRequired[str]
     messageKey: NotRequired[str]
+    title: NotRequired[str]
+    examCode: NotRequired[str]
 
 
 def tls_identity(root: Path, host: str) -> tuple[Path, Path, str]:
@@ -123,7 +126,16 @@ class StudioService:
         public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         return {"publicKey": base64.b64encode(public).decode(), "token": self.access_token}
 
-    def submit(self, url: str, language: str, model: str = "auto", idempotency_key: str | None = None) -> Job:
+    def submit(
+        self,
+        url: str,
+        language: str,
+        model: str = "auto",
+        idempotency_key: str | None = None,
+        *,
+        title: str | None = None,
+        exam_code: str | None = None,
+    ) -> Job:
         if not is_allowed_url(url):
             raise ValueError("Only https://learn.microsoft.com URLs are supported")
         language = validate_language(language)
@@ -131,7 +143,16 @@ class StudioService:
             raise ValueError("Invalid Copilot model ID")
         if idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", idempotency_key):
             raise ValueError("Invalid idempotency key")
-        digest = hashlib.sha256(json.dumps([url, language, model]).encode()).hexdigest()
+        if title is not None:
+            title = title.strip() or None
+            if title is not None:
+                validate_identity(title, None)
+        if exam_code is not None:
+            exam_code = exam_code.strip().upper()
+            if exam_code:
+                validate_identity("x", exam_code)
+        overrides = [title, exam_code] if title is not None or exam_code is not None else []
+        digest = hashlib.sha256(json.dumps([url, language, model, *overrides]).encode()).hexdigest()
         with self.lock:
             if idempotency_key is not None and idempotency_key in self.submissions:
                 previous_digest, job_id = self.submissions[idempotency_key]
@@ -158,13 +179,15 @@ class StudioService:
                         "url": url,
                         "language": language,
                         "model": model,
+                        "title": title,
+                        "examCode": exam_code,
                     }
                 )
             )
             if idempotency_key is not None:
                 self.submissions[idempotency_key] = (digest, job["id"])
             self._save(job)
-        self.pool.submit(self._build, job["id"], url, language, directory, model)
+        self.pool.submit(self._build, job["id"], url, language, directory, model, title, exam_code)
         return job.copy()
 
     def preview(self, url: str, language: str) -> dict[str, object]:
@@ -175,7 +198,9 @@ class StudioService:
             source = LearnCrawler(http, language=language).crawl(url)
         words = sum(len(unit.text.split()) for unit in source.units)
         return {
-            "title": source.title,
+            "title": source.official_title or source.title,
+            "officialTitle": source.official_title,
+            "examCode": source.exam_code or "",
             "language": language,
             "chapterCount": len(source.units),
             "estimatedDurationMinutes": max(1, words // 140),
@@ -189,7 +214,16 @@ class StudioService:
         temporary.write_text(json.dumps(job), encoding="utf-8")
         temporary.replace(path)
 
-    def _build(self, job_id: str, url: str, language: str, directory: Path, model: str = "auto") -> None:
+    def _build(
+        self,
+        job_id: str,
+        url: str,
+        language: str,
+        directory: Path,
+        model: str = "auto",
+        title: str | None = None,
+        exam_code: str | None = None,
+    ) -> None:
         def progress(event: ProgressEvent) -> None:
             with self.lock:
                 job = self.jobs[job_id]
@@ -205,11 +239,27 @@ class StudioService:
                 self._save(job)
 
         try:
-            result = build_package(url, language, directory, progress=progress, cancel=self.cancel, model=model)
+            result = build_package(
+                url,
+                language,
+                directory,
+                progress=progress,
+                cancel=self.cancel,
+                model=model,
+                title=title,
+                exam_code=exam_code,
+            )
             with self.lock:
                 self.packages[job_id] = result.package_path
                 self.jobs[job_id].update(
-                    {"status": "completed", "progress": 1.0, "packageReady": True, "message": result.title}
+                    {
+                        "status": "completed",
+                        "progress": 1.0,
+                        "packageReady": True,
+                        "message": result.title,
+                        "title": result.title,
+                        "examCode": result.exam_code or "",
+                    }
                 )
                 self._save(self.jobs[job_id])
         except Exception as error:
@@ -300,7 +350,21 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                     model = body.get("model") or "auto"
                     if not isinstance(model, str):
                         raise ValueError("Model must be a Copilot model ID")
-                    self._json(202, service.submit(url, language, model, self.headers.get("Idempotency-Key")))
+                    title = body.get("title")
+                    exam_code = body.get("examCode")
+                    if not isinstance(title, str | None) or not isinstance(exam_code, str | None):
+                        raise ValueError("title and examCode must be strings")
+                    self._json(
+                        202,
+                        service.submit(
+                            url,
+                            language,
+                            model,
+                            self.headers.get("Idempotency-Key"),
+                            title=title,
+                            exam_code=exam_code,
+                        ),
+                    )
             except (ValueError, TypeError, AttributeError) as error:
                 self._json(400, {"error": str(error)})
             except httpx.HTTPError as error:
@@ -308,6 +372,18 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                 self._json(502, {"error": str(error)})
 
     return Handler
+
+
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    """Refuses a port that another Studio still holds; SO_REUSEADDR on Windows would let both accept connections."""
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusive is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        super().server_bind()
 
 
 def print_qr(matrix: list[list[bool]], output: TextIO) -> None:
@@ -323,7 +399,11 @@ def serve(host: str, port: int, *, root: Path | None = None) -> None:
     root = root or state_directory()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     cert, key, fingerprint = tls_identity(root, host)
-    service = StudioService(root)
+    # Bind before announcing a QR code, so a busy port never shows a code that another process would answer.
+    try:
+        server = ExclusiveHTTPServer((host, port), handler_for(service := StudioService(root)))
+    except OSError as error:
+        raise RuntimeError(f"Port {port} is already in use; is another CarLearn Studio running?") from error
     uri = "carlearn://pair?" + urlencode({"host": host, "port": port, "fp": fingerprint, "token": service.pair_token})
     write_secret(root / "pairing.uri", uri.encode())
     qr = qrcode.QRCode()
@@ -336,7 +416,6 @@ def serve(host: str, port: int, *, root: Path | None = None) -> None:
         qr.make_image().save(image)
     print_qr(qr.get_matrix(), sys.stdout)
     print(uri, flush=True)
-    server = ThreadingHTTPServer((host, port), handler_for(service))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)

@@ -9,7 +9,7 @@ from pathlib import Path
 from carlearn_studio import PACKAGE_FORMAT_VERSION, __version__
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.language import detect_language, validate_language
-from carlearn_studio.pipeline import ProgressEvent, build_package
+from carlearn_studio.pipeline import ProgressEvent, build_package, display_title, retitle_package
 from carlearn_studio.server import serve
 
 EXIT_OK = 0
@@ -29,11 +29,18 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("-o", "--output", default="course.clpkg", help="output package path")
     build.add_argument("--language", choices=["de", "en"], help="speech and source language")
     build.add_argument("--model", default="auto", help="Copilot model ID (default: auto)")
+    build.add_argument("--title", help="course title (default: official title from the Learn page)")
+    build.add_argument("--exam-code", help='exam code such as GH-200 (default: detected; "" removes it)')
     build.add_argument(
         "--ui-language",
         choices=["de", "en"],
         help="progress text language (default: CARLEARN_STUDIO_UI_LANGUAGE or de)",
     )
+
+    retitle = sub.add_parser("retitle", help="Change title and exam code of a built package and re-sign it")
+    retitle.add_argument("package", help="path to a .clpkg built by this Studio")
+    retitle.add_argument("--title", help="new course title")
+    retitle.add_argument("--exam-code", help='new exam code such as GH-200 ("" removes it)')
 
     server = sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
     server.add_argument("--host", default="127.0.0.1", help="specific private LAN IPv4 address")
@@ -85,6 +92,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 progress=report_progress,
                 model=args.model,
                 ui_language=args.ui_language,
+                title=args.title,
+                exam_code=args.exam_code,
             )
             if result.package_path != output:
                 result.package_path.replace(output)
@@ -95,6 +104,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_FAILURE
     if args.command == "selfcheck":
         return selfcheck()
+    if args.command == "retitle":
+        if args.title is None and args.exam_code is None:
+            print("error: specify --title and/or --exam-code", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            result = retitle_package(Path(args.package).resolve(), title=args.title, exam_code=args.exam_code)
+        except (ValueError, RuntimeError, OSError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILURE
+        print(f"{result.package_path}\n{display_title(result.title, result.exam_code)}\nSHA-256: {result.sha256}")
+        return EXIT_OK
     try:
         serve(args.host, args.port)
     except (ValueError, OSError) as error:

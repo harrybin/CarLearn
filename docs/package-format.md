@@ -42,6 +42,18 @@ course.clpkg
 
 `cover` ist optional. Studio-Pakete enthalten `visuals/cover.png` (512×512, Fahr-Stil: „CarLearn“ plus höchstens 6 Wörter Kurstitel). Fehlt `cover`, wie in älteren Paketen, zeigt die App vor dem ersten Cue das Driving Visual des frühesten Cues des Kapitels, ersatzweise das erste Visual des Kurses (`Course.coverArtwork`). Das Format bleibt dadurch v1-kompatibel.
 
+### Offizieller Titel und Prüfungscode (optional, additiv)
+
+```json
+{ "title": "GitHub Actions", "examCode": "GH-200", "officialTitle": "GitHub Actions" }
+```
+
+- `examCode` ist optional und muss `^[A-Z]{2,5}-\d{2,4}$` entsprechen (z. B. `GH-200`, `AB-730`). Studio übernimmt ihn ausschließlich aus der Learn-Seite (eindeutiger `examUid=exam.<CODE>`-Link), nie aus der KI.
+- `officialTitle` ist optional (max. 200 Zeichen, kein Markup) und hält den von Microsoft Learn veröffentlichten Titel fest (`<meta name="short_title">`, sonst `h1`).
+- `title` bleibt der vom Nutzer editierbare Anzeigetitel ohne Code.
+- Apps zeigen `examCode · title` (z. B. „GH-200 · GitHub Actions“), ohne Code nur `title`. Ältere Pakete ohne beide Felder bleiben gültig.
+- Ein Umbenennen (`carlearn-studio retitle`) schreibt das Manifest und das Cover neu und signiert erneut; die Kurs-`id` bleibt, daher ersetzt der erneute Import den Kurs und behält den Fortschritt.
+
 ## `cues.json`
 
 ```json

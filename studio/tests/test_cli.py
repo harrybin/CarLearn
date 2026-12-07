@@ -79,3 +79,27 @@ def test_selfcheck_fails_without_lexicon(monkeypatch: pytest.MonkeyPatch, capsys
     monkeypatch.setattr("carlearn_studio.media._lexicon", missing)
     assert main(["selfcheck"]) == 1
     assert "lexicon unavailable" in capsys.readouterr().err
+
+
+def test_build_and_retitle_pass_identity_overrides(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: dict[str, object] = {}
+
+    def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
+        seen.update(kwargs)
+        path = out_dir / "course.clpkg"
+        path.write_bytes(b"package")
+        return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
+
+    def retitle(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
+        return BuildResult(path, "b" * 64, title or "Alt", "de-DE", 1000, 1, exam_code=exam_code or None)
+
+    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    monkeypatch.setattr("carlearn_studio.cli.retitle_package", retitle)
+    output = tmp_path / "test.clpkg"
+    assert main(["build", AB730, "-o", str(output), "--title", "Mein Kurs", "--exam-code", "AB-730"]) == 0
+    assert (seen["title"], seen["exam_code"]) == ("Mein Kurs", "AB-730")
+    assert main(["retitle", str(output)]) == EXIT_USAGE
+    assert main(["retitle", str(output), "--title", "Neu", "--exam-code", "AB-730"]) == 0
+    assert "AB-730 · Neu" in capsys.readouterr().out

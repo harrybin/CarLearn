@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import threading
 import uuid
 import zipfile
@@ -13,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -89,6 +91,78 @@ def _json(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+EXAM_CODE_PATTERN = re.compile(r"[A-Z]{2,5}-\d{2,4}")
+
+
+def validate_identity(title: str, exam_code: str | None, official_title: str | None = None) -> None:
+    safe_text(title)
+    if not title.strip() or len(title) > 200:
+        raise ValueError("Course requires a short, non-empty title")
+    if exam_code is not None and not EXAM_CODE_PATTERN.fullmatch(exam_code):
+        raise ValueError("Exam code must look like GH-200 or AB-730")
+    if official_title is not None:
+        safe_text(official_title)
+        if len(official_title) > 200:
+            raise ValueError("Official title is too long")
+
+
+def _write_package(output: Path, manifest: bytes, files: dict[str, bytes], private_key: Ed25519PrivateKey) -> None:
+    signature = base64.b64encode(private_key.sign(hashlib.sha256(manifest).digest()))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = output.with_name(output.name + f".{uuid.uuid4().hex}.partial")
+    try:
+        with staging.open("xb") as target:
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as package:
+                package.writestr("manifest.json", manifest)
+                package.writestr("signature.ed25519", signature)
+                for path, content in sorted(files.items()):
+                    compression = zipfile.ZIP_STORED if path.endswith((".png", ".mp3")) else zipfile.ZIP_DEFLATED
+                    package.writestr(path, content, compress_type=compression)
+            target.flush()
+            os.fsync(target.fileno())
+        staging.replace(output)
+    finally:
+        staging.unlink(missing_ok=True)
+
+
+def retitle_package(
+    path: Path, private_key: Ed25519PrivateKey, *, title: str | None = None, exam_code: str | None = None
+) -> dict[str, Any]:
+    """Rename a package signed by `private_key` without re-producing audio.
+
+    `None` keeps a value, an empty exam code removes it. The cover is re-rendered, the
+    manifest re-hashed and re-signed, and the file replaced atomically. Returns the manifest.
+    """
+    with zipfile.ZipFile(path) as archive:
+        manifest_bytes = archive.read("manifest.json")
+        signature = base64.b64decode(archive.read("signature.ed25519"), validate=True)
+        try:
+            private_key.public_key().verify(signature, hashlib.sha256(manifest_bytes).digest())
+        except InvalidSignature:
+            raise ValueError("Package was not signed by this Studio and cannot be renamed") from None
+        files = {
+            name: archive.read(name)
+            for name in archive.namelist()
+            if name not in {"manifest.json", "signature.ed25519"}
+        }
+    manifest: dict[str, Any] = json.loads(manifest_bytes)
+    new_title = manifest["title"] if title is None else title.strip()
+    current_code = manifest.get("examCode")
+    new_code = current_code if exam_code is None else (exam_code.strip().upper() or None)
+    validate_identity(new_title, new_code)
+    manifest["title"] = new_title
+    if new_code is None:
+        manifest.pop("examCode", None)
+    else:
+        manifest["examCode"] = new_code
+    cover = manifest.get("cover")
+    if isinstance(cover, str) and cover in files:
+        files[cover] = render_cover(new_title, new_code)
+        manifest["files"][cover] = hashlib.sha256(files[cover]).hexdigest()
+    _write_package(path, _json(manifest), files, private_key)
+    return manifest
+
+
 def build_package(
     source_url: str,
     title: str,
@@ -101,6 +175,8 @@ def build_package(
     language: str = "de",
     progress: Callable[[int, int], None] | None = None,
     cancel: threading.Event | None = None,
+    exam_code: str | None = None,
+    official_title: str | None = None,
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
@@ -111,9 +187,9 @@ def build_package(
         raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
     if language not in {"de", "en", "de-DE", "en-US"}:
         raise ValueError("Supported speech languages are de and en")
-    safe_text(title)
-    if len(title) > 200 or not chapters or len(chapters) > 100:
-        raise ValueError("Course requires a short title and between one and one hundred chapters")
+    validate_identity(title, exam_code, official_title or None)
+    if not chapters or len(chapters) > 100:
+        raise ValueError("Course requires between one and one hundred chapters")
     validated: list[tuple[str, ChapterDraft]] = []
     for unit_url, draft in chapters:
         if not is_allowed_url(unit_url):
@@ -185,13 +261,19 @@ def build_package(
         cues[chapter_id] = sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
         if progress is not None:
             progress(index, len(validated))
-    files["visuals/cover.png"] = render_cover(title)
+    files["visuals/cover.png"] = render_cover(title, exam_code)
     files["cues.json"] = _json({"chapters": cues})
+    identity: dict[str, str] = {}
+    if exam_code:
+        identity["examCode"] = exam_code
+    if official_title:
+        identity["officialTitle"] = official_title
     manifest = _json(
         {
             "formatVersion": 1,
             "id": "learn-" + hashlib.sha256(source_url.encode("utf-8")).hexdigest()[:24],
             "title": title,
+            **identity,
             "subtitle": "Microsoft Learn · Hörkurs"
             if language in {"de", "de-DE"}
             else "Microsoft Learn · Audio course",
@@ -215,22 +297,7 @@ def build_package(
         raise ValueError("Package exceeds the v1 entry limits")
     if sum(map(len, files.values())) + len(manifest) > 1024 * 1024 * 1024:
         raise ValueError("Package exceeds the v1 total size limit")
-    signature = base64.b64encode(private_key.sign(hashlib.sha256(manifest).digest()))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    staging = output.with_name(output.name + f".{uuid.uuid4().hex}.partial")
-    try:
-        if cancel is not None and cancel.is_set():
-            raise InterruptedError("Package generation cancelled")
-        with staging.open("xb") as target:
-            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as package:
-                package.writestr("manifest.json", manifest)
-                package.writestr("signature.ed25519", signature)
-                for path, content in sorted(files.items()):
-                    compression = zipfile.ZIP_STORED if path.endswith((".png", ".mp3")) else zipfile.ZIP_DEFLATED
-                    package.writestr(path, content, compress_type=compression)
-            target.flush()
-            os.fsync(target.fileno())
-        staging.replace(output)
-    finally:
-        staging.unlink(missing_ok=True)
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Package generation cancelled")
+    _write_package(output, manifest, files, private_key)
     return output

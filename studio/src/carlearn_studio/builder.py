@@ -18,6 +18,8 @@ from carlearn_studio.language import validate_language
 from carlearn_studio.messages import localize, resolve_ui_language
 from carlearn_studio.models import ChapterDraft
 from carlearn_studio.packaging import build_package as package_media
+from carlearn_studio.packaging import retitle_package as retitle_signed
+from carlearn_studio.packaging import validate_identity
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
 from carlearn_studio.state import signing_key, state_directory
 
@@ -30,6 +32,38 @@ class PackageMetadata(BaseModel):
     title: str
     language: str
     chapters: list[ChapterDuration]
+    examCode: str | None = None  # noqa: N815
+    officialTitle: str = ""  # noqa: N815
+
+
+def _result(path: Path) -> BuildResult:
+    with zipfile.ZipFile(path) as archive:
+        metadata = PackageMetadata.model_validate_json(archive.read("manifest.json"))
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    return BuildResult(
+        path,
+        digest,
+        metadata.title,
+        metadata.language,
+        sum(chapter.durationMs for chapter in metadata.chapters),
+        len(metadata.chapters),
+        metadata.examCode,
+        metadata.officialTitle,
+    )
+
+
+def retitle(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
+    retitle_signed(path, signing_key(state_directory()), title=title, exam_code=exam_code)
+    return _result(path)
+
+
+def resolve_identity(source: CourseSource, title: str | None, exam_code: str | None) -> tuple[str, str | None]:
+    """Apply user overrides: `None` keeps the crawled value, an empty exam code removes it."""
+    resolved_title = (title or "").strip() or source.official_title or source.title
+    if exam_code is None:
+        return resolved_title, source.exam_code
+    return resolved_title, exam_code.strip().upper() or None
 
 
 def run_build(
@@ -41,17 +75,24 @@ def run_build(
     cancel: threading.Event | None = None,
     model: str = "auto",
     ui_language: str | None = None,
+    title: str | None = None,
+    exam_code: str | None = None,
 ) -> BuildResult:
     language = validate_language(language)
     ui = resolve_ui_language(ui_language)
+    if title is not None and title.strip():
+        validate_identity(title.strip(), None)
+    if exam_code:
+        validate_identity("x", exam_code.strip().upper())
     out_dir.mkdir(parents=True, exist_ok=True)
     root = state_directory()
+    course: dict[str, str] = {}
 
     def report(stage: str, percentage: int, key: str, completed: int = 0, total: int = 0, **params: str | int) -> None:
         if cancel is not None and cancel.is_set():
             raise RuntimeError("Build cancelled")
         if progress is not None:
-            values: dict[str, str | int] = {"completed": completed, "total": total, **params}
+            values: dict[str, str | int] = {"completed": completed, "total": total, **course, **params}
             progress(ProgressEvent(stage, percentage, localize(key, ui, values), completed, total, key, values))
 
     async def create_drafts() -> tuple[CourseSource, list[ChapterDraft]]:
@@ -62,6 +103,8 @@ def run_build(
             report("crawl", 1, "crawl.discovering")
             with httpx.Client(timeout=60) as http:
                 source = await asyncio.to_thread(LearnCrawler(http, language=language).crawl, url)
+            course_title, course_code = resolve_identity(source, title, exam_code)
+            course.update(course=course_title, examCode=course_code or "")
             report("structure", 10, "structure.discovered", total=len(source.units), count=len(source.units))
             cache = root / "drafts"
             cache.mkdir(exist_ok=True)
@@ -121,6 +164,7 @@ def run_build(
             return source, list(drafts)
 
     source, drafts = asyncio.run(create_drafts())
+    course_title, course_code = resolve_identity(source, title, exam_code)
     report("media", 50, "media.start", total=len(drafts))
 
     def media_progress(completed: int, total: int) -> None:
@@ -128,7 +172,7 @@ def run_build(
 
     path = package_media(
         source.url,
-        source.title,
+        course_title,
         list(zip((unit.url for unit in source.units), drafts, strict=True)),
         out_dir / "course.clpkg",
         signing_key(root),
@@ -136,17 +180,9 @@ def run_build(
         model_cache=root / "voices",
         progress=media_progress,
         cancel=cancel,
+        exam_code=course_code,
+        official_title=source.official_title or None,
     )
-    with zipfile.ZipFile(path) as archive:
-        metadata = PackageMetadata.model_validate_json(archive.read("manifest.json"))
-    with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    report("completed", 100, "completed", len(drafts), len(drafts), title=metadata.title)
-    return BuildResult(
-        path,
-        digest,
-        metadata.title,
-        metadata.language,
-        sum(chapter.durationMs for chapter in metadata.chapters),
-        len(metadata.chapters),
-    )
+    result = _result(path)
+    report("completed", 100, "completed", len(drafts), len(drafts), title=result.title)
+    return result

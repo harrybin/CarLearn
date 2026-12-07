@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import BaseServer
 
@@ -11,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from carlearn_studio.crawler import CourseSource, UnitSource
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
-from carlearn_studio.server import StudioService, handler_for, print_qr, serve, tls_identity
+from carlearn_studio.server import ExclusiveHTTPServer, StudioService, handler_for, print_qr, serve, tls_identity
 from carlearn_studio.state import signing_key
 
 
@@ -44,6 +45,19 @@ def test_tls_identity_persists(tmp_path: Path) -> None:
 def test_no_public_or_wildcard_listener(host: str) -> None:
     with pytest.raises(ValueError, match="private"):
         serve(host, 8765)
+
+
+def test_second_studio_cannot_share_the_port_and_shows_no_qr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    holder = ExclusiveHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        with pytest.raises(RuntimeError, match="already in use"):
+            serve("127.0.0.1", holder.server_address[1], root=tmp_path)
+    finally:
+        holder.server_close()
+    assert "carlearn://pair" not in capsys.readouterr().out
+    assert not (tmp_path / "pairing.uri").exists()
 
 
 def request(service: StudioService, path: str, *, token: str | None = None, body: object = None) -> bytes:
@@ -171,7 +185,7 @@ def test_idempotent_submissions_survive_restart_and_do_not_duplicate_ai_jobs(
         second = service.submit(url, "de", "selected-model", "unique-request")
         assert second["id"] == first["id"]
         assert len(calls) == 1
-        assert calls[0][-1] == "selected-model"
+        assert calls[0][5:] == ("selected-model", None, None)
         with pytest.raises(ValueError, match="another request"):
             service.submit(url, "en", "selected-model", "unique-request")
     finally:
