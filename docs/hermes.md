@@ -221,6 +221,12 @@ Signaturschlüssel bleiben immer im geschützten Volume unter `/opt/data/plugin-
 
    Dateisperren müssen funktionieren: bei NFSv3 nicht `nolock`, bei CIFS nicht `nobrl` verwenden.
 
+   **Wichtig:** Einen eigenen, leeren Unterordner einhängen (`//nas.local/Multimedia/CarLearn`,
+   `nas.local:/volume1/Multimedia/CarLearn`), nie die Wurzel einer Freigabe mit anderen Daten. Das Plugin verweigert
+   ein Arbeitsverzeichnis mit fremden Inhalten (z. B. `Filme`, `Serien`). Erlaubt sind nur `.carlearn-workdir`,
+   `packages/`, `work/`, `studio-cache/` und typische NAS-Systemeinträge (`@eaDir`, `#recycle`, `#snapshot`,
+   `.snapshot`, `$RECYCLE.BIN`, `.DS_Store`, `Thumbs.db`, `lost+found` u. Ä.).
+
 2. **Markierungsdatei anlegen** (einmalig, bei eingehängter Freigabe):
 
    ```bash
@@ -254,7 +260,7 @@ des Studio-Prozesses, nach jedem Auftrag gelöscht) und `studio-cache/{voices,dr
 entsteht `studio-home/` mit Studios eigenem Schlüssel und Verweisen (Symlinks) auf diese Caches.
 
 **Verhalten bei Ausfall:** Das Plugin prüft vor jedem Auftrag und nochmals beim Start des Builds, ob das
-Verzeichnis existiert, die Markierungsdatei enthält und beschreibbar ist. Andernfalls bricht der Auftrag mit einer
+Verzeichnis existiert, die Markierungsdatei enthält, keine fremden Inhalte hat und beschreibbar ist. Andernfalls bricht der Auftrag mit einer
 klaren Meldung ab („Arbeitsverzeichnis … ist nicht verfügbar / nicht beschreibbar“, HTTP `503 workdir_unavailable`).
 Es wird nie still auf den Pi-Speicher ausgewichen und nichts angelegt, solange die Prüfung fehlschlägt. Fällt die
 Freigabe während eines laufenden Builds aus, scheitert dieser Auftrag mit einem Dateifehler; erneut senden, sobald
@@ -333,6 +339,7 @@ aus dem Cookie `hermes_session_rt`. Bei `401` erneuert die App das Token, sonst 
 | Downloads hängen oder kommen verzögert | `plugins.isolation: host` puffert Antworten. Auf `in_process` (Standard) lassen. |
 | App: „Signaturschlüssel geändert“ | Volume/Schlüssel neu erzeugt oder ein fremder Server. Nur vertrauen, wenn du es selbst warst; Fingerabdruck mit `verify_hermes.py` vergleichen. |
 | „Arbeitsverzeichnis … ist nicht verfügbar“ / `workdir_unavailable` | NAS nicht eingehängt, Bind-Mount fehlt oder `.carlearn-workdir` fehlt. Auf dem Host mit `findmnt /mnt/nas/carlearn` prüfen, dann `docker restart hermes`. |
+| „Arbeitsverzeichnis … enthält fremde Inhalte (…)“ | Die Freigabe-Wurzel statt des CarLearn-Unterordners ist eingehängt, oder dort liegen andere Dateien. Mount auf den Unterordner korrigieren, Markierungsdatei dort anlegen; die irrtümlich in der Wurzel angelegte `.carlearn-workdir` und leere CarLearn-Ordner von Hand entfernen. |
 | „Arbeitsverzeichnis … ist nicht beschreibbar“ | Rechte: UID/GID 10000 braucht Schreibrecht (NFS-Squash, CIFS `uid=10000,gid=10000`), Freigabe nicht `ro`. |
 | „… ist ein Verzeichnis statt eines Verweises“ | In `/opt/data/plugin-data/carlearn/studio-home/` liegt ein echtes `voices/` oder `drafts/`. Von Hand verschieben oder löschen; das Plugin löscht nichts. |
 | Skript: „sherpa-onnx muss 1.12.40 sein“ | `studio/uv.lock` wurde verändert. sherpa-onnx muss 1.12.40 bleiben. |

@@ -197,3 +197,46 @@ def test_real_directory_in_studio_home_is_not_replaced(tmp_path: Path) -> None:
     with pytest.raises(WorkdirError):
         workdir.prepare_studio_home()
     assert (workdir.studio_home / "voices" / "keep.onnx").is_file()
+
+
+def test_foreign_content_is_rejected_without_writing(make_service: ServiceFactory, tmp_path: Path) -> None:
+    share_root = _nas(tmp_path)
+    (share_root / "Filme").mkdir()
+    (share_root / "Serien").mkdir()
+    builder = FakeBuilder()
+    service = make_service(builder, _settings(share_root))
+    with pytest.raises(ServiceError) as err:
+        service.create_package(MS_URL, "de", origin="chat")
+    assert err.value.code == "workdir_unavailable"
+    assert err.value.status == 503
+    assert "fremde Inhalte" in err.value.message
+    assert "Filme, Serien" in err.value.message
+    assert builder.calls == []
+    assert sorted(p.name for p in share_root.iterdir()) == [MARKER, "Filme", "Serien"]
+    assert "fremde Inhalte" in service.info()["storage"]["error"]
+
+
+def test_own_and_nas_system_entries_are_accepted(make_service: ServiceFactory, tmp_path: Path) -> None:
+    nas = _nas(tmp_path)
+    for name in ("packages", "work", "studio-cache", "@eaDir", "#recycle"):
+        (nas / name).mkdir()
+    (nas / ".DS_Store").write_text("", encoding="utf-8")
+    service = make_service(settings=_settings(nas))
+    job = service.create_package(MS_URL, "de", origin="chat")
+    assert service.job(job.id).state == "succeeded"
+
+
+def test_foreign_content_appearing_before_build_fails_job(make_service: ServiceFactory, tmp_path: Path) -> None:
+    nas = _nas(tmp_path)
+
+    def spawn_after_change(target: Callable[[], None]) -> None:
+        (nas / "fremd.txt").write_text("x", encoding="utf-8")
+        target()
+
+    builder = FakeBuilder()
+    service = make_service(builder, _settings(nas), spawn=spawn_after_change)
+    final = service.job(service.create_package(MS_URL, "de", origin="chat").id)
+    assert final.state == "failed"
+    assert final.error is not None
+    assert "fremde Inhalte (fremd.txt)" in final.error
+    assert builder.calls == []

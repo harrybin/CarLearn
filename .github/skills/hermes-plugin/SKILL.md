@@ -49,7 +49,7 @@ The tests use fakes for the Hermes API and the Studio pipeline, with no network 
   - The app enforces its own download size cap and SHA-256 check.
 - **Storage (`working_directory`, `core/workdir.py`):**
   - Empty = old layout under the plugin data dir. Set = large files only (`packages/`, `work/<job>/` incl. Studio `TMPDIR`, `studio-cache/`); keys, job JSON and `studio-home/` (Studio's key) stay in the data dir.
-  - A configured dir must exist, contain `.carlearn-workdir` and pass a write probe; otherwise raise `workdir_unavailable` (503). Never create it, never fall back to local storage, never delete or migrate data.
+  - A configured dir must exist, contain `.carlearn-workdir`, hold only CarLearn entries (`OWN_ENTRIES`) or NAS system entries (`SYSTEM_ENTRIES`) and pass a write probe; otherwise raise `workdir_unavailable` (503). Never create it, never fall back to local storage, never delete or migrate data.
   - `CarLearnService.__init__` must not touch the working dir, so registration and `/info` survive an NAS outage.
 - **Model:** only GitHub Copilot: the Copilot SDK in the sidecar, or Hermes only if its provider is Copilot. No other AI or cloud services.
 - **Studio:**

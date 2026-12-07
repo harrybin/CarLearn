@@ -16,6 +16,25 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 MARKER = ".carlearn-workdir"
 STUDIO_CACHE_DIRS = ("drafts", "voices")
+OWN_ENTRIES = frozenset({MARKER, "packages", "work", "studio-cache"})
+# Entries NAS systems or file servers add on their own (Synology, QNAP, Windows, macOS, ext4).
+SYSTEM_ENTRIES = frozenset(
+    {
+        "@eaDir",
+        "#recycle",
+        "#snapshot",
+        ".@__thumb",
+        ".snapshot",
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        ".DS_Store",
+        "._.DS_Store",
+        "Thumbs.db",
+        "desktop.ini",
+        "lost+found",
+    }
+)
+WRITE_PROBE_PREFIX = ".write-test-"
 
 
 class WorkdirError(OSError):
@@ -70,8 +89,9 @@ class WorkingDirectory:
                 f"Arbeitsverzeichnis {raw} enthält keine Datei {MARKER} - NAS-Freigabe nicht eingebunden "
                 f"oder noch nicht eingerichtet (einmalig: touch {raw}/{MARKER}). Auftrag abgebrochen."
             )
+        self._check_contents(raw)
         if write:
-            probe = self.root / f".write-test-{uuid.uuid4().hex}"
+            probe = self.root / f"{WRITE_PROBE_PREFIX}{uuid.uuid4().hex}"
             try:
                 with probe.open("xb") as handle:
                     handle.write(b"ok")
@@ -86,6 +106,27 @@ class WorkingDirectory:
                 with contextlib.suppress(OSError):
                     probe.unlink(missing_ok=True)
         return self.root
+
+    def _check_contents(self, raw: str) -> None:
+        """Refuse a directory with foreign content, e.g. a share root mounted instead of its CarLearn folder."""
+        try:
+            names = [entry.name for entry in self.root.iterdir()]
+        except OSError as exc:
+            raise WorkdirError(
+                f"Arbeitsverzeichnis {raw} ist nicht lesbar ({exc.strerror or type(exc).__name__}). "
+                "Auftrag abgebrochen."
+            ) from exc
+        foreign = sorted(
+            n
+            for n in names
+            if n not in OWN_ENTRIES and n not in SYSTEM_ENTRIES and not n.startswith(WRITE_PROBE_PREFIX)
+        )
+        if foreign:
+            shown = ", ".join(foreign[:5]) + (" …" if len(foreign) > 5 else "")
+            raise WorkdirError(
+                f"Arbeitsverzeichnis {raw} enthält fremde Inhalte ({shown}). Ist die Freigabe-Wurzel statt des "
+                "CarLearn-Unterordners eingehängt? Nur ein eigenes, leeres Verzeichnis verwenden. Auftrag abgebrochen."
+            )
 
     def prepare_studio_home(self) -> Path:
         """Studio home in the data dir; in custom mode its caches are symlinks into the working directory."""
