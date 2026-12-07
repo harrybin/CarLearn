@@ -13,6 +13,7 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -125,12 +126,32 @@ def _write_package(output: Path, manifest: bytes, files: dict[str, bytes], priva
         staging.unlink(missing_ok=True)
 
 
+def validate_original_url(url: str) -> str:
+    """Return a trimmed original URL accepted by the app (https, <= 2048 chars, no unsafe characters)."""
+    url = url.strip()
+    parts = urlsplit(url)
+    if (
+        len(url) > 2048
+        or parts.scheme != "https"
+        or not parts.hostname
+        or parts.username is not None
+        or any(char.isspace() or char in "\"'<>\\`" for char in url)
+    ):
+        raise ValueError("Original URL must be an https URL of at most 2048 characters")
+    return url
+
+
 def retitle_package(
-    path: Path, private_key: Ed25519PrivateKey, *, title: str | None = None, exam_code: str | None = None
+    path: Path,
+    private_key: Ed25519PrivateKey,
+    *,
+    title: str | None = None,
+    exam_code: str | None = None,
+    source_url: str | None = None,
 ) -> dict[str, Any]:
     """Rename a package signed by `private_key` without re-producing audio.
 
-    `None` keeps a value, an empty exam code removes it. The cover is re-rendered, the
+    `None` keeps a value, an empty exam code or source URL removes it. The cover is re-rendered, the
     manifest re-hashed and re-signed, and the file replaced atomically. Returns the manifest.
     """
     with zipfile.ZipFile(path) as archive:
@@ -150,6 +171,11 @@ def retitle_package(
     current_code = manifest.get("examCode")
     new_code = current_code if exam_code is None else (exam_code.strip().upper() or None)
     validate_identity(new_title, new_code)
+    if source_url is not None:
+        if source_url.strip():
+            manifest["originalUrl"] = validate_original_url(source_url)
+        else:
+            manifest.pop("originalUrl", None)
     manifest["title"] = new_title
     if new_code is None:
         manifest.pop("examCode", None)

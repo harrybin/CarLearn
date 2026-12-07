@@ -505,7 +505,7 @@ describe("authoring notes and original URL", () => {
         );
     });
 
-    it("opens the original and corrects it only with a valid http(s) URL", async () => {
+    it("opens the original and corrects it only with a valid https URL", async () => {
         const api = installBridge({
             ...state,
             jobs: [
@@ -531,7 +531,16 @@ describe("authoring notes and original URL", () => {
         );
         fireEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
         const address = screen.getByLabelText("Original-Adresse");
-        fireEvent.change(address, { target: { value: "ftp://example.com" } });
+        for (const bad of ["ftp://example.com", "http://example.com/"]) {
+            fireEvent.change(address, { target: { value: bad } });
+            expect(
+                (
+                    screen.getByRole("button", {
+                        name: "Speichern",
+                    }) as HTMLButtonElement
+                ).disabled,
+            ).toBe(true);
+        }
         expect(
             (
                 screen.getByRole("button", {

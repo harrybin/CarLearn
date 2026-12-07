@@ -656,9 +656,19 @@ def test_worker_refuses_instructions_on_studio_builds_without_support(
     assert seen["instructions"] == "Kurz"
 
 
-@pytest.mark.parametrize("url", ["ftp://example.com/x", "javascript:alert(1)", "https://", "https://a b.com/"])
-def test_source_url_must_be_http(url: str) -> None:
-    with pytest.raises(ValueError, match="http"):
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://example.com/x",
+        "javascript:alert(1)",
+        "https://",
+        "https://a b.com/",
+        "http://example.com/",
+        "https://x.com/<a>",
+    ],
+)
+def test_source_url_must_be_https(url: str) -> None:
+    with pytest.raises(ValueError, match="https"):
         validate_source_url(url)
 
 

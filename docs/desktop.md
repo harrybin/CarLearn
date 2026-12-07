@@ -146,9 +146,11 @@ Originaltitel der Seite (`officialTitle`) bleibt erhalten und steht als Tooltip
 bzw. im Formular. Liegt der Kurs schon auf dem Handy, zeigt die Karte
 „Umbenannt – erneut senden“; das Handy ersetzt den Kurs dann und behält den
 Hörfortschritt. Im Umbenennen-Formular bleibt die **Original-Adresse** sichtbar
-und kann korrigiert werden (nur `http(s)://` mit Hostname, höchstens 2048
-Zeichen). Die Korrektur gilt für **Original öffnen** in der PC-App; das Paket
-behält die beim Erzeugen gespeicherte `originalUrl`.
+und kann korrigiert werden (nur `https://` mit Hostname, höchstens 2048
+Zeichen, ohne Leerzeichen, Anführungszeichen, `<>`, Backslash oder Backtick –
+dieselbe Regel wie Studio und Android-Import). Die Korrektur wird wie Titel und
+Code als `originalUrl` ins Paket geschrieben und neu signiert; nach erneutem
+Senden sieht auch das Handy die neue Adresse.
 
 ### Vorschau-Player (Anhören)
 

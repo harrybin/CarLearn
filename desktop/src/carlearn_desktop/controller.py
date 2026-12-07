@@ -75,16 +75,16 @@ def validate_instructions(value: str | None) -> str:
 
 
 def validate_source_url(value: str) -> str:
-    """Corrected original URLs are only opened in the default browser, so http(s) is enough."""
+    """Same rule as Studio `retitle_package` and the Android manifest parser: https only, plain characters."""
     value = value.strip()
     parsed = urlparse(value)
     if (
         len(value) > 2048
-        or parsed.scheme not in {"http", "https"}
+        or parsed.scheme != "https"
         or not parsed.hostname
-        or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value)
+        or any(char.isspace() or ord(char) < 32 or ord(char) == 127 or char in "\"'<>\\`" for char in value)
     ):
-        raise ValueError("Bitte eine gültige http(s)-Adresse angeben")
+        raise ValueError("Bitte eine gültige https-Adresse angeben")
     return value
 
 

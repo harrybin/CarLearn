@@ -118,24 +118,21 @@ export const EXAM_CODE = /^[A-Z]{2,5}-\d{2,4}$/;
 
 export const MAX_INSTRUCTIONS = 2000;
 
-/** Mirrors the backend rule: only http(s) URLs with a host, no whitespace. */
-export function isHttpUrl(value: string): boolean {
-    if (/\s/.test(value)) return false;
+/** Mirrors the backend and Android rule: only https URLs with a host, no whitespace, quotes or angle brackets. */
+export function isHttpsUrl(value: string): boolean {
+    if (value.length > 2048 || /[\s"'<>\\`]/.test(value)) return false;
     try {
         const url = new URL(value);
-        return (
-            (url.protocol === "http:" || url.protocol === "https:") &&
-            url.hostname !== ""
-        );
+        return url.protocol === "https:" && url.hostname !== "";
     } catch {
         return false;
     }
 }
 
 /** "learn.microsoft.com/de-de/training/…" for compact display. */
-/** An empty field keeps the stored URL; anything else must be http(s). */
+/** An empty field keeps the stored URL; anything else must be https. */
 export function urlOk(value: string): boolean {
-    return value.trim() === "" || isHttpUrl(value.trim());
+    return value.trim() === "" || isHttpsUrl(value.trim());
 }
 
 export function changedUrl(edited: string, original?: string): string | null {
