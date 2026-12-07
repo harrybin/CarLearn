@@ -1,60 +1,91 @@
 name: release-android
 
-# One workflow for every Android release (analogous to AllFather's release.yml):
-#   tag v1.2.3            → versionName 1.2.3, Play track "internal", status completed, GitHub release
-#   workflow_dispatch     → versionName/track/status/notes from the inputs
-# Always: verify (ktlint, Lint, tests, Kover) → signed AAB + APK (upload key) → run artifact "carlearn-release"
-# → Play upload with release notes, if PLAY_SERVICE_ACCOUNT_JSON is set (otherwise skipped cleanly).
-# versionCode = GITHUB_RUN_NUMBER, so it only ever increases (the first Play upload was versionCode 5).
+# One signed artifact per release (analogous to alfatherapp's release.yml, phone AAB only):
+#   version (compute next vX.Y.Z + versionCode, reserve the tag) → build (signed AAB, mapping, SHA256SUMS)
+#   → test (in parallel) + deploy-test (Play "internal", GitHub pre-release with a deployments table)
+#   → deploy-production (main only, after approval in the play-production environment; promotes the same versionCode).
+# A missing PLAY_SERVICE_ACCOUNT_JSON makes deploy-test fail loudly. build_only=true builds and tests without
+# reserving a tag or touching Play/GitHub releases (for validating the pipeline). Setup: docs/release.md.
+
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      version_name:
-        description: "versionName, e.g. 0.1.0-beta.4 (empty: 0.1.0-run<N>)"
-        required: false
-        type: string
-      track:
-        description: Google Play track
+      bump:
+        description: Version part to increase
         type: choice
-        options: [internal, alpha, beta, production]
-        default: internal
-      status:
-        description: Play release status (draft = upload only, roll out by hand in the Play Console)
+        options: [patch, minor, major]
+        default: patch
+      play_status:
+        description: Play release status (use draft while the Play app itself is still a draft)
         type: choice
         options: [completed, draft]
         default: completed
+      test_only:
+        description: Publish only to internal testing, including from a feature branch
+        type: boolean
+        default: false
       release_notes:
-        description: Optional "What's new" text for Play (de and en, max 500 characters)
+        description: Optional "What's new" text for Play (max 500 characters)
         type: string
         required: false
-      publish:
-        description: Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)
+      build_only:
+        description: Build and test only; no tag, no Play upload, no GitHub release
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-android
-  cancel-in-progress: false
+env:
+  PACKAGE: harrybin.carlearn
+  TEST_TRACK: internal
+  PROD_TRACK: production
+  NOTES_LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
 
 jobs:
-  release:
+  version:
+    if: github.ref == 'refs/heads/main' || inputs.test_only || inputs.build_only
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: play-internal
     permissions:
       contents: write
+    concurrency:
+      group: release-version
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      tag: ${{ steps.next.outputs.tag }}
+      version_code: ${{ steps.next.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Release script tests
+        run: python3 -m unittest discover -s tools/release/tests
+
+      - name: Compute next version
+        id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: python3 tools/release/next_version.py "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      # Reserving the tag first gives every run a unique, increasing version even when runs overlap.
+      - name: Reserve version tag
+        if: ${{ !inputs.build_only }}
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
-      PACKAGE: harrybin.carlearn
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-      CARLEARN_VERSION_NAME: ${{ inputs.version_name || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || format('0.1.0-run{0}', github.run_number) }}
-      TRACK: ${{ inputs.track || 'internal' }}
-      STATUS: ${{ inputs.status || 'completed' }}
-      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+      VERSION: ${{ needs.version.outputs.version }}
+      CARLEARN_VERSION_NAME: ${{ needs.version.outputs.version }}
+      CARLEARN_VERSION_CODE: ${{ needs.version.outputs.version_code }}
     steps:
       - uses: actions/checkout@v5
 
@@ -72,9 +103,13 @@ jobs:
           PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
           STORE_PASS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: |
-          for name in PLAY_UPLOAD_KEYSTORE STORE_PASS KEY_ALIAS; do
-            if [ -z "${!name}" ]; then echo "::error::Signing secret for $name missing (see docs/release.md)"; exit 1; fi
+          for name in PLAY_UPLOAD_KEYSTORE STORE_PASS KEY_ALIAS KEY_PASS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Upload key secret for $name is missing; refusing to publish an unsigned or debug-signed build (docs/release.md)."
+              exit 1
+            fi
           done
           umask 077
           echo "$PLAY_UPLOAD_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.p12"
@@ -84,86 +119,174 @@ jobs:
           fi
           echo "CARLEARN_KEYSTORE_PATH=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
           echo "CARLEARN_KEYSTORE_TYPE=pkcs12" >> "$GITHUB_ENV"
+          mkdir -p dist
           # Public upload certificate (no secret) for Play App Signing.
-          mkdir -p upload-cert
-          keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > upload-cert/upload_certificate.pem
-          {
-            echo "### Upload certificate (Play App Signing)"
-            echo '```'
-            keytool -printcert -file upload-cert/upload_certificate.pem | grep -E 'Owner|SHA1:|SHA256:|Valid'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > "dist/CarLearn-$VERSION-upload-certificate.pem"
 
-      - name: Verify (tests + lint)
-        run: ./gradlew ktlintCheck lintRelease testDebugUnitTest test koverVerify --console=plain
-
-      - name: Build signed AAB + APK
+      - name: Signed bundle
         env:
           CARLEARN_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
           CARLEARN_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           CARLEARN_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease assembleRelease --console=plain
+        run: ./gradlew :app:bundleRelease --console=plain
 
-      - name: Remove keystore
+      - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.p12"
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v5
-        with:
-          name: carlearn-release
-          if-no-files-found: error
-          retention-days: 30
-          path: |
-            app/build/outputs/bundle/release/app-release.aab
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/mapping/release/mapping.txt
-            upload-cert/upload_certificate.pem
-      - name: Play release notes
-        env:
-          NOTES: ${{ inputs.release_notes }}
+      - name: Collect release files
         run: |
-          version="${CARLEARN_VERSION_NAME#v}"
-          notes="${NOTES:-CarLearn $version}"
-          if [ "${#notes}" -gt 500 ]; then echo "::error::release_notes is longer than 500 characters"; exit 1; fi
-          mkdir -p play-whatsnew
-          printf '%s\n' "$notes" > play-whatsnew/whatsnew-de-DE
-          printf '%s\n' "$notes" > play-whatsnew/whatsnew-en-US
+          cp app/build/outputs/bundle/release/app-release.aab "dist/CarLearn-$VERSION.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "dist/CarLearn-$VERSION-mapping.txt"
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          ls -l dist
           {
-            echo "### Build"
-            echo "- Package: \`$PACKAGE\`, versionName \`$version\`, versionCode \`$GITHUB_RUN_NUMBER\`"
+            echo "### CarLearn $VERSION"
+            echo "- Package \`$PACKAGE\`, versionName \`$VERSION\`, versionCode \`$CARLEARN_VERSION_CODE\`"
+            echo '```'
+            keytool -printcert -jarfile "dist/CarLearn-$VERSION.aab" | grep -E 'Owner|SHA256:'
+            cat dist/SHA256SUMS.txt
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload to Google Play
-        if: env.PUBLISH == 'true' && env.PLAY_SERVICE_ACCOUNT_JSON != ''
-        uses: r0adkll/upload-google-play@v1
+      - uses: actions/upload-artifact@v5
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: ${{ env.PACKAGE }}
-          releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          releaseName: ${{ env.CARLEARN_VERSION_NAME }}
-          track: ${{ env.TRACK }}
-          status: ${{ env.STATUS }}
-          whatsNewDirectory: play-whatsnew
-          mappingFile: app/build/outputs/mapping/release/mapping.txt
+          name: release-${{ needs.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
 
-      - name: Play upload result
-        if: always()
-        run: |
-          if [ "$PUBLISH" != "true" ]; then
-            msg="Play upload skipped: publish=false."
-          elif [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            msg="Play upload skipped: secret PLAY_SERVICE_ACCOUNT_JSON is not set (see docs/release.md). Download the AAB from the run artifact carlearn-release."
-            echo "::notice::$msg"
-          else
-            msg="Play upload to track '$TRACK' with status '$STATUS' requested; see the step above for the result."
-          fi
-          echo "- $msg" >> "$GITHUB_STEP_SUMMARY"
-      - name: GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # Runs in parallel with deploy-test; production only proceeds when both succeed.
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
         with:
-          generate_release_notes: true
-          files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Verify (ktlint, Lint, tests, Kover)
+        run: ./gradlew ktlintCheck lintRelease testDebugUnitTest test koverVerify --console=plain
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports
+          path: "**/build/reports/"
+          retention-days: 7
+
+  deploy-test:
+    if: ${{ !inputs.build_only }}
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment:
+      name: play-internal
+      url: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      CODE: ${{ needs.version.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-${{ needs.version.outputs.version }}
+          path: dist
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r tools/release/requirements-play.txt
+
+      - name: Upload to Google Play internal testing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set. Link the play-publisher service account to CarLearn in the Play Console and set the secret (docs/release.md). The signed AAB is in the artifact release-$VERSION."
+            exit 1
+          fi
+          python3 tools/release/play_publish.py upload --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
+            --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track "$TEST_TRACK" \
+            --bundle "dist/CarLearn-$VERSION.aab" --mapping "dist/CarLearn-$VERSION-mapping.txt" --expected-code "$CODE"
+
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEST_ONLY: ${{ inputs.test_only }}
+        run: |
+          if [ "$TEST_ONLY" = "true" ]; then
+            production="Not scheduled (test-only run)"
+          else
+            production="⏳ Awaiting approval in [workflow run]($RUN_URL)"
+          fi
+          cat > notes.md <<EOF
+          ## Deployments
+
+          | Channel | Status | versionCode |
+          | --- | --- | --- |
+          | Test (Google Play internal testing) | ✅ [Deployed]($TEST_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | $CODE |
+          | Release (Google Play production) | $production | same artifact |
+          EOF
+          gh release create "$TAG" dist/* --verify-tag --prerelease --title "CarLearn $VERSION" \
+            --notes-file notes.md --generate-notes
+
+  deploy-production:
+    if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only
+    needs: [version, test, deploy-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # Configure required reviewers on this environment so production needs an explicit approval.
+    environment:
+      name: play-production
+      url: https://play.google.com/store/apps/details?id=harrybin.carlearn
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r tools/release/requirements-play.txt
+
+      - name: Promote tested artifact to Google Play production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+          CODE: ${{ needs.version.outputs.version_code }}
+        run: |
+          python3 tools/release/play_publish.py promote --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
+            --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track "$PROD_TRACK" --code "$CODE"
+
+      - name: Mark GitHub release as released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROD_URL: https://play.google.com/store/apps/details?id=harrybin.carlearn
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > body.md
+          line="| Release (Google Play production) | ✅ [Deployed]($PROD_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | same artifact |"
+          LINE="$line" python3 -c 'import os,sys; print("\n".join(os.environ["LINE"] if l.startswith("| Release (Google Play production)") else l for l in sys.stdin.read().splitlines()))' < body.md > notes.md
+          gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md

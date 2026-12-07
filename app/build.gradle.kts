@@ -4,7 +4,9 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+val ciVersionCode =
+    providers.environmentVariable("CARLEARN_VERSION_CODE").orNull?.toIntOrNull()
+        ?: providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 val ciVersionName =
     providers
         .environmentVariable("CARLEARN_VERSION_NAME")
