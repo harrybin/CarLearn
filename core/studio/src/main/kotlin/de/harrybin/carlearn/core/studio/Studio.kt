@@ -17,6 +17,13 @@ data class PairingPayload(
 ) {
     val baseUrl: String get() = "https://$host:$port"
 
+    /** First and last 8 hex digits of the pinned certificate, grouped for visual comparison with Studio. */
+    val fingerprintShort: String
+        get() {
+            fun group(part: String) = part.uppercase().chunked(4).joinToString(" ")
+            return "${group(certSha256.take(8))} … ${group(certSha256.takeLast(8))}"
+        }
+
     override fun toString(): String = "PairingPayload(host=$host, port=$port, certSha256=$certSha256, token=***)"
 
     companion object {
@@ -52,6 +59,41 @@ data class PairingPayload(
             return PairingPayload(host, port, fp, token)
         }
     }
+}
+
+/** Interprets a scanned QR code or opened deep link; anything but a valid pairing code is rejected with one clear message. */
+object PairingScan {
+    const val INVALID_CODE =
+        "Dieser QR-Code ist kein gültiger CarLearn-Pairing-Code. Bitte den QR-Code aus CarLearn Studio auf dem PC scannen."
+    private const val MAX_LENGTH = 2048
+
+    fun interpret(raw: String?): Result<PairingPayload> {
+        if (raw.isNullOrBlank() || raw.length > MAX_LENGTH) return Result.failure(IllegalArgumentException(INVALID_CODE))
+        return try {
+            Result.success(PairingPayload.parse(raw))
+        } catch (error: IllegalArgumentException) {
+            Result.failure(IllegalArgumentException(INVALID_CODE, error))
+        }
+    }
+
+    /** Pairing-specific German explanation, or null when the generic error text applies. */
+    fun pairingError(error: Throwable): String? =
+        when (error) {
+            is StudioHttpException ->
+                if (error.status == 401 || error.status == 403) {
+                    "Der QR-Code ist abgelaufen oder wurde schon verwendet. Bitte im Studio auf dem PC einen neuen QR-Code anzeigen und erneut scannen."
+                } else {
+                    null
+                }
+            is java.net.ConnectException, is java.net.NoRouteToHostException, is java.net.SocketTimeoutException,
+            is java.net.UnknownHostException,
+            ->
+                "Studio nicht erreichbar. Handy und PC müssen im selben WLAN sein, und das Studio muss laufen. " +
+                    "Gast-WLANs oder VPNs blockieren die Verbindung oft."
+            is javax.net.ssl.SSLException, is java.security.cert.CertificateException ->
+                "Das Studio-Zertifikat passt nicht zum QR-Code. Bitte den aktuellen QR-Code des Studios scannen."
+            else -> null
+        }
 }
 
 /** State of a Studio generation job as reported to the app. */

@@ -114,6 +114,25 @@ der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
    als Bearer-Token.
 4. Die Firewall-Freigabe gilt nur für das private Netzwerkprofil.
 
+### Koppeln in der App
+
+- **„QR-Code scannen“** im Studio-Bildschirm öffnet den Google Code Scanner
+  (`play-services-code-scanner`, ML-Kit-Modul `barcode_ui`). Er braucht keine
+  Kamera-Berechtigung, und die App erhält nur den gelesenen Text. Ein gültiger
+  `carlearn://pair?...`-Code koppelt sofort und lädt die Modell-Liste. Es ist kein
+  weiterer Tap nötig.
+- **Deep Link** `carlearn://pair?...` (z. B. aus der Kamera-App) koppelt ebenfalls
+  direkt. Ist bereits ein Studio gekoppelt, fragt die App vorher mit Host und der
+  Fingerprint-Kurzform (`AB12 CD34 … 9F0E 1A2B`) nach, weil die bestehende Kopplung
+  ersetzt wird.
+- **„Code manuell einfügen“** bleibt als Rückfall für Geräte ohne Play-Dienste.
+- `PairingScan.interpret` lehnt fremde, leere oder überlange Codes (> 2048 Zeichen)
+  mit einer einheitlichen deutschen Meldung ab. `PairingScan.pairingError` erklärt
+  ein abgelaufenes oder schon benutztes Token (HTTP 401/403), ein fehlendes gemeinsames
+  WLAN (Verbindungsfehler oder Timeout) und ein abweichendes Zertifikat.
+- Die Sicherheit bleibt unverändert: Fingerprint-Pinning, Einmal-Token, und
+  Token sowie Rohinhalt des Scans werden nicht protokolliert.
+
 Studio bindet standardmäßig nur `127.0.0.1`. Für das Handy muss `--host` eine
 konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
 `CARLEARN_STUDIO_HOME` kann den privaten Datenordner überschreiben.

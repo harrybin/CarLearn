@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import de.harrybin.carlearn.core.designsystem.CarLearnTheme
 import de.harrybin.carlearn.core.playback.CarLearnGraph
 import de.harrybin.carlearn.feature.library.LibraryScreen
@@ -82,6 +85,15 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             onPairing = studio::editPairing,
             onUrl = studio::editUrl,
             onPair = studio::pair,
+            onScan = {
+                GmsBarcodeScanning
+                    .getClient(context, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+                    .startScan()
+                    .addOnSuccessListener { studio.scanned(it.rawValue) }
+                    .addOnFailureListener { studio.scanFailed() }
+            },
+            onConfirmPairing = studio::confirmPairing,
+            onDismissPairing = studio::dismissPairing,
             onPreview = studio::preview,
             onSubmit = {
                 if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)

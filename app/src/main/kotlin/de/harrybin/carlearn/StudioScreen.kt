@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -16,6 +17,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,6 +35,9 @@ fun StudioScreen(
     onPairing: (String) -> Unit,
     onUrl: (String) -> Unit,
     onPair: () -> Unit,
+    onScan: () -> Unit,
+    onConfirmPairing: () -> Unit,
+    onDismissPairing: () -> Unit,
     onSubmit: () -> Unit,
     onPreview: () -> Unit,
     onModels: () -> Unit,
@@ -47,18 +55,40 @@ fun StudioScreen(
         ) {
             TextButton(onClick = onBack) { Text("Zur Bibliothek") }
             Text("Lernpaket hinzufügen", style = MaterialTheme.typography.headlineMedium)
-            Text("Studio auf dem PC im selben WLAN starten. QR-Code mit einer Scanner-App öffnen oder den Pairing-Code einfügen.")
-            state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
-            OutlinedTextField(
-                value = state.pairingCode,
-                onValueChange = onPairing,
-                label = { Text("Pairing-Code") },
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.busy,
-                singleLine = true,
+            Text(
+                "CarLearn Studio auf dem PC im selben WLAN starten und den angezeigten QR-Code direkt hier scannen. " +
+                    "Eine separate Scanner-App ist nicht nötig.",
             )
-            Button(onClick = onPair, enabled = !state.busy && state.pairingCode.isNotBlank()) { Text("Studio sicher koppeln") }
+            state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
+            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("QR-Code scannen") }
+            var manual by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { manual = !manual }, enabled = !state.busy) { Text("Code manuell einfügen") }
+            if (manual || state.pairingCode.isNotBlank()) {
+                OutlinedTextField(
+                    value = state.pairingCode,
+                    onValueChange = onPairing,
+                    label = { Text("Pairing-Code") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                    singleLine = true,
+                )
+                Button(onClick = onPair, enabled = !state.busy && state.pairingCode.isNotBlank()) { Text("Studio sicher koppeln") }
+            }
+            state.pendingPairing?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = onDismissPairing,
+                    title = { Text("Mit diesem Studio koppeln?") },
+                    text = {
+                        Text(
+                            "Host: ${pending.host}:${pending.port}\nFingerprint: ${pending.fingerprintShort}\n\n" +
+                                "Der Fingerprint muss mit der Anzeige im Studio übereinstimmen. Die bisherige Kopplung wird ersetzt.",
+                        )
+                    },
+                    confirmButton = { TextButton(onClick = onConfirmPairing) { Text("Koppeln") } },
+                    dismissButton = { TextButton(onClick = onDismissPairing) { Text("Abbrechen") } },
+                )
+            }
             OutlinedTextField(
                 value = state.url,
                 onValueChange = onUrl,

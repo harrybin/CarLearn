@@ -14,6 +14,7 @@ turbine = "1.2.1"
 ktlint = "14.2.0"
 kover = "0.9.9"
 work = "2.12.0"
+codeScanner = "16.1.0"
 bouncycastle = "1.87"
 robolectric = "4.18.1"
 roborazzi = "1.81.0"
@@ -21,6 +22,7 @@ junit4 = "4.13.2"
 
 [libraries]
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
