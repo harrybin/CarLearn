@@ -1,4 +1,4 @@
-import type { Job } from "./bridge";
+import { courseLabel, deliveryText, type Job } from "./bridge";
 import {
     chapterCounter,
     formatElapsed,
@@ -25,6 +25,8 @@ type Props = {
     onCancel: (id: string) => void;
     onResume: (id: string) => void;
     onDiscard: (id: string) => void;
+    onSend?: (id: string) => void;
+    phonePaired?: boolean;
 };
 
 export function ProductionCard({
@@ -34,11 +36,19 @@ export function ProductionCard({
     onCancel,
     onResume,
     onDiscard,
+    onSend,
+    phonePaired = false,
 }: Props) {
     const state = job ? productionState(job) : undefined;
     const running = state === "running";
     const stalled = job ? isStalled(job, now) : false;
     const counter = job ? chapterCounter(job) : undefined;
+    const courseName = job?.courseTitle || (state === "done" ? job?.title : "");
+    const label = courseName ? courseLabel(job?.examCode, courseName) : "";
+    const delivery = job ? deliveryText(job.delivery, phonePaired) : "";
+    const sending =
+        job?.delivery?.state === "transferring" ||
+        job?.delivery?.state === "sent";
     return (
         <section
             className={`card progress-card${state ? ` state-${state}` : ""}`}
@@ -55,9 +65,9 @@ export function ProductionCard({
                     </span>
                 ) : null}
             </div>
-            {job?.courseTitle ? (
-                <p className="course-title" title={job.courseTitle}>
-                    {job.courseTitle}
+            {label ? (
+                <p className="course-title" title={label}>
+                    {label}
                 </p>
             ) : null}
             <h2>
@@ -139,6 +149,25 @@ export function ProductionCard({
                             Meldung. Lange Kapitel brauchen beim Vertonen etwas
                             Zeit.
                         </p>
+                    ) : null}
+                    {state === "done" && onSend ? (
+                        <div className="send-row">
+                            <button
+                                className="primary"
+                                disabled={busy || sending}
+                                onClick={() => onSend(job.id)}
+                            >
+                                {job.delivery?.state === "received"
+                                    ? "Erneut senden"
+                                    : "An Handy senden"}{" "}
+                                <span>→</span>
+                            </button>
+                            {delivery ? (
+                                <p className="delivery" role="status">
+                                    {delivery}
+                                </p>
+                            ) : null}
+                        </div>
                     ) : null}
                     {running ? (
                         <button

@@ -24,7 +24,17 @@ export type Job = {
     resumed?: boolean;
     courseTitle?: string;
     currentTitle?: string;
+    examCode?: string;
+    officialTitle?: string;
+    delivery?: Delivery;
 };
+
+export type Delivery = {
+    state: "waiting" | "transferring" | "sent" | "received" | "outdated";
+    progress?: number;
+};
+
+export type CourseIdentity = { examCode: string; officialTitle: string };
 
 export type Snapshot = {
     jobs: Job[];
@@ -35,6 +45,8 @@ export type Snapshot = {
         address?: string;
         qr?: string;
         paired?: boolean;
+        phonePaired?: boolean;
+        phoneSeen?: string;
     };
 };
 
@@ -50,7 +62,16 @@ export type HostCandidate = {
 
 export interface DesktopApi {
     get_snapshot(): Promise<Snapshot>;
-    start_build(url: string, language: string): Promise<Job>;
+    start_build(
+        url: string,
+        language: string,
+        title: string | null,
+        examCode: string | null,
+    ): Promise<Job>;
+    detect_course(url: string, language: string): Promise<CourseIdentity>;
+    rename_course(id: string, title: string, examCode: string): Promise<Job>;
+    send_to_phone(id: string): Promise<{ phonePaired: boolean }>;
+    forget_phone(): Promise<void>;
     cancel_build(id: string): Promise<void>;
     resume_build(id: string): Promise<Job>;
     discard_build(id: string): Promise<{ url: string; language: string }>;
@@ -81,3 +102,32 @@ export function desktopApi(): DesktopApi {
 
 export const isActive = (job: Job) =>
     job.status === "running" || job.status === "cancelling";
+
+export const EXAM_CODE = /^[A-Z]{2,5}-\d{2,4}$/;
+
+/** Display rule shared with the phone: "GH-200 · GitHub Actions", or only the title. */
+export function courseLabel(examCode: string | undefined, title: string) {
+    return examCode ? `${examCode} · ${title}` : title;
+}
+
+export function deliveryText(
+    delivery: Delivery | undefined,
+    phonePaired: boolean,
+): string {
+    switch (delivery?.state) {
+        case "waiting":
+            return phonePaired
+                ? "Wartet aufs Handy – CarLearn auf dem Handy öffnen (gleiches WLAN)."
+                : "Erst koppeln: QR-Code mit der CarLearn-App scannen.";
+        case "transferring":
+            return `Wird übertragen … ${delivery.progress ?? 0} %`;
+        case "sent":
+            return "Übertragen – das Handy importiert den Kurs.";
+        case "received":
+            return "Auf dem Handy ✓";
+        case "outdated":
+            return "Umbenannt – erneut senden, damit das Handy den neuen Titel bekommt.";
+        default:
+            return "";
+    }
+}

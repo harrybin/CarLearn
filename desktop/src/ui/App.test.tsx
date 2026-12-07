@@ -59,6 +59,13 @@ function installBridge(snapshot = state) {
         ]),
         stop_pairing: vi.fn().mockResolvedValue(undefined),
         open_library: vi.fn().mockResolvedValue(undefined),
+        detect_course: vi.fn().mockResolvedValue({
+            examCode: "GH-200",
+            officialTitle: "GitHub Actions",
+        }),
+        rename_course: vi.fn().mockResolvedValue({}),
+        send_to_phone: vi.fn().mockResolvedValue({ phonePaired: true }),
+        forget_phone: vi.fn().mockResolvedValue(undefined),
     };
     window.pywebview = { api };
     return api;
@@ -87,6 +94,54 @@ describe("desktop actions", () => {
             expect(api.start_build).toHaveBeenCalledWith(
                 "https://learn.microsoft.com/en-us/training/",
                 "en",
+                null,
+                null,
+            ),
+        );
+    });
+
+    it("prefills detected exam code and title and passes edits to the build", async () => {
+        const api = installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        const source = screen.getByLabelText("Microsoft-Learn-URL");
+        fireEvent.change(source, {
+            target: {
+                value: "https://learn.microsoft.com/de-de/credentials/certifications/github-actions/",
+            },
+        });
+        fireEvent.blur(source);
+        await waitFor(() =>
+            expect(
+                (screen.getByLabelText("Prüfungscode") as HTMLInputElement)
+                    .value,
+            ).toBe("GH-200"),
+        );
+        fireEvent.change(screen.getByLabelText("Kurstitel"), {
+            target: { value: "Actions kompakt" },
+        });
+        fireEvent.change(screen.getByLabelText("Prüfungscode"), {
+            target: { value: "gh-2" },
+        });
+        expect(
+            (
+                screen.getByRole("button", {
+                    name: /Hörkurs erstellen/,
+                }) as HTMLButtonElement
+            ).disabled,
+        ).toBe(true);
+        fireEvent.change(screen.getByLabelText("Prüfungscode"), {
+            target: { value: "" },
+        });
+        fireEvent.click(
+            screen.getByRole("button", { name: /Hörkurs erstellen/ }),
+        );
+        await waitFor(() =>
+            expect(api.start_build).toHaveBeenCalledWith(
+                "https://learn.microsoft.com/de-de/credentials/certifications/github-actions/",
+                "de",
+                "Actions kompakt",
+                "",
             ),
         );
     });
@@ -245,15 +300,127 @@ describe("production card", () => {
                 }),
             ],
         });
-        render(<App />);
-        expect(
-            (await screen.findByText("Grundlagen von Azure")).getAttribute(
-                "title",
-            ),
-        ).toBe("Grundlagen von Azure");
+        const { container } = render(<App />);
+        await screen.findByText("Läuft");
+        const course = container.querySelector(".course-title");
+        expect(course?.textContent).toBe("Grundlagen von Azure");
+        expect(course?.getAttribute("title")).toBe("Grundlagen von Azure");
         const current = screen.getByTitle(long);
         expect(current.textContent).toContain("Kapitel 1 von 8");
         expect(current.textContent).toContain(long);
+    });
+});
+
+describe("background production and phone delivery", () => {
+    it("keeps producing while switching views and shows a sidebar indicator", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    progress: 42,
+                    stage: "media",
+                    examCode: "GH-200",
+                    courseTitle: "GitHub Actions",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Produktion läuft · 42%");
+        for (const name of [
+            /Bibliothek/,
+            /Handy koppeln/,
+            /Copilot & Logs/,
+            /Kurs erstellen/,
+        ]) {
+            fireEvent.click(screen.getByRole("button", { name }));
+            expect(screen.getByText("Produktion läuft · 42%")).toBeTruthy();
+        }
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        fireEvent.click(
+            screen.getByRole("button", { name: /Produktion läuft/ }),
+        );
+        expect(
+            (await screen.findAllByText("GH-200 · GitHub Actions")).length,
+        ).toBeGreaterThan(1);
+        expect(api.cancel_build).not.toHaveBeenCalled();
+    });
+
+    it("sends a finished course directly and renames it without producing again", async () => {
+        const api = installBridge({
+            ...state,
+            pairing: { active: false, phonePaired: true },
+            jobs: [
+                job({
+                    status: "completed",
+                    stage: "completed",
+                    progress: 100,
+                    title: "GitHub Actions",
+                    examCode: "GH-200",
+                    officialTitle: "GitHub Actions Zertifizierung",
+                    chapterCount: 2,
+                    delivery: { state: "transferring", progress: 37 },
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        expect(screen.getByText("GH-200 · GitHub Actions")).toBeTruthy();
+        expect(screen.getByText("Wird übertragen … 37 %")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
+        fireEvent.change(screen.getByLabelText("Kurstitel"), {
+            target: { value: "Actions" },
+        });
+        fireEvent.change(screen.getByLabelText("Prüfungscode"), {
+            target: { value: "gh-201" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+        await waitFor(() =>
+            expect(api.rename_course).toHaveBeenCalledWith(
+                "a".repeat(32),
+                "Actions",
+                "GH-201",
+            ),
+        );
+        expect(api.start_build).not.toHaveBeenCalled();
+        expect(
+            screen.queryByRole("button", { name: /Handy koppeln →/ }),
+        ).toBeNull();
+    });
+
+    it("sends with one click and shows the QR inline only when no phone is paired", async () => {
+        const done = job({
+            status: "completed",
+            stage: "completed",
+            progress: 100,
+            title: "Cloud",
+        });
+        const api = installBridge({
+            ...state,
+            pairing: {
+                active: true,
+                qr: "data:image/png;base64,AA==",
+                address: "192.168.178.162:8765",
+            },
+            jobs: [{ ...done, delivery: { state: "waiting" } }],
+        });
+        render(<App />);
+        await screen.findByRole("region", { name: "Handy koppeln" });
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        expect(
+            screen.getByText(
+                /Erst koppeln: QR-Code mit der CarLearn-App scannen/,
+            ),
+        ).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /An Handy senden/ }),
+        );
+        await waitFor(() =>
+            expect(api.send_to_phone).toHaveBeenCalledWith("a".repeat(32)),
+        );
+        expect(
+            screen.getByRole("region", { name: "Handy koppeln" }),
+        ).toBeTruthy();
     });
 });
 

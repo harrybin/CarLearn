@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import {
+    courseLabel,
+    deliveryText,
     desktopApi,
+    EXAM_CODE,
     isActive,
     type HostCandidate,
+    type Job,
     type Snapshot,
 } from "./bridge";
 import logo from "./assets/carlearn.svg";
@@ -37,6 +41,15 @@ export function App() {
     const [token, setToken] = useState("");
     const [auth, setAuth] = useState("Noch nicht geprüft");
     const [now, setNow] = useState(() => Date.now());
+    const [title, setTitle] = useState("");
+    const [examCode, setExamCode] = useState("");
+    const [identityFor, setIdentityFor] = useState("");
+    const [detecting, setDetecting] = useState(false);
+    const [renaming, setRenaming] = useState<{
+        id: string;
+        title: string;
+        examCode: string;
+    } | null>(null);
 
     useEffect(() => {
         let stopped = false;
@@ -82,14 +95,19 @@ export function App() {
         }
     }
 
-    async function act(action: () => Promise<unknown>, success = "") {
+    async function act<T>(
+        action: () => Promise<T>,
+        success: string | ((result: T) => string) = "",
+    ) {
         setBusy(true);
         setError("");
         setNotice("");
         try {
-            await action();
+            const result = await action();
             setSnapshot(await desktopApi().get_snapshot());
-            setNotice(success);
+            setNotice(
+                typeof success === "function" ? success(result) : success,
+            );
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : String(reason));
         } finally {
@@ -97,7 +115,47 @@ export function App() {
         }
     }
 
+    async function detectIdentity(force = false) {
+        const source = url.trim();
+        const key = `${language} ${source}`;
+        if (!source || detecting || (!force && identityFor === key)) return;
+        setDetecting(true);
+        setError("");
+        try {
+            const identity = await desktopApi().detect_course(source, language);
+            setIdentityFor(key);
+            setExamCode(identity.examCode);
+            if (identity.officialTitle) setTitle(identity.officialTitle);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : String(reason));
+        } finally {
+            setDetecting(false);
+        }
+    }
+
+    const codeValid =
+        examCode.trim() === "" || EXAM_CODE.test(examCode.trim().toUpperCase());
+    const phonePaired = Boolean(snapshot.pairing.phonePaired);
+
+    function sendToPhone(id: string) {
+        void act(
+            () => desktopApi().send_to_phone(id),
+            (result) =>
+                result.phonePaired
+                    ? "Freigegeben. Öffne CarLearn auf dem Handy im selben WLAN – der Kurs wird automatisch geladen."
+                    : "Noch kein Handy gekoppelt: QR-Code mit der CarLearn-App scannen, danach lädt das Handy den Kurs automatisch.",
+        );
+    }
+
     const current = snapshot.jobs.find(isActive) ?? snapshot.jobs[0];
+    const running = snapshot.jobs.find(isActive);
+    const waitingForPairing =
+        snapshot.pairing.active &&
+        !snapshot.pairing.paired &&
+        !phonePaired &&
+        snapshot.jobs.some((job) => job.delivery?.state === "waiting");
+    const label = (job: Job) =>
+        courseLabel(job.examCode, job.courseTitle || job.title);
     const active = snapshot.jobs.some(isActive);
     const packages = snapshot.jobs.filter((job) => job.status === "completed");
     const drafts = snapshot.jobs.filter(
@@ -127,6 +185,26 @@ export function App() {
                         </button>
                     ))}
                 </nav>
+                {running ? (
+                    <button
+                        className="mini-progress"
+                        onClick={() => setTab("studio")}
+                        title={`${label(running)} – ${running.message}`}
+                    >
+                        <span className="spinner" aria-hidden="true" />
+                        <span className="mini-text">
+                            <strong>
+                                Produktion läuft · {running.progress}%
+                            </strong>
+                            <span>{label(running)}</span>
+                        </span>
+                        <progress
+                            max={100}
+                            value={running.progress}
+                            aria-label="Produktion im Hintergrund"
+                        />
+                    </button>
+                ) : null}
                 <div className="local-note">
                     <span className="dot" /> Lokal auf deinem PC
                     <p>
@@ -163,6 +241,32 @@ export function App() {
                     </div>
                 ) : null}
 
+                {waitingForPairing ? (
+                    <section
+                        className="card inline-pair"
+                        aria-label="Handy koppeln"
+                    >
+                        <img
+                            className="qr"
+                            src={snapshot.pairing.qr}
+                            alt="Einmaliger QR-Code zur sicheren Studio-Kopplung"
+                        />
+                        <div>
+                            <p className="eyebrow">EINMAL KOPPELN</p>
+                            <h2>
+                                Mit CarLearn scannen – dann geht der Kurs los.
+                            </h2>
+                            <p>
+                                In der CarLearn-App „QR-Code scannen“ tippen.
+                                Nach der Kopplung lädt das Handy wartende Kurse
+                                automatisch. Beim nächsten Mal ist kein Scan
+                                mehr nötig.
+                            </p>
+                            <p className="hint">{snapshot.pairing.address}</p>
+                        </div>
+                    </section>
+                ) : null}
+
                 {tab === "studio" ? (
                     <>
                         <section className="hero">
@@ -189,10 +293,17 @@ export function App() {
                                 <form
                                     onSubmit={(event) => {
                                         event.preventDefault();
+                                        const touched = identityFor !== "";
                                         void act(() =>
                                             desktopApi().start_build(
                                                 url,
                                                 language,
+                                                title.trim() || null,
+                                                touched || examCode.trim()
+                                                    ? examCode
+                                                          .trim()
+                                                          .toUpperCase()
+                                                    : null,
                                             ),
                                         );
                                     }}
@@ -206,9 +317,13 @@ export function App() {
                                         required
                                         maxLength={2048}
                                         value={url}
-                                        onChange={(event) =>
-                                            setUrl(event.target.value)
-                                        }
+                                        onChange={(event) => {
+                                            setUrl(event.target.value);
+                                            setIdentityFor("");
+                                            setTitle("");
+                                            setExamCode("");
+                                        }}
+                                        onBlur={() => void detectIdentity()}
                                         placeholder="https://learn.microsoft.com/de-de/training/…"
                                     />
                                     <p className="hint">
@@ -228,9 +343,73 @@ export function App() {
                                         <option value="de">Deutsch</option>
                                         <option value="en">English</option>
                                     </select>
+                                    <div className="identity-row">
+                                        <div>
+                                            <label htmlFor="exam-code">
+                                                Prüfungscode
+                                            </label>
+                                            <input
+                                                id="exam-code"
+                                                value={examCode}
+                                                maxLength={10}
+                                                aria-invalid={!codeValid}
+                                                onChange={(event) => {
+                                                    setExamCode(
+                                                        event.target.value.toUpperCase(),
+                                                    );
+                                                    setIdentityFor(
+                                                        (key) =>
+                                                            key || "edited",
+                                                    );
+                                                }}
+                                                placeholder="GH-200"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label htmlFor="course-title">
+                                                Kurstitel
+                                            </label>
+                                            <input
+                                                id="course-title"
+                                                value={title}
+                                                maxLength={200}
+                                                onChange={(event) =>
+                                                    setTitle(event.target.value)
+                                                }
+                                                placeholder="Wird aus der Seite übernommen"
+                                            />
+                                        </div>
+                                    </div>
+                                    <p
+                                        className={
+                                            codeValid ? "hint" : "hint invalid"
+                                        }
+                                    >
+                                        {detecting
+                                            ? "Titel und Prüfungscode werden erkannt …"
+                                            : codeValid
+                                              ? "Leer lassen = automatisch erkennen. Beides später in der Bibliothek änderbar."
+                                              : "Prüfungscode wie GH-200 oder AB-730 – oder leer lassen."}{" "}
+                                        {url.trim() && !detecting ? (
+                                            <button
+                                                type="button"
+                                                className="link"
+                                                onClick={() =>
+                                                    void detectIdentity(true)
+                                                }
+                                            >
+                                                Erkennen
+                                            </button>
+                                        ) : null}
+                                    </p>
                                     <button
                                         className="primary full"
-                                        disabled={!ready || busy || active}
+                                        disabled={
+                                            !ready ||
+                                            busy ||
+                                            active ||
+                                            !codeValid
+                                        }
                                         type="submit"
                                     >
                                         Hörkurs erstellen <span>→</span>
@@ -256,6 +435,8 @@ export function App() {
                                         "Produktion wird fortgesetzt; fertige Kapitel werden übernommen.",
                                     )
                                 }
+                                phonePaired={phonePaired}
+                                onSend={sendToPhone}
                                 onDiscard={(id) =>
                                     void act(async () => {
                                         const request =
@@ -335,7 +516,16 @@ export function App() {
                                                 {job.language.toUpperCase()}
                                             </span>
                                         </div>
-                                        <h2>{job.title}</h2>
+                                        <h2
+                                            title={
+                                                job.officialTitle || undefined
+                                            }
+                                        >
+                                            {courseLabel(
+                                                job.examCode,
+                                                job.title,
+                                            )}
+                                        </h2>
                                         <p>
                                             {job.chapterCount} Kapitel ·{" "}
                                             {Math.ceil(job.durationMs / 60000)}{" "}
@@ -347,12 +537,143 @@ export function App() {
                                                 job.created,
                                             ).toLocaleDateString("de-DE")}
                                         </p>
-                                        <button
-                                            className="secondary"
-                                            onClick={() => setTab("pairing")}
-                                        >
-                                            Ans Handy übertragen →
-                                        </button>
+                                        {job.delivery ? (
+                                            <p
+                                                className="delivery"
+                                                role="status"
+                                            >
+                                                {deliveryText(
+                                                    job.delivery,
+                                                    phonePaired,
+                                                )}
+                                            </p>
+                                        ) : null}
+                                        {renaming?.id === job.id ? (
+                                            <form
+                                                className="rename"
+                                                onSubmit={(event) => {
+                                                    event.preventDefault();
+                                                    void act(
+                                                        () =>
+                                                            desktopApi().rename_course(
+                                                                job.id,
+                                                                renaming.title,
+                                                                renaming.examCode,
+                                                            ),
+                                                        "Umbenannt und neu signiert – ohne neue Produktion.",
+                                                    ).then(() =>
+                                                        setRenaming(null),
+                                                    );
+                                                }}
+                                            >
+                                                <label
+                                                    htmlFor={`code-${job.id}`}
+                                                >
+                                                    Prüfungscode
+                                                </label>
+                                                <input
+                                                    id={`code-${job.id}`}
+                                                    value={renaming.examCode}
+                                                    maxLength={10}
+                                                    placeholder="GH-200"
+                                                    onChange={(event) =>
+                                                        setRenaming({
+                                                            ...renaming,
+                                                            examCode:
+                                                                event.target.value.toUpperCase(),
+                                                        })
+                                                    }
+                                                />
+                                                <label
+                                                    htmlFor={`title-${job.id}`}
+                                                >
+                                                    Kurstitel
+                                                </label>
+                                                <input
+                                                    id={`title-${job.id}`}
+                                                    value={renaming.title}
+                                                    maxLength={200}
+                                                    required
+                                                    onChange={(event) =>
+                                                        setRenaming({
+                                                            ...renaming,
+                                                            title: event.target
+                                                                .value,
+                                                        })
+                                                    }
+                                                />
+                                                {job.officialTitle ? (
+                                                    <p className="hint">
+                                                        Original:{" "}
+                                                        {job.officialTitle}
+                                                    </p>
+                                                ) : null}
+                                                <div className="actions">
+                                                    <button
+                                                        className="primary"
+                                                        disabled={
+                                                            busy ||
+                                                            !renaming.title.trim() ||
+                                                            !(
+                                                                renaming.examCode.trim() ===
+                                                                    "" ||
+                                                                EXAM_CODE.test(
+                                                                    renaming.examCode.trim(),
+                                                                )
+                                                            )
+                                                        }
+                                                    >
+                                                        Speichern
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="secondary"
+                                                        onClick={() =>
+                                                            setRenaming(null)
+                                                        }
+                                                    >
+                                                        Abbrechen
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        ) : (
+                                            <div className="actions">
+                                                <button
+                                                    className="primary"
+                                                    disabled={
+                                                        busy ||
+                                                        job.delivery?.state ===
+                                                            "transferring" ||
+                                                        job.delivery?.state ===
+                                                            "sent"
+                                                    }
+                                                    onClick={() =>
+                                                        sendToPhone(job.id)
+                                                    }
+                                                >
+                                                    {job.delivery?.state ===
+                                                    "received"
+                                                        ? "Erneut senden"
+                                                        : "An Handy senden"}{" "}
+                                                    <span>→</span>
+                                                </button>
+                                                <button
+                                                    className="secondary"
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        setRenaming({
+                                                            id: job.id,
+                                                            title: job.title,
+                                                            examCode:
+                                                                job.examCode ??
+                                                                "",
+                                                        })
+                                                    }
+                                                >
+                                                    Umbenennen
+                                                </button>
+                                            </div>
+                                        )}
                                     </article>
                                 ))}
                             </div>
@@ -413,8 +734,9 @@ export function App() {
                                     App: Code mit einer Scanner-App öffnen.
                                 </li>
                                 <li>
-                                    Bibliothek auf dem Handy laden und den
-                                    fertigen Hörkurs herunterladen.
+                                    Fertig: Die Kopplung bleibt gespeichert.
+                                    Kurse schickst du in der Bibliothek mit „An
+                                    Handy senden“.
                                 </li>
                             </ol>
                             <form
@@ -523,6 +845,29 @@ export function App() {
                                     </button>
                                 ) : null}
                             </form>
+                            {phonePaired ? (
+                                <div className="phone-status">
+                                    <p className="detected-host">
+                                        <span className="dot" /> Handy gekoppelt
+                                        {snapshot.pairing.phoneSeen
+                                            ? ` · zuletzt gesehen ${new Date(snapshot.pairing.phoneSeen).toLocaleString("de-DE")}`
+                                            : ""}
+                                    </p>
+                                    <button
+                                        className="secondary"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void act(
+                                                () =>
+                                                    desktopApi().forget_phone(),
+                                                "Kopplung aufgehoben. Für ein Handy erneut den QR-Code scannen.",
+                                            )
+                                        }
+                                    >
+                                        Kopplung aufheben
+                                    </button>
+                                </div>
+                            ) : null}
                             {snapshot.pairing.active ? (
                                 <button
                                     className="secondary"
