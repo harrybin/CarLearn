@@ -73,3 +73,19 @@ Stand: DHU-Lauf am 06.12.2026, [x] = in der DHU geprüft.
 - [x] Nach einem Neustart der App setzt „Weiterhören“ an der letzten Position fort; die Liste aktualisiert sich beim Kapitelwechsel.
 - [ ] Audio-Fokus: Navigationsansagen ducken die Wiedergabe, ein Anruf pausiert sie.
 - [ ] Bei einem Fehler (Paket fehlt) erscheint eine verständliche Fehlermeldung statt eines Absturzes.
+
+## DHU-Lauf mit echtem Kurs (07.12.2026)
+
+Pixel mit importiertem AB-730-Kurs `learn-9c30bdc91d3c53d1ceb34812` (55 Kapitel, „Microsoft zertifiziert: AI Business Professional“), gesteuert nur per ADB und DHU. Installiert war der Build der Studio-Session. Die App wurde nicht neu installiert, damit der importierte Kurs erhalten bleibt.
+
+- [x] Der Kurs erscheint unter „Kurse“ neben dem Beispielkurs. Die Kapitelliste ist scrollbar und bietet A–Z-Sprung.
+- [x] Kapitel starten, „Weiter“ springt über Kapitelgrenzen (Kapitel 1 → 19).
+- [x] Die Cue-Artworks wechseln im Blau-Anthrazit-Design: Hintergrund #06080E, blauer Balken #27BBED, weiße Schrift, höchstens etwa 6 Wörter. Kapitel 19 zeigt nacheinander „Geschäftskonto zuerst“, „Kontext beachten“ und „Sicher starten“.
+- [x] „Weiterhören“ aktualisiert sich beim Kapitelwechsel und setzt an der gespeicherten Position fort.
+- **Fehler, behoben in `9aac0a5`:** Beim Fortsetzen über „Weiterhören“ mitten in einem Cue blieb das Artwork leer. `CarLearnPlaybackService` merkte sich den letzten Cue-Schlüssel. Das neu gesetzte MediaItem desselben Kapitels hat kein Artwork, der Schlüssel war aber unverändert. Der Dienst vergleicht jetzt das gewünschte Artwork direkt mit dem aktuellen MediaItem. Auf dem Gerät noch nicht nachgeprüft, weil keine Neuinstallation erfolgte.
+- **Befund:** Vor dem ersten Cue bleibt das Artwork leer, weil der Kurs kein `cover` hat. Die Studio-Pipeline sollte ein Cover erzeugen.
+- **Befund:** Im installierten Studio-Build zeigen Rail-Icon und Akzent (Play-Button, Fortschrittsbalken) noch das alte Logo und Mint. Das Rebranding (`e687147`) fehlt dort und muss in den Studio-Branch übernommen werden.
+
+## Player-Layout
+
+Die Chips unter den Transport-Tasten (Tempo, Timer, Merken, Nochmal) liegen in einer `FlowRow` und haben einzeilige Labels. Bei 411 dp brach „Nochmal“ vorher zeichenweise um. Jetzt rutscht der ganze Chip in die nächste Zeile. Den Regressionstest liefert `BrandScreenshotTest.playerChipLabelsStayOnOneLine`.
