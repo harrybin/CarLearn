@@ -99,7 +99,7 @@ class Controller:
         with self._lock:
             if self._closing:
                 raise RuntimeError("App is closing")
-            if self._process is not None and self._process.poll() is None:
+            if any(existing["status"] in ACTIVE for existing in self._jobs.values()):
                 raise ValueError("Ein Kurs wird bereits erzeugt. Bitte zuerst abbrechen.")
             if resume_id:
                 job = self._jobs[resume_id]

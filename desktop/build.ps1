@@ -1,0 +1,27 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+function Invoke-Checked {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
+}
+
+Invoke-Checked npm @('ci', '--no-audit', '--no-fund')
+Invoke-Checked npm @('run', 'build')
+Invoke-Checked uv @('sync', '--locked')
+Invoke-Checked uv @(
+    'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
+    '--hide-console', 'hide-early', '--name', 'CarLearn-Studio',
+    '--paths', 'src', '--paths', '..\studio\src',
+    '--collect-all', 'webview', '--collect-all', 'copilot',
+    '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
+    '--collect-all', 'keyring', '--hidden-import', 'keyring.backends.Windows',
+    '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
+    'src\carlearn_desktop\app.py'
+)
+Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
+Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
+Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\CarLearn-Studio'
+Compress-Archive -Path 'dist\CarLearn-Studio' -DestinationPath 'dist\CarLearn-Studio-windows-x64.zip' -Force
+Get-FileHash 'dist\CarLearn-Studio-windows-x64.zip' -Algorithm SHA256

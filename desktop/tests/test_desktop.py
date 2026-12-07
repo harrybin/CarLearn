@@ -1,0 +1,224 @@
+import io
+import json
+import socket
+import ssl
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from carlearn_studio.pipeline import BuildResult, ProgressEvent
+
+from carlearn_desktop import credentials, worker
+from carlearn_desktop.controller import Bridge, Controller, validate_request
+from carlearn_desktop.pairing import PairingServer, validate_host
+
+URL = "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/2-introduction-cloud-compute"
+
+
+@pytest.mark.parametrize(
+    "url,language",
+    [
+        ("file:///C:/secret", "de"),
+        ("https://learn.microsoft.com.evil.test/", "de"),
+        (URL, "fr"),
+        (URL + "x" * 2048, "de"),
+    ],
+)
+def test_invalid_requests_are_rejected(url: str, language: str) -> None:
+    with pytest.raises(ValueError):
+        validate_request(url, language)
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1", "8.8.8.8", "224.0.0.1", "169.254.0.2", "::1"])
+def test_sharing_requires_specific_private_wifi_address(host: str) -> None:
+    with pytest.raises(ValueError):
+        validate_host(host)
+
+
+def test_vault_never_returns_secret_through_bridge(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    class Vault:
+        value: str | None = None
+
+        def get_password(self, *_: str) -> str | None:
+            return self.value
+
+        def set_password(self, service: str, account: str, value: str) -> None:
+            self.value = value
+
+        def delete_password(self, *_: str) -> None:
+            self.value = None
+
+    backend = Vault()
+    monkeypatch.setattr(credentials, "vault", lambda: backend)
+    bridge = Bridge(Controller(tmp_path))
+    assert bridge.save_token("test-only-secret") is None
+    assert backend.value == "test-only-secret"
+    assert "test-only-secret" not in json.dumps(bridge.get_snapshot())
+    assert list(tmp_path.rglob("*secret*")) == []
+    bridge.delete_token()
+    assert backend.value is None
+    with pytest.raises(ValueError):
+        bridge.save_token("not a token")
+
+
+def test_worker_uses_vault_token_and_redacts_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret = "test-only-worker-secret"
+    monkeypatch.setattr(worker, "read_token", lambda: secret)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        import os
+
+        assert os.environ["COPILOT_GITHUB_TOKEN"] == secret
+        raise RuntimeError(f"failure with {secret} and Bearer other-secret")
+
+    monkeypatch.setattr("carlearn_studio.pipeline.build_package", fail)
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "")
+    assert worker.run_worker(tmp_path) == 1
+    event = json.loads(capsys.readouterr().out)
+    assert event["kind"] == "error"
+    assert secret not in event["message"]
+    assert "other-secret" not in event["message"]
+    assert "RuntimeError" in event["message"]
+
+
+def test_worker_emits_chapter_progress_and_completed_metadata(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(worker, "read_token", lambda: None)
+    monkeypatch.setattr("sys.stdin", io.StringIO("cancel\n"))
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
+
+    def build(url: str, language: str, out: Path, **kwargs: Any) -> BuildResult:
+        assert kwargs["cancel"].wait(timeout=2)
+        kwargs["progress"](ProgressEvent("media", 75, "Chapter 1/2", 1, 2))
+        return BuildResult(out / "course.clpkg", "a" * 64, "Cloud", "en", 1000, 2)
+
+    monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
+    assert worker.run_worker(tmp_path) == 0
+    progress, result = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert (progress["completed"], progress["total"], progress["stage"]) == (1, 2, "media")
+    assert (result["title"], result["chapterCount"]) == ("Cloud", 2)
+
+
+class Process:
+    def __init__(self, events: list[dict[str, Any]], *, code: int = 0, block: bool = False) -> None:
+        self.stdout = io.StringIO("".join(json.dumps(event) + "\n" for event in events))
+        self.stdin = io.StringIO()
+        self.code = code
+        self.done = threading.Event()
+        if not block:
+            self.done.set()
+
+    def wait(self, timeout: float | None = None) -> int:
+        if not self.done.wait(timeout):
+            raise subprocess.TimeoutExpired("fake-worker", timeout)
+        return self.code
+
+    def poll(self) -> int | None:
+        return self.code if self.done.is_set() else None
+
+    def terminate(self) -> None:
+        self.code = 1
+        self.done.set()
+
+
+def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    process = Process([], block=True)
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "en")
+    with pytest.raises(ValueError, match="bereits"):
+        controller.start(URL, "de")
+    controller.cancel(job["id"])
+    assert process.stdin.getvalue() == "cancel\n"
+    process.done.set()
+    controller._reader.join(timeout=3)
+    assert controller.snapshot()["jobs"][0]["status"] == "cancelled"
+    restored = Controller(tmp_path)
+    process = Process([{"kind": "error", "message": "Test failure"}], code=1)
+    resumed = restored.resume(job["id"])
+    restored._reader.join(timeout=3)
+    assert resumed["id"] == job["id"]
+    state = restored.snapshot()["jobs"][0]
+    assert state["url"] == URL
+    assert state["status"] == "failed"
+    assert state["message"] == "Test failure"
+
+
+def test_restart_marks_running_as_interrupted(tmp_path: Path) -> None:
+    job_id = "a" * 32
+    directory = tmp_path / "desktop-jobs" / job_id
+    directory.mkdir(parents=True)
+    (directory / "status.json").write_text(json.dumps({"id": job_id, "status": "running", "created": ""}))
+    controller = Controller(tmp_path)
+    assert controller.snapshot()["jobs"][0]["status"] == "interrupted"
+    assert json.loads((directory / "status.json").read_text())["status"] == "interrupted"
+
+
+def test_worker_exit_without_result_is_not_success(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    controller.start(URL, "en")
+    controller._reader.join(timeout=3)
+    assert controller.snapshot()["jobs"][0]["status"] == "failed"
+
+
+def test_finished_package_survives_restart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def start(command: list[str], **kwargs: Any) -> Process:
+        (Path(command[-1]) / "course.clpkg").write_bytes(b"test-package")
+        return Process(
+            [{"kind": "result", "title": "Cloud", "chapterCount": 1, "durationMs": 1000, "sha256": "a" * 64}]
+        )
+
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", start)
+    controller = Controller(tmp_path)
+    controller.start(URL, "en")
+    controller._reader.join(timeout=3)
+    assert Controller(tmp_path).snapshot()["jobs"][0]["status"] == "completed"
+
+
+def test_https_library_auth_pair_once_and_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    server = PairingServer(tmp_path, "127.0.0.1", port)
+    job_id = "a" * 32
+    package_dir = tmp_path / "desktop-jobs" / job_id
+    package_dir.mkdir(parents=True)
+    (package_dir / "course.clpkg").write_bytes(b"test-package")
+    job = {
+        "id": job_id,
+        "status": "completed",
+        "title": "Test",
+        "language": "de",
+        "chapterCount": 1,
+        "durationMs": 1000,
+        "sha256": "a" * 64,
+    }
+    server.update([job, {**job, "id": "b" * 32, "status": "cancelled"}], package_dir.parent)
+    try:
+        context = ssl.create_default_context(cafile=str(tmp_path / "tls.pem"))
+        with httpx.Client(base_url=f"https://127.0.0.1:{port}", verify=context, trust_env=False) as client:
+            assert client.get("/library").status_code == 401
+            assert client.get(f"/jobs/{job_id}/package").status_code == 401
+            paired = client.get("/pair", headers={"Authorization": "Bearer " + server._service.pair_token})
+            assert paired.status_code == 200
+            assert (
+                client.get("/pair", headers={"Authorization": "Bearer " + server._service.pair_token}).status_code
+                == 400
+            )
+            headers = {"Authorization": "Bearer " + paired.json()["token"]}
+            library = client.get("/library", headers=headers).json()["packages"]
+            assert [entry["id"] for entry in library] == [job_id]
+            assert client.get(f"/jobs/{job_id}/package", headers=headers).content == b"test-package"
+            assert client.post("/jobs", json={"url": URL}, headers=headers).status_code == 405
+    finally:
+        server.close()

@@ -1,0 +1,197 @@
+# CarLearn Studio - Windows-PC-App
+
+Die PC-App erzeugt aus Microsoft Learn signierte Hörkurse mit MP3, Visuals und
+Zeitmarken. Die React-Oberfläche nutzt die bestehende Python-Pipeline direkt;
+TTS und MP3 laufen auf dem PC. Nur die Texterstellung nutzt GitHub Copilot.
+Die Entscheidung steht in [ADR 005](adr/005-windows-desktop.md).
+
+## Installation: portables ZIP
+
+1. Im GitHub-Actions-Lauf **desktop-ci** das Artefakt
+   **CarLearn-Studio-windows-x64** herunterladen und vollständig entpacken.
+2. Windows 10/11 x64 mit Microsoft Edge **WebView2 Evergreen Runtime** verwenden.
+   Auf Windows 11 ist diese normalerweise vorhanden; andernfalls die Runtime von
+   Microsoft installieren. Nicht nur die EXE aus dem Ordner kopieren.
+3. `CarLearn-Studio.exe` im entpackten Ordner starten. Python und Node sind für
+   die portable App nicht erforderlich. Der Build ist derzeit **nicht signiert**.
+   Sicherheitswarnungen nicht automatisiert umgehen; für eine reguläre Verteilung
+   ist noch Code-Signing erforderlich.
+
+Die App braucht weder einen Windows-Dienst noch Administratorrechte oder einen
+Cloud-Server. Deinstallation: App schließen und den entpackten Programmordner
+entfernen. Nutzerdaten bleiben bewusst erhalten.
+
+## Aus dem Repository starten
+
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Node.js 22+ und WebView2.
+Im Repository-Stamm:
+
+```powershell
+Set-Location desktop
+npm ci
+npm run build
+uv sync --locked
+uv run carlearn-desktop
+```
+
+Portables ZIP lokal bauen:
+
+```powershell
+Set-Location desktop
+.\build.ps1
+```
+
+Das Ergebnis liegt in `desktop\dist\CarLearn-Studio-windows-x64.zip`.
+Der Build bündelt Python, Studio, native TTS-/MP3-Bibliotheken und die UI.
+Die Copilot-Laufzeit und verifizierte Piper-Stimmen werden bei Bedarf wie im
+Studio heruntergeladen. Für den ersten Lauf also Internet und ausreichend
+freien Speicher einplanen; Stimmen/Runtime sind nicht im ZIP enthalten.
+
+## Anmeldung
+
+Unter **Copilot & Logs**:
+
+- **Copilot anmelden** öffnet die installierte Copilot CLI in einem separaten
+  Konsolenfenster. Anmeldung dort interaktiv abschließen und danach
+  **Anmeldung prüfen** wählen. Die CLI muss hierfür im PATH sein.
+- Alternativ einen GitHub-Token mit Copilot-Berechtigung eingeben und
+  **Sicher speichern** wählen. Ein beliebiger Repository-Token genügt nicht.
+  Speicherung ausschließlich im **Windows Credential Manager**, Dienst
+  `CarLearn Studio`, Konto `copilot`. Der Token wird nicht zurück an die UI gegeben.
+- **Token entfernen** löscht nur diesen Tresoreintrag, nicht die CLI-Anmeldung.
+
+Die erste Prüfung kann wegen des Runtime-Downloads länger dauern (Timeout:
+120 Sekunden). Ohne Anmeldung schlägt die Erzeugung sichtbar fehl.
+Keine Tokens in Kommandozeilen, Screenshots, Logs oder Git-Dateien eintragen.
+Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
+
+## Kurs erzeugen und fortsetzen
+
+1. Unter **Kurs erstellen** eine HTTPS-URL von `learn.microsoft.com` eingeben:
+   Zertifikat, Lernpfad, Modul oder einzelne Lerneinheit.
+2. **Deutsch** oder **English** wählen und **Hörkurs erstellen** starten.
+3. Die Oberfläche zeigt Quellenlesen, Kapitelentwürfe, Audio/Visuals und Paketbau
+   mit Prozentwerten sowie Kapitelzähler. Der Fortschritt wird persistent gespeichert.
+4. **Abbrechen** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
+   Modell- oder Syntheseschritt kann noch Zeit benötigen. Beim Schließen wartet
+   die App kurz und beendet notfalls den Worker.
+5. Unter **Bibliothek → Entwürfe & unterbrochene Aufträge → Fortsetzen** denselben
+   Auftrag erneut starten. Der bestehende Studio-Cache verwendet bereits validierte
+   Kapitelentwürfe wieder. **Keine sekundengenaue Audio-Fortsetzung:** Audio und
+   Paket werden im aktuellen Studio erneut gebaut.
+
+Es läuft maximal ein Desktop-Auftrag gleichzeitig. Für einen kurzen Probelauf
+eine einzelne Learn-Lerneinheit statt einer ganzen Zertifikatsseite verwenden.
+Fehler und Unterbrechungen erscheinen explizit; unfertige Pakete werden weder als
+fertig angezeigt noch über die Bibliothek freigegeben.
+
+## Bibliothek und Übertragung
+
+**Bibliothek** zeigt fertige Kurse mit Sprache, Dauer und Kapitelanzahl.
+**Im Explorer öffnen** öffnet den Paketordner. Jeder Auftrag enthält seine
+`course.clpkg`; diese Datei kann auch über den Android-Dateiimport übertragen werden.
+
+Für WLAN:
+
+1. PC und Handy in dasselbe **private WLAN** bringen.
+2. Unter **Handy koppeln** die konkrete IPv4-Adresse dieses PCs eintragen
+   (Windows: Einstellungen → Netzwerk & Internet → WLAN → Eigenschaften).
+3. **Freigabe starten** bindet HTTPS an diese Adresse, Port **8765**. Falls
+   Windows Firewall fragt, nur das private Netzwerk zulassen.
+4. In der Android-App **Studio koppeln** öffnen und den QR-Code scannen.
+   Die Android-App pinnt das Zertifikat und erhält den Paket-Signierschlüssel.
+5. Die Bibliothek am Handy laden und das gewünschte Paket herunterladen.
+   Dieser Schritt setzt eine Android-Version mit Bibliotheks-Client voraus;
+   ältere Clients mit ausschließlich Auftragserstellung können stattdessen den
+   Dateiimport nutzen.
+6. Anschließend **Freigabe stoppen**. Für ein weiteres Handy stoppen und neu starten:
+   Ein Pairing-Code kann genau einmal verwendet werden.
+
+**QR-Codes sind Secrets. Nicht veröffentlichen.** Die Netzwerkfreigabe startet
+niemals automatisch. Keine Bindung an `0.0.0.0`, öffentliche IPs oder Hostnamen.
+Keine Portweiterleitung ins Internet. Das Handy benötigt keinen Zugriff auf die UI.
+
+### HTTPS-Schnittstelle
+
+Der Desktop verwendet die Studio-API unverändert für authentifiziertes
+`GET /pair`, `GET /jobs/<id>` und `GET /jobs/<id>/package`.
+Desktop-Freigaben sind absichtlich **read-only** (`POST` liefert 405).
+Der zusätzliche Endpunkt `GET /library` verlangt das gepaarte Bearer-Token:
+
+```json
+{
+  "packages": [{
+    "id": "32-hex-job-id",
+    "title": "Kurstitel",
+    "language": "de",
+    "chapterCount": 1,
+    "durationMs": 60000,
+    "sha256": "64-hex-sha256"
+  }]
+}
+```
+
+Nur abgeschlossene, noch vorhandene Pakete werden gelistet. Die `id` adressiert
+Status und Download über die vorhandenen `/jobs/`-Routen.
+Der QR-URI bleibt `carlearn://pair?host=&port=&fp=&token=`.
+
+## Daten und Protokolle
+
+Standard: `%LOCALAPPDATA%\CarLearnStudio`.
+
+| Inhalt | Zweck |
+|---|---|
+| `desktop-jobs\<id>\request.json` | URL und Sprache, keine Zugangsdaten |
+| `desktop-jobs\<id>\status.json` | Persistenter Auftragszustand |
+| `desktop-jobs\<id>\course.clpkg` | Fertiges Paket |
+| `drafts\` | Validierte Kapitelentwürfe zum Fortsetzen |
+| `voices\` | Lokale, verifizierte TTS-Modelle |
+| `signing.key`, `tls.key`, `access.token` | Private Studio-Identität; restriktive Windows-ACLs durch Studio |
+| `desktop.log` | Letzte 200 bereinigte Phasen-/Fehlermeldungen |
+
+`CARLEARN_DESKTOP_HOME` kann für einen isolierten Datenordner gesetzt werden.
+Die App überschreibt nicht den Standard-Datenordner einer separat laufenden
+Studio-CLI. Signierschlüssel sichern: Nach Verlust muss das Handy neu gekoppelt werden.
+Der Copilot-Token liegt **nicht** in diesem Datenordner, sondern im Windows-Tresor.
+
+Die UI ist lokal gebündelt, hat keine CDN-Abhängigkeit, lädt keine Kurs-HTML-Seiten
+und rendert Texte mit React-Escaping. Es gibt keine eigene UI-REST-API.
+pywebview kann die lokalen statischen UI-Dateien intern über Loopback ausliefern;
+dieser Server enthält keine Desktop-API. Die Bridge ist nur im lokalen WebView.
+Die CSP sperrt Netzwerkzugriffe der UI; `unsafe-eval` wird für pywebviews
+Bridge-Auswertung benötigt, nicht für Modellinhalte.
+
+## Fehlerbehebung
+
+| Symptom | Maßnahme |
+|---|---|
+| Fenster startet nicht / WebView2 fehlt | WebView2 Runtime prüfen; ganzes ZIP entpacken |
+| „UI fehlt“ aus dem Quellcode | `npm ci` und `npm run build` in `desktop` ausführen |
+| Nicht angemeldet | CLI-Anmeldung oder Copilot-berechtigten Tresor-Token prüfen |
+| „Copilot CLI fehlt“ beim Anmelden | CLI installieren und PATH prüfen; alternativ Tresor-Token verwenden |
+| Erster Lauf langsam | Stimmen/Runtime werden einmalig heruntergeladen; Speicher und Internet prüfen |
+| ONNX-DLL-Fehler | Python 3.12 x64 und gelockte Abhängigkeiten verwenden; kein Upgrade auf sherpa-onnx 2.x |
+| Abbruch braucht Zeit | Laufender Schritt endet kooperativ; beim Neustart Entwurf fortsetzen |
+| Handy erreicht PC nicht | Konkrete WLAN-IP, privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
+| QR schon verwendet | Freigabe stoppen und erneut starten |
+| Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
+
+## Entwicklung und Qualität
+
+```powershell
+Set-Location desktop
+uv run ruff check .
+uv run ruff format --check src tests
+uv run mypy
+uv run pytest
+npm run lint
+npm test
+npm run build
+uv run python -m carlearn_desktop --smoke
+```
+
+Tests ersetzen Copilot und Pipeline durch Fakes; ein HTTPS-Test nutzt ausschließlich
+Loopback und prüft Pairing, Authentifizierung und Paketdownload. Kein echter
+Modellzugriff in CI. `desktop-ci.yml` prüft Windows und lädt ein portables ZIP hoch.
+`--smoke` prüft auch die nativen gebündelten Imports ohne Anmeldung oder Kurslauf.
+Ein Rückwechsel auf das vorige portable ZIP verändert Nutzerdaten nicht.

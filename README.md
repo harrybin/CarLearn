@@ -10,6 +10,8 @@
 |---|---|
 | **App** | Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
 | **CarLearn Studio** | Python 3.12 (uv), läuft lokal auf dem PC: GitHub Copilot SDK, eigener Crawler, Pillow-Visuals, Offline-TTS (sherpa-onnx + Piper), MP3 mit LAME |
+| **PC-App** | [CarLearn Studio für Windows](docs/desktop.md): React + pywebview/WebView2, lokale Pipeline, Fortschritt, Entwürfe, Tresor-Anmeldung, Bibliothek und HTTPS-Kopplung |
+| **Hermes-Plugin** | Agent-Integration auf dem Raspberry Pi; Orchestrierung statt rechenintensiver Hörkursproduktion |
 | **Schnittstelle** | Lernpaket `.clpkg`: ZIP mit Manifest, MP3s, PNGs, Cues und Signatur ([Format](docs/package-format.md)) |
 | **Server-Dienste** | keine, außer dem KI-Modell über GitHub Copilot ([ADR 002](docs/adr/002-local-python-studio.md)) |
 
@@ -34,8 +36,21 @@ Voraussetzungen: JDK 21, Android SDK mit Platform 37, für Studio zusätzlich [u
 # Auf Gerät/Emulator installieren
 .\gradlew.bat :app:installDebug
 
-# CarLearn Studio (Gerüst, Pipeline folgt in M2)
+# CarLearn Studio (CLI)
 cd studio; uv sync; uv run carlearn-studio --help; uv run pytest
+```
+
+Für die benutzerfreundliche Kurserzeugung die [Windows-PC-App](docs/desktop.md)
+verwenden. Android spielt offline ab; Hermes automatisiert Agent-Aufgaben auf dem
+Pi. Lange TTS-Aufträge gehören auf den PC, nicht auf den Raspberry Pi.
+
+```powershell
+# Vom Repository-Stamm: Windows-PC-App
+Set-Location desktop
+npm ci
+npm run build
+uv sync --locked
+uv run carlearn-desktop
 ```
 
 Für den Test in Android Auto siehe die [DHU-Anleitung](docs/android-auto.md#test-mit-der-desktop-head-unit-dhu).
@@ -52,6 +67,7 @@ core/designsystem    Farben, Typografie (Atkinson Hyperlegible), Komponenten
 feature/library      Bibliothek
 feature/player       Player mit Visual-Sync
 studio/              CarLearn Studio (Python, uv)
+desktop/             Windows-PC-App (React, pywebview; nutzt studio/ als Bibliothek)
 tools/sample/        Generator für das Beispielpaket
 docs/                Plan, Architektur, ADRs, Design-Assets
 ```
@@ -59,6 +75,9 @@ docs/                Plan, Architektur, ADRs, Design-Assets
 ## Dokumentation
 
 [Projektplan](docs/plan.md) · [Architektur](docs/architecture.md) · [Content-Pipeline](docs/content-pipeline.md) · [Paketformat](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Datenschutz](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Mitwirken](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
+
+[Windows-PC-App: Installation und Bedienung](docs/desktop.md) ·
+[ADR 005: Desktop-Architektur](docs/adr/005-windows-desktop.md)
 
 ## Lizenzhinweise
 

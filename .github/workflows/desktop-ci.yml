@@ -1,0 +1,41 @@
+name: desktop-ci
+on:
+  push:
+    paths: ["desktop/**", "studio/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
+  pull_request:
+    paths: ["desktop/**", "studio/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+      - run: uv run ruff check .
+      - run: uv run ruff format --check src tests
+      - run: uv run mypy
+      - run: npm run lint
+      - run: uv run pytest
+      - run: npm test
+      - run: .\build.ps1
+      - uses: actions/upload-artifact@v5
+        with:
+          name: CarLearn-Studio-windows-x64
+          path: desktop/dist/CarLearn-Studio-windows-x64.zip
+          if-no-files-found: error

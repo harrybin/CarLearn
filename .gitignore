@@ -39,6 +39,7 @@ dist/
 node_modules/
 desktop/src/carlearn_desktop/web/
 *.spec
+desktop/*.log
 
 # OS
 .DS_Store
