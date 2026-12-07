@@ -4,7 +4,7 @@
 
 | Product | When to use? | Responsibility |
 |---|---|---|
-| Android app (`de.harrybin.carlearn`) | Learning on the phone and in Android Auto | Import packages, play offline, visuals and listening progress |
+| Android app (`harrybin.carlearn`) | Learning on the phone and in Android Auto | Import packages, play offline, visuals and listening progress |
 | Hermes agent plugin (Raspberry Pi) | Agent-driven automation | Orchestrate jobs; no hours-long local TTS on the Pi |
 | [Windows PC app CarLearn Studio](desktop.md) | Create courses in a user-friendly way and transfer them to the phone | React UI, secure Copilot sign-in, local Python worker, library, QR/HTTPS |
 

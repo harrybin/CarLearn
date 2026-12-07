@@ -22,7 +22,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "de.harrybin.carlearn"
+        applicationId = "harrybin.carlearn"
         minSdk = 26
         targetSdk = 36
         versionCode = ciVersionCode ?: 1
