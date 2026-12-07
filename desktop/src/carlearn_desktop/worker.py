@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import importlib
+import inspect
 import json
 import os
 import re
@@ -33,6 +34,8 @@ def result_event(result: Any) -> dict[str, object]:
         "sha256": result.sha256,
         "durationMs": result.duration_ms,
         "chapterCount": result.chapter_count,
+        "originalUrl": getattr(result, "original_url", None) or "",
+        "authoringNotes": getattr(result, "authoring_notes", None) or "",
     }
 
 
@@ -44,6 +47,14 @@ def emit_line(output: TextIO, event: dict[str, object]) -> None:
 def studio_pipeline() -> Any:
     """Bound dynamically so the desktop stays importable against Studio builds without identity support."""
     return importlib.import_module("carlearn_studio.pipeline")
+
+
+def supported(function: Any, values: dict[str, Any]) -> dict[str, Any]:
+    """Pass optional arguments only to Studio builds that know them."""
+    parameters = inspect.signature(function).parameters
+    if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()):
+        return dict(values)
+    return {key: value for key, value in values.items() if key in parameters}
 
 
 def run_identity_task(task: str, directory: Path | None) -> int:
@@ -60,9 +71,14 @@ def run_identity_task(task: str, directory: Path | None) -> int:
                     "officialTitle": identity.official_title,
                 }
             elif task == "retitle" and directory is not None:
+                retitle = studio_pipeline().retitle_package
+                extra = supported(retitle, {"source_url": request["sourceUrl"]} if request.get("sourceUrl") else {})
                 event = result_event(
-                    studio_pipeline().retitle_package(
-                        directory / "course.clpkg", title=request.get("title"), exam_code=request.get("examCode")
+                    retitle(
+                        directory / "course.clpkg",
+                        title=request.get("title"),
+                        exam_code=request.get("examCode"),
+                        **extra,
                     )
                 )
             else:
@@ -133,8 +149,12 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
 
             # Overrides are passed only when set; absent means "use the detected identity".
             overrides = {
-                key: request[name] for name, key in (("title", "title"), ("examCode", "exam_code")) if name in request
+                key: request[name]
+                for name, key in (("title", "title"), ("examCode", "exam_code"), ("instructions", "instructions"))
+                if name in request
             }
+            if "instructions" in overrides and "instructions" not in supported(build_package, overrides):
+                raise ValueError("Diese Studio-Version unterstützt noch keine Hinweise zur Erstellung")
             result = build_package(
                 request["url"],
                 request["language"],

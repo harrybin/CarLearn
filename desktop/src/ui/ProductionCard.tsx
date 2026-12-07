@@ -70,6 +70,11 @@ export function ProductionCard({
                     {label}
                 </p>
             ) : null}
+            {job?.instructions ? (
+                <p className="card-notes" title={job.instructions}>
+                    Hinweise: {job.instructions}
+                </p>
+            ) : null}
             <h2>
                 {job
                     ? (stageNames[job.stage] ?? job.stage)

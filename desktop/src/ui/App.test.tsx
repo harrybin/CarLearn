@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { activeCue, activeSegment, clampSeek, formatClock } from "./playback";
 import type { DesktopApi, Job, Snapshot } from "./bridge";
 import {
     chapterCounter,
@@ -64,6 +65,55 @@ function installBridge(snapshot = state) {
             officialTitle: "GitHub Actions",
         }),
         rename_course: vi.fn().mockResolvedValue({}),
+        open_source: vi.fn().mockResolvedValue(""),
+        preview_course: vi.fn().mockResolvedValue({
+            jobId: "a".repeat(32),
+            title: "GitHub Actions",
+            examCode: "GH-200",
+            language: "de",
+            cover: "data:image/png;base64,Y292ZXI=",
+            chapters: [
+                {
+                    id: "c1",
+                    title: "Einführung",
+                    durationMs: 60000,
+                    segments: [
+                        {
+                            id: "s1",
+                            text: "Erster Satz",
+                            startMs: 0,
+                            endMs: 30000,
+                        },
+                        {
+                            id: "s2",
+                            text: "Zweiter Satz",
+                            startMs: 30000,
+                            endMs: 60000,
+                        },
+                    ],
+                    keyTakeaways: ["Merke dir das"],
+                },
+                {
+                    id: "c2",
+                    title: "Workflows",
+                    durationMs: 1000,
+                    segments: [],
+                    keyTakeaways: [],
+                },
+            ],
+        }),
+        preview_chapter: vi.fn().mockResolvedValue({
+            id: "c1",
+            audio: "data:audio/mpeg;base64,SUQz",
+            cues: [{ visualId: "v1", startMs: 10000, endMs: 40000 }],
+            visuals: {
+                v1: {
+                    image: "data:image/png;base64,djE=",
+                    title: "Trigger",
+                    caption: "on: push",
+                },
+            },
+        }),
         send_to_phone: vi.fn().mockResolvedValue({ phonePaired: true }),
         forget_phone: vi.fn().mockResolvedValue(undefined),
     };
@@ -94,6 +144,7 @@ describe("desktop actions", () => {
             expect(api.start_build).toHaveBeenCalledWith(
                 "https://learn.microsoft.com/en-us/training/",
                 "en",
+                null,
                 null,
                 null,
             ),
@@ -142,6 +193,7 @@ describe("desktop actions", () => {
                 "de",
                 "Actions kompakt",
                 "",
+                null,
             ),
         );
     });
@@ -380,6 +432,7 @@ describe("background production and phone delivery", () => {
                 "a".repeat(32),
                 "Actions",
                 "GH-201",
+                null,
             ),
         );
         expect(api.start_build).not.toHaveBeenCalled();
@@ -424,6 +477,92 @@ describe("background production and phone delivery", () => {
     });
 });
 
+describe("authoring notes and original URL", () => {
+    it("passes authoring notes to the build and counts characters", async () => {
+        const api = installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.change(screen.getByLabelText("Microsoft-Learn-URL"), {
+            target: { value: "https://learn.microsoft.com/de-de/training/" },
+        });
+        const notes = screen.getByLabelText(
+            "Hinweise zur Erstellung (optional)",
+        ) as HTMLTextAreaElement;
+        expect(notes.maxLength).toBe(2000);
+        fireEvent.change(notes, { target: { value: "  Mehr Beispiele  " } });
+        expect(screen.getByText("18 / 2000")).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /Hörkurs erstellen/ }),
+        );
+        await waitFor(() =>
+            expect(api.start_build).toHaveBeenCalledWith(
+                "https://learn.microsoft.com/de-de/training/",
+                "de",
+                null,
+                null,
+                "Mehr Beispiele",
+            ),
+        );
+    });
+
+    it("opens the original and corrects it only with a valid https URL", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    status: "completed",
+                    stage: "completed",
+                    progress: 100,
+                    title: "GitHub Actions",
+                    url: "https://learn.microsoft.com/de-de/training/x/",
+                    instructions: "Mehr Beispiele",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        expect(screen.getByText("Mehr Beispiele")).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /Original öffnen/ }),
+        );
+        await waitFor(() =>
+            expect(api.open_source).toHaveBeenCalledWith("a".repeat(32)),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
+        const address = screen.getByLabelText("Original-Adresse");
+        for (const bad of ["ftp://example.com", "http://example.com/"]) {
+            fireEvent.change(address, { target: { value: bad } });
+            expect(
+                (
+                    screen.getByRole("button", {
+                        name: "Speichern",
+                    }) as HTMLButtonElement
+                ).disabled,
+            ).toBe(true);
+        }
+        expect(
+            (
+                screen.getByRole("button", {
+                    name: "Speichern",
+                }) as HTMLButtonElement
+            ).disabled,
+        ).toBe(true);
+        fireEvent.change(address, {
+            target: { value: "https://learn.microsoft.com/de-de/training/y/" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+        await waitFor(() =>
+            expect(api.rename_course).toHaveBeenCalledWith(
+                "a".repeat(32),
+                "GitHub Actions",
+                "",
+                "https://learn.microsoft.com/de-de/training/y/",
+            ),
+        );
+    });
+});
+
 describe("production helpers", () => {
     it("formats elapsed time and maps stage progress", () => {
         expect(formatElapsed(3_725_000)).toBe("1:02:05");
@@ -453,5 +592,90 @@ describe("production helpers", () => {
             ),
         ).toBe("2 von 8 Kapiteln fertig");
         expect(chapterCounter(job({ total: 0 }))).toBeUndefined();
+    });
+});
+
+describe("preview player", () => {
+    it("picks the active cue like the phone: half-open, latest start wins", () => {
+        const cues = [
+            { visualId: "a", startMs: 0, endMs: 5000 },
+            { visualId: "b", startMs: 2000, endMs: 4000 },
+        ];
+        expect(activeCue(cues, 1000)?.visualId).toBe("a");
+        expect(activeCue(cues, 3000)?.visualId).toBe("b");
+        expect(activeCue(cues, 4000)?.visualId).toBe("a");
+        expect(activeCue(cues, 5000)).toBeNull();
+        const segments = [{ id: "s1", text: "x", startMs: 0, endMs: 1000 }];
+        expect(activeSegment(segments, 999)).toBe("s1");
+        expect(activeSegment(segments, 1000)).toBeNull();
+        expect(clampSeek(-5, 100)).toBe(0);
+        expect(clampSeek(500, 100)).toBe(100);
+        expect(formatClock(65_000)).toBe("1:05");
+    });
+
+    it("plays a verified course from the library with chapters, visuals and transcript", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    status: "completed",
+                    stage: "completed",
+                    progress: 100,
+                    title: "GitHub Actions",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Anhören/ }));
+        expect(await screen.findByText("GH-200 · GitHub Actions")).toBeTruthy();
+        await waitFor(() =>
+            expect(api.preview_chapter).toHaveBeenCalledWith(
+                "a".repeat(32),
+                "c1",
+            ),
+        );
+        expect(await screen.findByAltText("Cover")).toBeTruthy();
+        const audio = document.querySelector("audio") as HTMLAudioElement;
+        audio.currentTime = 20;
+        fireEvent.timeUpdate(audio);
+        expect(await screen.findByAltText("Trigger")).toBeTruthy();
+        expect(screen.getByText("0:20 / 1:00")).toBeTruthy();
+        fireEvent.click(screen.getByLabelText(/Text einblenden/));
+        expect(screen.getByText("Erster Satz").className).toBe("active");
+        fireEvent.change(screen.getByRole("combobox"), {
+            target: { value: "1.5" },
+        });
+        expect(audio.playbackRate).toBe(1.5);
+        fireEvent.click(screen.getByRole("button", { name: /Workflows/ }));
+        await waitFor(() =>
+            expect(api.preview_chapter).toHaveBeenCalledWith(
+                "a".repeat(32),
+                "c2",
+            ),
+        );
+        fireEvent.click(screen.getByRole("button", { name: /Schließen/ }));
+        expect(screen.getByRole("button", { name: /Anhören/ })).toBeTruthy();
+    });
+
+    it("shows a verification error instead of playing", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({ status: "completed", stage: "completed", progress: 100 }),
+            ],
+        });
+        vi.mocked(api.preview_course).mockRejectedValue(
+            new Error("Signatur ungültig"),
+        );
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Anhören/ }));
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "Signatur ungültig",
+        );
+        expect(document.querySelector("audio")).toBeNull();
     });
 });

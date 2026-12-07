@@ -9,23 +9,28 @@ import sys
 import threading
 import time
 import uuid
+import webbrowser
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import psutil
 from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.state import signing_key
 
 from carlearn_desktop import credentials
 from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer
+from carlearn_desktop.preview import VerifiedPackage, chapter_media, outline
 from carlearn_desktop.worker import safe_message
 
 ACTIVE = {"running", "cancelling"}
 EXAM_CODE = re.compile(r"[A-Z]{2,5}-\d{2,4}")
 OUTBOX = {"waiting", "transferring", "sent"}
+MAX_INSTRUCTIONS = 2000
 
 
 def display_title(value: str) -> str:
@@ -52,6 +57,34 @@ def validate_exam_code(value: str | None) -> str | None:
     value = value.strip().upper()
     if value and not EXAM_CODE.fullmatch(value):
         raise ValueError("Prüfungscode im Format GH-200 oder AB-730 angeben (oder leer lassen)")
+    return value
+
+
+def validate_instructions(value: str | None) -> str:
+    """Free-text authoring hints for the AI; multi-line, no other control characters."""
+    if value is None:
+        return ""
+    value = value.replace("\r\n", "\n").strip()
+    if any((ord(char) < 32 and char not in "\n\t") or ord(char) == 127 for char in value):
+        raise ValueError("Die Hinweise dürfen keine Steuerzeichen enthalten")
+    if len(value) > MAX_INSTRUCTIONS:
+        raise ValueError(f"Die Hinweise dürfen höchstens {MAX_INSTRUCTIONS} Zeichen lang sein")
+    if "<<<" in value or ">>>" in value or re.search(r"<\s*/?\s*[A-Za-z!?]|```", value):
+        raise ValueError("Die Hinweise dürfen kein Markup, keinen Code und keine <<< / >>> enthalten")
+    return value
+
+
+def validate_source_url(value: str) -> str:
+    """Same rule as Studio `retitle_package` and the Android manifest parser: https only, plain characters."""
+    value = value.strip()
+    parsed = urlparse(value)
+    if (
+        len(value) > 2048
+        or parsed.scheme != "https"
+        or not parsed.hostname
+        or any(char.isspace() or ord(char) < 32 or ord(char) == 127 or char in "\"'<>\\`" for char in value)
+    ):
+        raise ValueError("Bitte eine gültige https-Adresse angeben")
     return value
 
 
@@ -211,10 +244,12 @@ class Controller:
         *,
         title: str | None = None,
         exam_code: str | None = None,
+        instructions: str | None = None,
         resume_id: str | None = None,
     ) -> dict[str, Any]:
         url, language = validate_request(url, language)
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
+        instructions = validate_instructions(instructions)
         with self._lock:
             if self._closing:
                 raise RuntimeError("App is closing")
@@ -238,6 +273,7 @@ class Controller:
                 self._jobs[job["id"]] = job
             if not resume_id:
                 job["titleOverride"], job["examCodeOverride"] = title, exam_code
+                job["instructions"] = instructions
                 if title:
                     job["title"] = title
                 if exam_code is not None:
@@ -247,6 +283,8 @@ class Controller:
                 request["title"] = job["titleOverride"]
             if job.get("examCodeOverride") is not None:
                 request["examCode"] = job["examCodeOverride"]
+            if job.get("instructions"):
+                request["instructions"] = job["instructions"]
             directory = self.jobs_root / job["id"]
             directory.mkdir(exist_ok=True)
             (directory / "cancel.request").unlink(missing_ok=True)
@@ -340,7 +378,13 @@ class Controller:
                 if job["status"] == "cancelling":
                     job.update(status="cancelled", message="Abgebrochen. Entwürfe bleiben zum Fortsetzen erhalten.")
                 elif code == 0 and result is not None and (self.jobs_root / job_id / "course.clpkg").is_file():
+                    original_url = str(result.pop("originalUrl", "") or "")
+                    notes = str(result.pop("authoringNotes", "") or "")
                     job.update(result)
+                    if original_url and not job.get("url"):
+                        job["url"] = original_url
+                    if notes and not job.get("instructions"):
+                        job["instructions"] = notes
                     job.update(status="completed", progress=100, stage="completed", message="Paket bereit")
                 else:
                     job.update(status="failed", message=failure or f"Worker beendet (Exit {code}); bitte fortsetzen.")
@@ -479,9 +523,12 @@ class Controller:
             "officialTitle": display_title(str(event.get("officialTitle") or "")),
         }
 
-    def rename_course(self, job_id: str, title: str | None, exam_code: str | None) -> dict[str, Any]:
+    def rename_course(
+        self, job_id: str, title: str | None, exam_code: str | None, source_url: str | None = None
+    ) -> dict[str, Any]:
         """Rewrite manifest and cover of a finished package in place; nothing is produced again."""
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
+        source_url = validate_source_url(source_url) if source_url else None
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] != "completed":
@@ -489,9 +536,13 @@ class Controller:
             if (job.get("delivery") or {}).get("state") == "transferring":
                 raise ValueError("Der Kurs wird gerade übertragen. Bitte danach umbenennen.")
         payload: dict[str, Any] = {"title": title, "examCode": exam_code}
+        if source_url:
+            payload["sourceUrl"] = source_url
         event = self._identity_task("retitle", payload, self.jobs_root / job_id)
         with self._lock:
             job = self._jobs[job_id]
+            if source_url:
+                job["url"] = source_url
             job.update(
                 title=display_title(str(event["title"])),
                 examCode=str(event.get("examCode") or ""),
@@ -505,6 +556,35 @@ class Controller:
             self._save(job)
             self._log(f"Umbenannt: {job['title']}")
             return job.copy()
+
+    def open_source(self, job_id: str, opener: Callable[[str], object] = webbrowser.open) -> str:
+        """Open a course's original page in the default browser; only stored, validated URLs."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not job.get("url"):
+                raise ValueError("Für diesen Kurs ist keine Original-Adresse gespeichert")
+            url = validate_source_url(str(job["url"]))
+        opener(url)
+        return url
+
+    def _verified_package(self, job_id: str) -> VerifiedPackage:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "completed":
+                raise ValueError("Nur fertige Hörkurse können abgespielt werden")
+        path = self.jobs_root / job_id / "course.clpkg"
+        if not path.is_file():
+            raise ValueError("Paketdatei fehlt")
+        return VerifiedPackage(path, signing_key(self.root).public_key())
+
+    def preview_course(self, job_id: str) -> dict[str, Any]:
+        """Verified outline of a finished package for the local preview player."""
+        with self._verified_package(job_id) as package:
+            return {"jobId": job_id, **outline(package)}
+
+    def preview_chapter(self, job_id: str, chapter_id: str) -> dict[str, Any]:
+        with self._verified_package(job_id) as package:
+            return chapter_media(package, chapter_id)
 
     def stop_pairing(self) -> None:
         with self._lock:
@@ -539,15 +619,31 @@ class Bridge:
         return self._controller.snapshot()
 
     def start_build(
-        self, url: str, language: str, title: str | None = None, exam_code: str | None = None
+        self,
+        url: str,
+        language: str,
+        title: str | None = None,
+        exam_code: str | None = None,
+        instructions: str | None = None,
     ) -> dict[str, Any]:
-        return self._controller.start(url, language, title=title, exam_code=exam_code)
+        return self._controller.start(url, language, title=title, exam_code=exam_code, instructions=instructions)
 
     def detect_course(self, url: str, language: str) -> dict[str, str]:
         return self._controller.detect_course(url, language)
 
-    def rename_course(self, job_id: str, title: str | None, exam_code: str | None) -> dict[str, Any]:
-        return self._controller.rename_course(job_id, title, exam_code)
+    def rename_course(
+        self, job_id: str, title: str | None, exam_code: str | None, source_url: str | None = None
+    ) -> dict[str, Any]:
+        return self._controller.rename_course(job_id, title, exam_code, source_url)
+
+    def open_source(self, job_id: str) -> str:
+        return self._controller.open_source(job_id)
+
+    def preview_course(self, job_id: str) -> dict[str, Any]:
+        return self._controller.preview_course(job_id)
+
+    def preview_chapter(self, job_id: str, chapter_id: str) -> dict[str, Any]:
+        return self._controller.preview_chapter(job_id, chapter_id)
 
     def send_to_phone(self, job_id: str) -> dict[str, Any]:
         return self._controller.send_to_phone(job_id)
