@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Derived from docs/design/logo-ai-original.svg (harrybin.de logo); 1280-unit source scaled into the 66dp safe zone. -->
-<!-- Monochrome: visor is cut out of the head (evenOdd); used for themed icons and the car notification icon. -->
+<!-- CarLearn icon: steering wheel with an audio wave in the hub. Source of truth: tools/brand/icons.py (keep geometry in sync). -->
+<!-- Monochrome: wave bars are cut out of the hub (evenOdd); used for themed icons and the Android Auto/notification icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateX="2.914" android:translateY="4.8" android:scaleX="0.082" android:scaleY="0.082">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M603,282h45v104h-45zM575,255a51,51 0 1,0 102,0a51,51 0 1,0 -102,0zM317,537h23v203h-23a57,57 0 0,1 -57,-57v-89a57,57 0 0,1 57,-57zM933,537h-23v203h23a57,57 0 0,0 57,-57v-89a57,57 0 0,0 -57,-57z" />
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M625,350c-208,0 -317,93 -317,296 0,201 107,299 317,299s317,-98 317,-299c0,-203 -109,-296 -317,-296zM511,443h228c109,0 166,57 166,179v41c0,104 -53,155 -163,155H507c-109,0 -161,-51 -161,-155v-41c0,-122 56,-179 165,-179z" />
-        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="37" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M535,520l-8,-8c-8,-7 -17,-7 -25,1l-74,70c-5,5 -8,12 -8,20v69q0,12 9,21l74,58c8,8 17,8 25,0l192,-237c8,-9 19,-9 28,-1l75,70c5,5 8,12 8,20v69q0,12 -9,21l-74,58c-8,8 -19,8 -27,0L536,519" />
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M513,590h13l-4,30h19l4,-30h12l-4,30h13v11h-15l-4,25h15v11h-17l-4,27h-12l4,-27h-19l-4,27h-12l4,-27h-15v-11h17l4,-25h-15v-11h17zM520,631l-4,25h19l4,-25z" />
-    </group>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54,28.5a25.5,25.5 0 1,0 0,51a25.5,25.5 0 1,0 0,-51zM54,35.5a18.5,18.5 0 1,1 0,37a18.5,18.5 0 1,1 0,-37z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M33,51h5v6h-5zM70,51h5v6h-5zM50.5,64h7v12h-7z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M48,43h12a11,11 0 0,1 0,22h-12a11,11 0 0,1 0,-22zM44.6,52.5a1.4,1.4 0 0,1 2.8,0v3a1.4,1.4 0 0,1 -2.8,0zM48.6,50a1.4,1.4 0 0,1 2.8,0v8a1.4,1.4 0 0,1 -2.8,0zM52.6,47.5a1.4,1.4 0 0,1 2.8,0v13a1.4,1.4 0 0,1 -2.8,0zM56.6,50a1.4,1.4 0 0,1 2.8,0v8a1.4,1.4 0 0,1 -2.8,0zM60.6,52.5a1.4,1.4 0 0,1 2.8,0v3a1.4,1.4 0 0,1 -2.8,0z" />
 </vector>
