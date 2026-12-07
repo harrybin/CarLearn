@@ -73,12 +73,75 @@ def test_selfcheck_reports_bundled_lexicon(capsys: pytest.CaptureFixture[str]) -
 
 
 def test_selfcheck_fails_without_lexicon(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    def missing() -> dict[str, str]:
-        raise FileNotFoundError("lexicon.de.yaml")
+    def missing(language: str = "de") -> dict[str, str]:
+        raise FileNotFoundError(f"lexicon.{language}.yaml")
 
     monkeypatch.setattr("carlearn_studio.media._lexicon", missing)
-    assert main(["selfcheck"]) == 1
+    assert main(["--lang", "en", "selfcheck"]) == 1
     assert "lexicon unavailable" in capsys.readouterr().err
+    assert main(["--lang", "de", "selfcheck"]) == 1
+    assert "Lexikon nicht verfügbar" in capsys.readouterr().err
+
+
+def test_selfcheck_covers_both_lexicons(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["selfcheck"]) == 0
+    out = capsys.readouterr().out
+    assert '"lexicons": {"de": ' in out
+    assert '"en": ' in out
+
+
+@pytest.mark.parametrize(
+    ("argv", "env", "system", "expected"),
+    [
+        (["--lang", "en"], "de", "de", "error: URL not allowed"),
+        ([], "en", "de", "error: URL not allowed"),
+        ([], None, "English_United States", "error: URL not allowed"),
+        ([], None, "de_DE", "Fehler: URL nicht erlaubt"),
+        ([], None, None, "Fehler: URL nicht erlaubt"),
+    ],
+)
+def test_cli_messages_follow_lang_env_then_os_locale(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    env: str | None,
+    system: str | None,
+    expected: str,
+) -> None:
+    if env is None:
+        monkeypatch.delenv("CARLEARN_STUDIO_UI_LANGUAGE", raising=False)
+    else:
+        monkeypatch.setenv("CARLEARN_STUDIO_UI_LANGUAGE", env)
+    monkeypatch.delenv("LANG", raising=False)
+    monkeypatch.setattr("carlearn_studio.messages.locale.getlocale", lambda: (system, None))
+    assert main([*argv, "build", "https://example.com/"]) == EXIT_USAGE
+    assert expected in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("url", "flag", "expected"),
+    [
+        ("https://learn.microsoft.com/training/paths/x/", None, "en"),
+        ("https://learn.microsoft.com/de-de/training/paths/x/", None, "de"),
+        ("https://learn.microsoft.com/fr-fr/training/paths/x/", None, "en"),
+        ("https://learn.microsoft.com/en-us/training/paths/x/", "de", "de"),
+    ],
+)
+def test_course_language_defaults_to_source_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, url: str, flag: str | None, expected: str
+) -> None:
+    seen: list[str] = []
+
+    def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
+        seen.append(language)
+        path = out_dir / "course.clpkg"
+        path.write_bytes(b"package")
+        return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
+
+    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    args = ["build", url, "-o", str(tmp_path / "c.clpkg")] + (["--language", flag] if flag else [])
+    assert main(args) == 0
+    assert seen == [expected]
 
 
 def test_build_and_retitle_pass_identity_overrides(

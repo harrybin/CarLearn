@@ -37,7 +37,7 @@ jobs:
       - run: uv sync --locked
       - name: PyInstaller one-file EXE
         # Data files are not collected automatically; the German TTS lexicon must be bundled explicitly.
-        run: uv run --with pyinstaller pyinstaller --onefile --name carlearn-studio --paths src --add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio" src/carlearn_studio/cli.py
+        run: uv run --with pyinstaller pyinstaller --onefile --name carlearn-studio --paths src --add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio" --add-data "src/carlearn_studio/lexicon.en.yaml:carlearn_studio" src/carlearn_studio/cli.py
       - name: Smoke-check bundled resources in the built EXE
         run: ./dist/carlearn-studio.exe selfcheck
       - uses: actions/upload-artifact@v5

@@ -17,7 +17,14 @@ from filelock import FileLock
 from mutagen import id3, mp3
 
 from carlearn_studio import media
-from carlearn_studio.media import VoiceAudio, normalize_german, normalize_loudness, resample, synthesize_chapter
+from carlearn_studio.media import (
+    VoiceAudio,
+    normalize_german,
+    normalize_loudness,
+    normalize_speech,
+    resample,
+    synthesize_chapter,
+)
 from carlearn_studio.models import ChapterDraft
 
 
@@ -362,3 +369,8 @@ def test_windows_runtime_preloads_packaged_dll_not_path(tmp_path: Path, monkeypa
     monkeypatch.setattr(ctypes, "WinDLL", lambda path: loads.append(path), raising=False)
     media._preload_windows_runtime()
     assert loads == [str(tmp_path / "onnxruntime" / "capi" / "onnxruntime.dll")]
+
+
+def test_english_normalization_uses_english_lexicon() -> None:
+    assert normalize_speech("AI, e.g. 20% via API", "en") == "AI, for example 20 percent via API"
+    assert normalize_speech("KI 20%", "de") == normalize_german("KI 20%")

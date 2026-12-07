@@ -37,8 +37,12 @@ never as a successful result.
 The backward-compatible optional keyword `model="auto"` sets the Copilot model ID;
 CLI (`--model`) and the app selection pass it through unchanged.
 `detect_language(url)` returns the language code of an explicit Learn locale
-(e.g. `de` or `en`) or `None`; an unknown language must be selected
-for the job. For now, speech synthesis supports German and English.
+(e.g. `de` or `en`) or `None`. The course language is a separate choice per job
+(CLI `--language`, API/job JSON `language`, app form) and is stored in the manifest.
+If it is omitted, `default_course_language(url)` uses the source page language:
+the Learn locale in the URL if it is supported, otherwise `en` (the Learn default).
+For now, speech synthesis supports German and English; each has its own
+pronunciation lexicon (`lexicon.de.yaml`, `lexicon.en.yaml`).
 Foreign domains remain blocked by the allowlist. `SourceAdapter`
 in `carlearn_studio.crawler` is the extension point for further vetted
 source adapters; currently only Microsoft Learn is enabled.
@@ -47,9 +51,11 @@ source adapters; currently only Microsoft Learn is enabled.
 
 `stage` (`crawl`, `structure`, `media`, `completed`) and `message_key` are
 stable keys for evaluation; `message` is pure display text. It is generated in
-the UI language: keyword `ui_language="de"|"en"`, CLI `--ui-language`,
-otherwise the environment variable `CARLEARN_STUDIO_UI_LANGUAGE` (e.g. `en-US`),
-with German as default and fallback. `params` contains the placeholders (`completed`,
+the UI language: keyword `ui_language="de"|"en"`, otherwise the environment variable
+`CARLEARN_STUDIO_UI_LANGUAGE` (e.g. `en-US`), with German as default and fallback.
+The CLI selects its message language with the global `--lang de|en`
+(`build --ui-language` is an alias), then the environment variable, then the
+operating-system locale, then German. `params` contains the placeholders (`completed`,
 `total`, possibly `count`, `title`), so that clients can build their own translations.
 From the end of the crawl, `params` additionally contains `course` (course title)
 and `examCode`; `media.start` and `media.chapter` carry in `title` the chapter
@@ -286,13 +292,13 @@ Python runtime dependency is limited to Windows.
 ## Packaged EXE (PyInstaller)
 
 PyInstaller does not collect data files automatically. `release-studio.yml` therefore bundles
-`lexicon.de.yaml` explicitly via
-`--add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio"`. Without the
-lexicon, every German course aborts in the TTS phase. Anyone embedding Studio
-themselves (e.g. the PC app) must ship the same file under `carlearn_studio/`.
+`lexicon.de.yaml` and `lexicon.en.yaml` explicitly via
+`--add-data "src/carlearn_studio/lexicon.<lang>.yaml:carlearn_studio"`. Without a
+lexicon, every course in that language aborts in the TTS phase. Anyone embedding Studio
+themselves (e.g. the PC app) must ship the same files under `carlearn_studio/`.
 
 `carlearn-studio selfcheck` checks the bundled resources and prints
-`{"version": …, "lexiconEntries": …}`; if the lexicon is missing, it exits with
+`{"version": …, "lexiconEntries": …, "lexicons": {"de": …, "en": …}}`; if a lexicon is missing, it exits with
 exit code 1. The release workflow runs the check against the built EXE.
 Verified locally: without `--add-data` exit 1 (`_MEI…\carlearn_studio\lexicon.de.yaml`
 missing), with `--add-data` exit 0 with 13 entries.

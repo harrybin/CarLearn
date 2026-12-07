@@ -13,6 +13,15 @@ def detect_language(url: str) -> str | None:
     return locale[1].lower() if locale else None
 
 
+SOURCE_DEFAULT_LANGUAGE = "en"
+
+
+def default_course_language(url: str) -> str:
+    """Course language of the source page: its locale segment, else Learn's default locale (en-us)."""
+    detected = detect_language(url)
+    return detected if detected in {"de", "en"} else SOURCE_DEFAULT_LANGUAGE
+
+
 def validate_language(language: str) -> str:
     language = language.lower()
     if language not in {"de", "en"}:

@@ -29,7 +29,7 @@ from cryptography.x509.oid import NameOID
 
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.crawler import LearnCrawler
-from carlearn_studio.language import detect_language, validate_language
+from carlearn_studio.language import default_course_language, validate_language
 from carlearn_studio.models import normalize_instructions
 from carlearn_studio.packaging import protect_private_file, validate_identity
 from carlearn_studio.pipeline import ProgressEvent, build_package
@@ -350,7 +350,7 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                     raise ValueError("Invalid request size")
                 body = json.loads(self.rfile.read(length))
                 url = body.get("url")
-                language = body.get("language") or (detect_language(url) if isinstance(url, str) else None)
+                language = body.get("language") or (default_course_language(url) if isinstance(url, str) else None)
                 if not isinstance(url, str) or not isinstance(language, str):
                     raise ValueError("URL and an explicit or detectable language are required")
                 if self.path == "/preview":

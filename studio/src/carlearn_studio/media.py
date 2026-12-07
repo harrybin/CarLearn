@@ -117,22 +117,37 @@ class ChapterAudio:
     duration_ms: int
 
 
-def _lexicon() -> dict[str, str]:
-    data: object = yaml.safe_load(Path(__file__).with_name("lexicon.de.yaml").read_text(encoding="utf-8"))
+LEXICONS = {"de": "lexicon.de.yaml", "en": "lexicon.en.yaml"}
+_PERCENT = {"de": "Prozent", "en": "percent"}
+
+
+def _speech_language(language: str) -> str:
+    return "de" if language in {"de", "de-DE"} else "en"
+
+
+def _lexicon(language: str = "de") -> dict[str, str]:
+    name = LEXICONS[_speech_language(language)]
+    data: object = yaml.safe_load(Path(__file__).with_name(name).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
-        raise ValueError("Invalid German pronunciation lexicon")
+        raise ValueError(f"Invalid pronunciation lexicon {name}")
     return dict(data)
 
 
-def lexicon_entries() -> int:
-    return len(_lexicon())
+def lexicon_entries(language: str = "de") -> int:
+    return len(_lexicon(language))
+
+
+def normalize_speech(text: str, language: str) -> str:
+    """Own text normalization before TTS: lexicon expansions and percent signs in the speech language."""
+    language = _speech_language(language)
+    for term, pronunciation in sorted(_lexicon(language).items(), key=lambda item: -len(item[0])):
+        text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", pronunciation, text)
+    text = re.sub(r"(\d)\s*%", r"\1 " + _PERCENT[language], text)
+    return " ".join(text.split())
 
 
 def normalize_german(text: str) -> str:
-    for term, pronunciation in sorted(_lexicon().items(), key=lambda item: -len(item[0])):
-        text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", pronunciation, text)
-    text = re.sub(r"(\d)\s*%", r"\1 Prozent", text)
-    return " ".join(text.split())
+    return normalize_speech(text, "de")
 
 
 def resample(samples: Samples, source_rate: int, target_rate: int = OUT_RATE) -> Samples:
@@ -211,7 +226,7 @@ def synthesize_chapter(
     for segment in chapter.segments:
         if cancel is not None and cancel.is_set():
             raise InterruptedError("Package generation cancelled")
-        text = normalize_german(segment.text) if language in {"de", "de-DE"} else " ".join(segment.text.split())
+        text = normalize_speech(segment.text, language)
         audio = voice.generate(text)
         speech = resample(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate)
         if len(speech) < OUT_RATE // 1000:
@@ -242,7 +257,7 @@ def cached_synthesize_chapter(
             "chapter": chapter.model_dump(),
             "language": language,
             "voice": _model(language).sha256,
-            "lexicon": _lexicon() if language in {"de", "de-DE"} else {},
+            "lexicon": _lexicon(language),
             "format": [OUT_RATE, PAUSE_MS, MP3_DELAY_SAMPLES, 1],
         },
         sort_keys=True,

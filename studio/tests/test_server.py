@@ -91,8 +91,12 @@ def test_http_auth_pairing_and_invalid_job(tmp_path: Path) -> None:
         assert b"400" in request(
             service, "/jobs", token=service.access_token, body={"url": "https://evil.example/", "language": "de"}
         )
+        assert b"400" in request(service, "/jobs", token=service.access_token, body={"url": 42})
         assert b"400" in request(
-            service, "/jobs", token=service.access_token, body={"url": "https://learn.microsoft.com/x"}
+            service,
+            "/jobs",
+            token=service.access_token,
+            body={"url": "https://learn.microsoft.com/x", "language": "fr"},
         )
     finally:
         service.close()
