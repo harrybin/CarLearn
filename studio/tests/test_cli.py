@@ -65,3 +65,17 @@ def test_serve_uses_local_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("carlearn_studio.cli.serve", lambda host, port: called.append((host, port)))
     assert main(["serve"]) == 0
     assert called == [("127.0.0.1", 8765)]
+
+
+def test_selfcheck_reports_bundled_lexicon(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["selfcheck"]) == 0
+    assert '"lexiconEntries": ' in capsys.readouterr().out
+
+
+def test_selfcheck_fails_without_lexicon(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def missing() -> dict[str, str]:
+        raise FileNotFoundError("lexicon.de.yaml")
+
+    monkeypatch.setattr("carlearn_studio.media._lexicon", missing)
+    assert main(["selfcheck"]) == 1
+    assert "lexicon unavailable" in capsys.readouterr().err
