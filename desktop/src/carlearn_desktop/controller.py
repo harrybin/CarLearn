@@ -19,10 +19,12 @@ from urllib.parse import urlparse
 
 import psutil
 from carlearn_studio.allowlist import is_allowed_url
+from carlearn_studio.state import signing_key
 
 from carlearn_desktop import credentials
 from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer
+from carlearn_desktop.preview import VerifiedPackage, chapter_media, outline
 from carlearn_desktop.worker import safe_message
 
 ACTIVE = {"running", "cancelling"}
@@ -565,6 +567,25 @@ class Controller:
         opener(url)
         return url
 
+    def _verified_package(self, job_id: str) -> VerifiedPackage:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "completed":
+                raise ValueError("Nur fertige Hörkurse können abgespielt werden")
+        path = self.jobs_root / job_id / "course.clpkg"
+        if not path.is_file():
+            raise ValueError("Paketdatei fehlt")
+        return VerifiedPackage(path, signing_key(self.root).public_key())
+
+    def preview_course(self, job_id: str) -> dict[str, Any]:
+        """Verified outline of a finished package for the local preview player."""
+        with self._verified_package(job_id) as package:
+            return {"jobId": job_id, **outline(package)}
+
+    def preview_chapter(self, job_id: str, chapter_id: str) -> dict[str, Any]:
+        with self._verified_package(job_id) as package:
+            return chapter_media(package, chapter_id)
+
     def stop_pairing(self) -> None:
         with self._lock:
             if self._pairing:
@@ -617,6 +638,12 @@ class Bridge:
 
     def open_source(self, job_id: str) -> str:
         return self._controller.open_source(job_id)
+
+    def preview_course(self, job_id: str) -> dict[str, Any]:
+        return self._controller.preview_course(job_id)
+
+    def preview_chapter(self, job_id: str, chapter_id: str) -> dict[str, Any]:
+        return self._controller.preview_chapter(job_id, chapter_id)
 
     def send_to_phone(self, job_id: str) -> dict[str, Any]:
         return self._controller.send_to_phone(job_id)

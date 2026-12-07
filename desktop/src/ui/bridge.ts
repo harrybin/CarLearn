@@ -1,3 +1,4 @@
+import type { ChapterMedia, PreviewCourse } from "./playback";
 export type Job = {
     id: string;
     url: string;
@@ -78,6 +79,8 @@ export interface DesktopApi {
         sourceUrl: string | null,
     ): Promise<Job>;
     open_source(id: string): Promise<string>;
+    preview_course(id: string): Promise<PreviewCourse>;
+    preview_chapter(id: string, chapterId: string): Promise<ChapterMedia>;
     send_to_phone(id: string): Promise<{ phonePaired: boolean }>;
     forget_phone(): Promise<void>;
     cancel_build(id: string): Promise<void>;

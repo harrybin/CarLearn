@@ -150,6 +150,31 @@ und kann korrigiert werden (nur `http(s)://` mit Hostname, höchstens 2048
 Zeichen). Die Korrektur gilt für **Original öffnen** in der PC-App; das Paket
 behält die beim Erzeugen gespeicherte `originalUrl`.
 
+### Vorschau-Player (Anhören)
+
+**Anhören ▶** auf einer fertigen Karte öffnet den Kurs zum Probehören, bevor er
+aufs Handy geht:
+
+- Kapitelliste links, Wechsel per Klick; am Kapitelende geht es automatisch weiter.
+- Abspielen/Pause, ±15 s, Positionsregler und Tempo 0,75×–2×.
+- Visuals laufen synchron zu `cues.json` mit derselben Regel wie auf dem Handy
+  (halboffene Bereiche, bei Überlappung gewinnt der später beginnende Cue). Vor
+  dem ersten Cue erscheint das Cover.
+- **Text einblenden** zeigt das Transkript (Segmente) mit hervorgehobener
+  aktueller Stelle; Klick auf einen Absatz springt dorthin. Darunter stehen die
+  Kernaussagen.
+
+Sicherheit: Vor dem Abspielen prüft die App die Ed25519-Signatur des Manifests
+gegen den eigenen Studio-Schlüssel, danach jede gelesene Datei gegen ihre
+SHA-256 aus dem Manifest. Medienpfade sind auf `mp3/png/webp/jpg` beschränkt,
+Texte mit Markup werden abgelehnt. Es wird nichts entpackt und nichts über das
+Netz ausgeliefert: Audio und Bilder gehen als `data:`-URLs direkt an die
+Oberfläche (CSP `media-src data:`). Fremde oder veränderte Pakete zeigen eine
+Fehlermeldung statt abzuspielen.
+
+Folgevorschlag (noch nicht umgesetzt): auffällige Stellen mit Zeitmarke
+markieren und ein einzelnes Kapitel gezielt neu erzeugen.
+
 ### An Handy senden
 
 1. PC und Handy in dasselbe **private WLAN** bringen.
@@ -266,6 +291,7 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | Prüfungscode wird abgelehnt | Format wie `GH-200`; oder Feld leeren |
 | Hinweise werden abgelehnt | Höchstens 2000 Zeichen, nur Text: kein HTML/Markup, keine Code-Blöcke, kein `<<<`/`>>>` |
 | „Original öffnen“ fehlt | Ältere Aufträge ohne gespeicherte URL; unter **Umbenennen** eine `https://`-Adresse eintragen |
+| Anhören meldet „Signatur ungültig“ | Paket wurde verändert oder mit einem anderen Datenordner/Schlüssel erzeugt; Kurs neu erzeugen |
 | Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
 
 ## Entwicklung und Qualität

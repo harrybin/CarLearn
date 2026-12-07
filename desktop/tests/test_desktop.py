@@ -729,3 +729,104 @@ def test_result_event_carries_original_url_and_notes() -> None:
     event = worker.result_event(result)
     assert event["originalUrl"] == URL
     assert event["authoringNotes"] == "Mehr Beispiele"
+
+
+def _preview_package(
+    path: Path, key: Any, *, cue_end: int = 2000, text: str = "Hallo Welt", tamper: bool = False
+) -> None:
+    import base64
+    import hashlib
+    import zipfile
+
+    media = {"audio/c1.mp3": b"ID3fake-mp3", "visuals/v1.png": b"\x89PNGfake", "cover.png": b"\x89PNGcover"}
+    cues = json.dumps({"chapters": {"c1": [{"visualId": "v1", "startMs": 0, "endMs": cue_end}]}}).encode()
+    files = {name: hashlib.sha256(data).hexdigest() for name, data in {**media, "cues.json": cues}.items()}
+    manifest = {
+        "formatVersion": 1,
+        "title": "Actions",
+        "examCode": "GH-200",
+        "language": "de",
+        "cover": "cover.png",
+        "chapters": [
+            {
+                "id": "c1",
+                "title": "Einführung",
+                "audio": "audio/c1.mp3",
+                "durationMs": 3000,
+                "segments": [{"id": "s1", "text": text, "startMs": 0, "endMs": 3000}],
+                "keyTakeaways": ["Merke"],
+            }
+        ],
+        "visuals": [{"id": "v1", "kind": "concept", "title": "Bild", "image": "visuals/v1.png", "caption": "Text"}],
+        "files": files,
+    }
+    manifest_bytes = json.dumps(manifest).encode()
+    signature = base64.b64encode(key.sign(hashlib.sha256(manifest_bytes).digest()))
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", manifest_bytes)
+        archive.writestr("signature.ed25519", signature)
+        archive.writestr("cues.json", cues)
+        for name, data in media.items():
+            archive.writestr(name, b"evil" if tamper and name.endswith(".mp3") else data)
+
+
+def _preview_controller(tmp_path: Path, **package: Any) -> tuple[Controller, str]:
+    from carlearn_studio.state import signing_key
+
+    controller_root = tmp_path
+    job_id = _completed_job(controller_root)
+    _preview_package(
+        controller_root / "desktop-jobs" / job_id / "course.clpkg", signing_key(controller_root), **package
+    )
+    return Controller(controller_root), job_id
+
+
+def test_preview_returns_verified_outline_and_chapter_media(tmp_path: Path) -> None:
+    controller, job_id = _preview_controller(tmp_path)
+    course = Bridge(controller).preview_course(job_id)
+    assert course["title"] == "Actions"
+    assert course["examCode"] == "GH-200"
+    assert course["cover"].startswith("data:image/png;base64,")
+    assert course["chapters"][0]["segments"][0]["text"] == "Hallo Welt"
+    media = controller.preview_chapter(job_id, "c1")
+    assert media["audio"].startswith("data:audio/mpeg;base64,")
+    assert media["cues"] == [{"visualId": "v1", "startMs": 0, "endMs": 2000}]
+    assert media["visuals"]["v1"]["caption"] == "Text"
+
+
+def test_preview_rejects_tampered_foreign_and_invalid_packages(tmp_path: Path) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    controller, job_id = _preview_controller(tmp_path / "tamper", tamper=True)
+    controller.preview_course(job_id)
+    with pytest.raises(ValueError, match="Prüfsumme"):
+        controller.preview_chapter(job_id, "c1")
+
+    controller, job_id = _preview_controller(tmp_path / "cue", cue_end=9000)
+    with pytest.raises(ValueError, match="außerhalb"):
+        controller.preview_chapter(job_id, "c1")
+
+    controller, job_id = _preview_controller(tmp_path / "markup", text="<script>x</script>")
+    with pytest.raises(ValueError, match="ungültigen Text"):
+        controller.preview_course(job_id)
+    with pytest.raises(ValueError, match="Kapitel-ID"):
+        controller.preview_chapter(job_id, "../c1")
+
+    root = tmp_path / "foreign"
+    job_id = _completed_job(root)
+    _preview_package(root / "desktop-jobs" / job_id / "course.clpkg", Ed25519PrivateKey.generate())
+    with pytest.raises(ValueError, match="Signatur"):
+        Controller(root).preview_course(job_id)
+
+
+def test_preview_media_path_whitelist(tmp_path: Path) -> None:
+    from carlearn_studio.state import signing_key
+
+    from carlearn_desktop.preview import PreviewError, VerifiedPackage
+
+    path = tmp_path / "p.clpkg"
+    _preview_package(path, signing_key(tmp_path))
+    with VerifiedPackage(path, signing_key(tmp_path).public_key()) as package:
+        for name in ("../x.png", "manifest.json", "a/b.svg", "/abs.png"):
+            with pytest.raises(PreviewError):
+                package.data_url(name)

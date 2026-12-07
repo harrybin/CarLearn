@@ -15,6 +15,7 @@ import {
 } from "./bridge";
 import logo from "./assets/carlearn.svg";
 import { ProductionCard } from "./ProductionCard";
+import { Player } from "./Player";
 
 type Tab = "studio" | "library" | "pairing" | "settings";
 const tabs: { id: Tab; label: string; icon: string }[] = [
@@ -50,6 +51,7 @@ export function App() {
     const [instructions, setInstructions] = useState("");
     const [identityFor, setIdentityFor] = useState("");
     const [detecting, setDetecting] = useState(false);
+    const [previewing, setPreviewing] = useState("");
     const [renaming, setRenaming] = useState<{
         id: string;
         title: string;
@@ -493,7 +495,14 @@ export function App() {
                     </>
                 ) : null}
 
-                {tab === "library" ? (
+                {tab === "library" && previewing ? (
+                    <Player
+                        key={previewing}
+                        jobId={previewing}
+                        onClose={() => setPreviewing("")}
+                    />
+                ) : null}
+                {tab === "library" && !previewing ? (
                     <>
                         <section className="section-head">
                             <div>
@@ -758,6 +767,15 @@ export function App() {
                                                     }
                                                 >
                                                     Umbenennen
+                                                </button>
+                                                <button
+                                                    className="secondary"
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        setPreviewing(job.id)
+                                                    }
+                                                >
+                                                    Anhören ▶
                                                 </button>
                                             </div>
                                         )}
