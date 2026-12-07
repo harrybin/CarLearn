@@ -2,17 +2,21 @@
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
 @dataclass(frozen=True)
 class ProgressEvent:
+    """`stage` and `message_key` are stable identifiers; `message` is rendered in the UI language."""
+
     stage: str
     progress: int
     message: str
     completed: int = 0
     total: int = 0
+    message_key: str = ""
+    params: dict[str, str | int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -33,7 +37,8 @@ def build_package(
     progress: Callable[[ProgressEvent], None] | None = None,
     cancel: threading.Event | None = None,
     model: str = "auto",
+    ui_language: str | None = None,
 ) -> BuildResult:
     from carlearn_studio.builder import run_build
 
-    return run_build(url, language, out_dir, progress=progress, cancel=cancel, model=model)
+    return run_build(url, language, out_dir, progress=progress, cancel=cancel, model=model, ui_language=ui_language)

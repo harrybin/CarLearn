@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from carlearn_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
 from carlearn_studio.crawler import CourseSource, LearnCrawler
 from carlearn_studio.language import validate_language
+from carlearn_studio.messages import localize, resolve_ui_language
 from carlearn_studio.models import ChapterDraft
 from carlearn_studio.packaging import build_package as package_media
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
@@ -39,26 +40,29 @@ def run_build(
     progress: Callable[[ProgressEvent], None] | None = None,
     cancel: threading.Event | None = None,
     model: str = "auto",
+    ui_language: str | None = None,
 ) -> BuildResult:
     language = validate_language(language)
+    ui = resolve_ui_language(ui_language)
     out_dir.mkdir(parents=True, exist_ok=True)
     root = state_directory()
 
-    def report(stage: str, percentage: int, message: str, completed: int = 0, total: int = 0) -> None:
+    def report(stage: str, percentage: int, key: str, completed: int = 0, total: int = 0, **params: str | int) -> None:
         if cancel is not None and cancel.is_set():
             raise RuntimeError("Build cancelled")
         if progress is not None:
-            progress(ProgressEvent(stage, percentage, message, completed, total))
+            values: dict[str, str | int] = {"completed": completed, "total": total, **params}
+            progress(ProgressEvent(stage, percentage, localize(key, ui, values), completed, total, key, values))
 
     async def create_drafts() -> tuple[CourseSource, list[ChapterDraft]]:
         async with CopilotClient() as client:
             status = await client.get_auth_status()
             if not status.isAuthenticated:
                 raise RuntimeError(f"Copilot authentication failed: {status.statusMessage}")
-            report("crawl", 1, "Discovering Microsoft Learn units")
+            report("crawl", 1, "crawl.discovering")
             with httpx.Client(timeout=60) as http:
                 source = await asyncio.to_thread(LearnCrawler(http, language=language).crawl, url)
-            report("structure", 10, f"{len(source.units)} units discovered", total=len(source.units))
+            report("structure", 10, "structure.discovered", total=len(source.units), count=len(source.units))
             cache = root / "drafts"
             cache.mkdir(exist_ok=True)
             ai = StudioCopilot(client, model=model)
@@ -88,7 +92,12 @@ def run_build(
                 path = cache / (hashlib.sha256(material.encode()).hexdigest() + ".json")
                 async with semaphore:
                     report(
-                        "structure", 10 + completed * 40 // len(source.units), unit.title, completed, len(source.units)
+                        "structure",
+                        10 + completed * 40 // len(source.units),
+                        "structure.chapter",
+                        completed,
+                        len(source.units),
+                        title=unit.title,
                     )
                     if path.exists():
                         draft = ChapterDraft.model_validate_json(path.read_text(encoding="utf-8"))
@@ -99,7 +108,12 @@ def run_build(
                         temporary.replace(path)
                     completed += 1
                     report(
-                        "structure", 10 + completed * 40 // len(source.units), unit.title, completed, len(source.units)
+                        "structure",
+                        10 + completed * 40 // len(source.units),
+                        "structure.chapter",
+                        completed,
+                        len(source.units),
+                        title=unit.title,
                     )
                     return draft
 
@@ -107,10 +121,10 @@ def run_build(
             return source, list(drafts)
 
     source, drafts = asyncio.run(create_drafts())
-    report("media", 50, "Synthesizing offline speech and rendering visuals", total=len(drafts))
+    report("media", 50, "media.start", total=len(drafts))
 
     def media_progress(completed: int, total: int) -> None:
-        report("media", 50 + completed * 49 // total, f"Chapter {completed}/{total}", completed, total)
+        report("media", 50 + completed * 49 // total, "media.chapter", completed, total)
 
     path = package_media(
         source.url,
@@ -127,7 +141,7 @@ def run_build(
         metadata = PackageMetadata.model_validate_json(archive.read("manifest.json"))
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    report("completed", 100, metadata.title, len(drafts), len(drafts))
+    report("completed", 100, "completed", len(drafts), len(drafts), title=metadata.title)
     return BuildResult(
         path,
         digest,

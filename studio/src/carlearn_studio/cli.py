@@ -29,6 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("-o", "--output", default="course.clpkg", help="output package path")
     build.add_argument("--language", choices=["de", "en"], help="speech and source language")
     build.add_argument("--model", default="auto", help="Copilot model ID (default: auto)")
+    build.add_argument(
+        "--ui-language",
+        choices=["de", "en"],
+        help="progress text language (default: CARLEARN_STUDIO_UI_LANGUAGE or de)",
+    )
 
     server = sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
     server.add_argument("--host", default="127.0.0.1", help="specific private LAN IPv4 address")
@@ -73,7 +78,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             language = validate_language(language)
             output = Path(args.output).resolve()
-            result = build_package(args.url, language, output.parent, progress=report_progress, model=args.model)
+            result = build_package(
+                args.url,
+                language,
+                output.parent,
+                progress=report_progress,
+                model=args.model,
+                ui_language=args.ui_language,
+            )
             if result.package_path != output:
                 result.package_path.replace(output)
             print(f"{output}\nSHA-256: {result.sha256}")
