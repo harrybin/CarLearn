@@ -8,7 +8,7 @@ CarLearn is an Android Auto **media** app that plays certification-learning audi
 - App: Kotlin, Jetpack Compose, Material 3, AndroidX Media3. No React Native, MAUI, Flutter (ADR 001).
 - Android Auto shows **no custom screens**. Visuals reach the car only as media-session artwork (`drivingImage`, ≤ ~6 words, high contrast) (ADR 003).
 - Package content is **untrusted**: keep `ManifestParser`/`PackageImporter` validation strict (no markup, https only, path whitelist, SHA-256, size limits). Never render HTML/JS/SVG from packages.
-- compileSdk 37 (required by Compose BOM 2026.09), targetSdk 36, minSdk 26, JDK 21.
+- compileSdk 37.1 (required by Compose BOM 2026.12), targetSdk 36, minSdk 26, JDK 21.
 
 ## Build & test
 
