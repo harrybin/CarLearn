@@ -389,14 +389,14 @@ def _extract_model(archive: Path, cache: Path, model: VoiceModel | None = None) 
 
 
 def _preload_windows_runtime() -> object | None:
-    if sys.platform != "win32":
-        return None
-    import ctypes
+    if sys.platform == "win32":
+        import ctypes
 
-    import onnxruntime  # type: ignore[import-untyped]
+        import onnxruntime  # type: ignore[import-untyped]
 
-    # The Sherpa extension otherwise resolves an older onnxruntime.dll from PATH.
-    return ctypes.WinDLL(str(Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"))
+        # The Sherpa extension otherwise resolves an older onnxruntime.dll from PATH.
+        return ctypes.WinDLL(str(Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"))
+    return None
 
 
 def _piper_phonemizer(language: str) -> Any:
