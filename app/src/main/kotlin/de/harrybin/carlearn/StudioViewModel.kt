@@ -51,6 +51,7 @@ data class StudioUiState(
     val busyMessage: String = "",
     val pendingPairing: PairingPayload? = null,
     val pairingError: String? = null,
+    val outboxStatus: String? = null,
 )
 
 data class StudioWork(
@@ -320,6 +321,78 @@ class StudioViewModel(
         }
     }
 
+    private val failedOutbox = mutableSetOf<String>()
+    private val attemptedOutbox = mutableSetOf<String>()
+
+    /** One poll of the paired PC's outbox; new courses are transferred by [StudioWorker] so leaving the app does not abort them. */
+    suspend fun pollOutbox() {
+        val trusted = withContext(Dispatchers.IO) { store.load() }
+        if (trusted == null) {
+            mutableState.update { it.copy(outboxStatus = null) }
+            return
+        }
+        val status =
+            try {
+                val packages = PinnedStudioClient(trusted.pairing).outbox()
+                val publicKey =
+                    java.util.Base64
+                        .getEncoder()
+                        .encodeToString(trusted.publicKey)
+                // A failed transfer is retried only after the PC withdrew and re-sent the course, or after an app restart.
+                failedOutbox.retainAll(packages.map { it.sha256 }.toSet())
+                withContext(Dispatchers.IO) {
+                    for (entry in packages) {
+                        val name = "outbox-${entry.sha256}"
+                        if (entry.sha256 in failedOutbox) continue
+                        if (workManager
+                                .getWorkInfosForUniqueWork(name)
+                                .get()
+                                .lastOrNull()
+                                ?.state == WorkInfo.State.FAILED &&
+                            name in attemptedOutbox
+                        ) {
+                            failedOutbox += entry.sha256
+                            continue
+                        }
+                        attemptedOutbox += name
+                        val request =
+                            OneTimeWorkRequestBuilder<StudioWorker>()
+                                .addTag(TAG)
+                                .addTag(OUTBOX_TAG)
+                                .setInputData(
+                                    workDataOf(
+                                        "outboxId" to entry.id,
+                                        "title" to entry.displayTitle,
+                                        "sha256" to entry.sha256,
+                                        "sizeBytes" to entry.sizeBytes,
+                                        "fingerprint" to trusted.pairing.certSha256,
+                                        "publicKey" to publicKey,
+                                    ),
+                                ).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                                .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                                .build()
+                        // KEEP: a running transfer is not restarted; a finished one is repeated only if the PC still offers it.
+                        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request).result.get()
+                    }
+                }
+                val pending = packages.count { it.sha256 !in failedOutbox }
+                if (pending == 0) null else "$pending Kurs(e) vom PC werden übertragen"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: de.harrybin.carlearn.core.studio.StudioHttpException) {
+                when (error.status) {
+                    401, 403 -> "PC-Zugang abgelehnt. Bitte im Studio den QR-Code neu scannen."
+                    404 -> null // Studio CLI without outbox
+                    else -> "PC-Freigabe meldet HTTP ${error.status}"
+                }
+            } catch (error: IOException) {
+                "PC nicht erreichbar: PC-Freigabe aus oder anderes WLAN"
+            } catch (error: IllegalArgumentException) {
+                "Ungültige Antwort der PC-Freigabe: ${error.message}"
+            }
+        mutableState.update { it.copy(outboxStatus = status) }
+    }
+
     fun cancel(id: UUID) {
         action {
             withContext(Dispatchers.IO) {
@@ -376,5 +449,6 @@ class StudioViewModel(
 
     companion object {
         const val TAG = "studio-job"
+        const val OUTBOX_TAG = "studio-outbox"
     }
 }

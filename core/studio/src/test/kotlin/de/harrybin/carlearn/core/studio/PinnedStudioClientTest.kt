@@ -164,4 +164,51 @@ class PinnedStudioClientTest {
         assertNull(PinnedStudioClient.sourceLanguage("https://attacker.example/de-de/training/"))
         assertNull(PinnedStudioClient.sourceLanguage("not a URL"))
     }
+
+    private fun outboxEntry(
+        id: String = "a".repeat(32),
+        sha: String = "b".repeat(64),
+        examCode: String = "GH-200",
+        size: Long = 10,
+    ) = buildJsonObject {
+        put("id", id)
+        put("title", "GitHub Actions")
+        put("examCode", examCode)
+        put("language", "de-DE")
+        put("chapterCount", 3)
+        put("durationMs", 60000)
+        put("sha256", sha)
+        put("sizeBytes", size)
+    }
+
+    private fun outbox(vararg entries: kotlinx.serialization.json.JsonObject) =
+        buildJsonObject { put("packages", kotlinx.serialization.json.JsonArray(entries.toList())) }
+
+    @Test
+    fun `outbox entries are parsed and validated`() {
+        val parsed = PinnedStudioClient.reportedOutbox(outbox(outboxEntry(), outboxEntry(id = "c".repeat(32), examCode = "")))
+        assertEquals(listOf("GH-200 · GitHub Actions", "GitHub Actions"), parsed.map { it.displayTitle })
+        assertEquals(10L, parsed.first().sizeBytes)
+        for (bad in listOf(
+            outboxEntry(id = "../x"),
+            outboxEntry(sha = "zz"),
+            outboxEntry(examCode = "<b>"),
+            outboxEntry(size = 0),
+        )) {
+            assertThrows<IllegalArgumentException> { PinnedStudioClient.reportedOutbox(outbox(bad)) }
+        }
+    }
+
+    @Test
+    fun `outbox file must match size and sha256`(
+        @org.junit.jupiter.api.io.TempDir dir: java.io.File,
+    ) {
+        val bytes = "paket".toByteArray()
+        val file = java.io.File(dir, "p.clpkg").apply { writeBytes(bytes) }
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val entry = PinnedStudioClient.reportedOutbox(outbox(outboxEntry(sha = sha, size = bytes.size.toLong()))).single()
+        PinnedStudioClient.verifyOutboxFile(file, entry)
+        assertThrows<IllegalArgumentException> { PinnedStudioClient.verifyOutboxFile(file, entry.copy(sha256 = "0".repeat(64))) }
+        assertThrows<IllegalArgumentException> { PinnedStudioClient.verifyOutboxFile(file, entry.copy(sizeBytes = 99)) }
+    }
 }

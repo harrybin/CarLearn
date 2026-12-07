@@ -13,6 +13,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import de.harrybin.carlearn.core.playback.CarLearnGraph
+import de.harrybin.carlearn.core.studio.OutboxPackage
 import de.harrybin.carlearn.core.studio.PairingStore
 import de.harrybin.carlearn.core.studio.PinnedStudioClient
 import de.harrybin.carlearn.core.studio.StudioHttpException
@@ -60,6 +61,36 @@ class StudioWorker(
                     val context = currentCoroutineContext()
                     source.inputStream().use { graph.repository.import(it, studio.publicKey, context::ensureActive) }
                 }
+            } else if (inputData.getString("outboxId") != null) {
+                val entry =
+                    OutboxPackage(
+                        id = inputData.getString("outboxId")!!,
+                        title = inputData.getString("title").orEmpty(),
+                        examCode = "",
+                        language = "",
+                        chapterCount = 0,
+                        durationMs = 0,
+                        sha256 = inputData.getString("sha256") ?: error("Prüfsumme fehlt"),
+                        sizeBytes = inputData.getLong("sizeBytes", -1),
+                    )
+                val client = PinnedStudioClient(studio.pairing)
+                networkOperation = true
+                report("„${entry.title}“ wird vom PC übertragen", null)
+                client.download(entry.id, download)
+                networkOperation = false
+                report("Prüfsumme und Signatur werden geprüft", null)
+                withContext(Dispatchers.IO) {
+                    PinnedStudioClient.verifyOutboxFile(download, entry)
+                    val context = currentCoroutineContext()
+                    download.inputStream().use { graph.repository.import(it, studio.publicKey, context::ensureActive) }
+                }
+                try {
+                    client.received(entry.id)
+                } catch (error: IOException) {
+                    // The course is imported; the PC simply keeps offering it until a later confirmation succeeds.
+                    android.util.Log.w("StudioWorker", "Outbox confirmation failed", error)
+                }
+                return Result.success(workDataOf("message" to "„${entry.title}“ vom PC ist in der Bibliothek"))
             } else {
                 networkOperation = true
                 val client = PinnedStudioClient(studio.pairing)

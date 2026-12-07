@@ -20,7 +20,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -33,8 +36,11 @@ import de.harrybin.carlearn.feature.library.LibraryScreen
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val OUTBOX_POLL_MS = 5_000L
 
 class MainActivity : ComponentActivity() {
     private val studio: StudioViewModel by viewModels()
@@ -44,6 +50,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) studio.receive(intent)
         setContent { CarLearnTheme { CarLearnRoot(studio) } }
+        // Courses released on the PC ("An Handy senden") arrive while the app is visible; transfers then run in WorkManager.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    studio.pollOutbox()
+                    delay(OUTBOX_POLL_MS)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -172,14 +187,18 @@ private fun CarLearnRoot(studio: StudioViewModel) {
                             .fold({ null }, { "„$title“ konnte nicht gelöscht werden: ${it.message}" })
                 }
             },
-            message = libraryMessage,
+            message = libraryMessage ?: studioState.outboxStatus?.takeIf { "übertragen" in it || "abgelehnt" in it },
             onHermes = {
                 hermesUrl = ""
                 showHermes = true
                 if (hermesState.connected) hermes.refresh()
             },
             onOpenFile = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/vnd.carlearn.package")) },
-            pcStatus = studioState.pairedHost?.let { "Gekoppelt mit $it" } ?: "Nicht gekoppelt – QR-Code im Studio scannen",
+            pcStatus =
+                studioState.pairedHost?.let { host ->
+                    studioState.outboxStatus?.let { "Gekoppelt mit $host · $it" } ?: "Gekoppelt mit $host"
+                }
+                    ?: "Nicht gekoppelt – QR-Code im Studio scannen",
             hermesStatus =
                 if (hermesState.connected) {
                     "Verbunden mit ${hermesState.baseUrl?.removePrefix("https://")?.removeSuffix("/")}"

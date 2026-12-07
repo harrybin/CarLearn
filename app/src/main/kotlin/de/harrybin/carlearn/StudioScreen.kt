@@ -69,6 +69,7 @@ fun StudioScreen(
                     "Eine separate Scanner-App ist nicht nötig.",
             )
             state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
+            state.outboxStatus?.let { Text("Vom PC: $it", style = MaterialTheme.typography.bodySmall) }
             Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (state.pairedHost == null) "QR-Code scannen" else "Neu koppeln: QR-Code scannen")
             }
@@ -191,7 +192,9 @@ fun StudioScreen(
                     if (progress in 0f..1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     TextButton(onClick = { onCancel(job.id) }) { Text("In App abbrechen") }
                 } else if (job.state == WorkInfo.State.FAILED || job.state == WorkInfo.State.CANCELLED) {
-                    if (entry.request?.file == null) {
+                    if (StudioViewModel.OUTBOX_TAG in job.tags) {
+                        Text("Am PC erneut „An Handy senden“ wählen.", style = MaterialTheme.typography.bodySmall)
+                    } else if (entry.request?.file == null) {
                         TextButton(onClick = { onRetry(entry) }, enabled = !state.busy) { Text("Erneut versuchen") }
                     } else {
                         TextButton(onClick = onFile, enabled = !state.busy) { Text("Datei erneut öffnen") }

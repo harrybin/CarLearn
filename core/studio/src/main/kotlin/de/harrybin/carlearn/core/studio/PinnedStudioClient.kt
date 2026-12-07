@@ -14,6 +14,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
@@ -219,7 +220,89 @@ class PinnedStudioClient(
         }
     }
 
+    override suspend fun outbox(): List<OutboxPackage> = reportedOutbox(json("/outbox"))
+
+    override suspend fun received(id: String) =
+        withContext(Dispatchers.IO) {
+            require(OUTBOX_ID.matches(id)) { "Ungültige Paket-ID" }
+            val connection = connection("/outbox/$id/received", "POST")
+            try {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                // 404: already confirmed or withdrawn on the PC; the course is imported either way.
+                if (connection.responseCode !in 200..299 && connection.responseCode != 404) {
+                    throw StudioHttpException(connection.responseCode)
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     companion object {
+        private val OUTBOX_ID = Regex("^[0-9a-f]{32}$")
+        private val SHA256 = Regex("^[0-9a-f]{64}$")
+        private const val MAX_PACKAGE_BYTES = 1024L * 1024 * 1024
+
+        internal fun reportedOutbox(response: JsonObject): List<OutboxPackage> {
+            val packages = response.getValue("packages").jsonArray
+            require(packages.size <= 100) { "Zu viele freigegebene Kurse" }
+            return packages.map {
+                val item = it.jsonObject
+                val id = item.getValue("id").jsonPrimitive.content
+                require(OUTBOX_ID.matches(id)) { "Ungültige Paket-ID" }
+                val sha =
+                    item
+                        .getValue("sha256")
+                        .jsonPrimitive.content
+                        .lowercase()
+                require(SHA256.matches(sha)) { "Ungültige Paket-Prüfsumme" }
+                val size = item.getValue("sizeBytes").jsonPrimitive.long
+                require(size in 1..MAX_PACKAGE_BYTES) { "Ungültige Paketgröße" }
+                val examCode = item["examCode"]?.jsonPrimitive?.content.orEmpty()
+                require(examCode.isEmpty() || Regex("^[A-Z]{2,5}-[0-9]{2,4}$").matches(examCode)) { "Ungültiger Prüfungscode" }
+                OutboxPackage(
+                    id = id,
+                    title =
+                        item
+                            .getValue("title")
+                            .jsonPrimitive.content
+                            .filterNot(Char::isISOControl)
+                            .take(200),
+                    examCode = examCode,
+                    language =
+                        item["language"]
+                            ?.jsonPrimitive
+                            ?.content
+                            .orEmpty()
+                            .take(16),
+                    chapterCount = item["chapterCount"]?.jsonPrimitive?.int?.coerceIn(0, 1000) ?: 0,
+                    durationMs = item["durationMs"]?.jsonPrimitive?.long?.coerceAtLeast(0) ?: 0,
+                    sha256 = sha,
+                    sizeBytes = size,
+                )
+            }
+        }
+
+        /** Streams [file] through SHA-256 and rejects it unless size and digest match the outbox entry. */
+        fun verifyOutboxFile(
+            file: File,
+            expected: OutboxPackage,
+        ) {
+            require(file.length() == expected.sizeBytes) { "Übertragung unvollständig. Bitte erneut senden." }
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actual == expected.sha256) { "Prüfsumme des übertragenen Kurses stimmt nicht. Bitte erneut senden." }
+        }
+
         internal fun reportedPreview(
             url: String,
             language: String,

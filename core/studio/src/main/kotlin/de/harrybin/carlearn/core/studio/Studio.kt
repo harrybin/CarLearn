@@ -151,4 +151,24 @@ interface StudioClient {
         id: String,
         target: java.io.File,
     )
+
+    /** Courses the user released on the PC with "An Handy senden" that the phone has not confirmed yet. */
+    suspend fun outbox(): List<OutboxPackage> = emptyList()
+
+    /** Confirms an imported outbox package so the PC shows it as delivered. */
+    suspend fun received(id: String) {}
+}
+
+/** One entry of the PC app's `GET /outbox`; [sha256] is the digest of the whole .clpkg file. */
+data class OutboxPackage(
+    val id: String,
+    val title: String,
+    val examCode: String,
+    val language: String,
+    val chapterCount: Int,
+    val durationMs: Long,
+    val sha256: String,
+    val sizeBytes: Long,
+) {
+    val displayTitle: String get() = if (examCode.isBlank()) title else "$examCode · $title"
 }
