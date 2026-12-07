@@ -4,6 +4,7 @@ import android.app.Instrumentation
 import android.content.ComponentName
 import android.os.Bundle
 import android.os.Looper
+import android.util.AtomicFile
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -16,6 +17,7 @@ import de.harrybin.carlearn.core.studio.PairingStore
 import de.harrybin.carlearn.core.studio.PinnedStudioClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -34,6 +36,7 @@ class LiveStudioInstrumentation : Instrumentation() {
         val result = Bundle()
         val pairingFile = File(targetContext.filesDir, "live-pairing.txt")
         val download = File(targetContext.cacheDir, "live-studio.clpkg")
+        AtomicFile(File(targetContext.filesDir, "live-result.json")).delete()
         try {
             val resumeJob = options.getString("jobId")
             require(resumeJob != null || pairingFile.isFile) { "Provide private files/live-pairing.txt before this explicit live test" }
@@ -139,13 +142,33 @@ class LiveStudioInstrumentation : Instrumentation() {
                 }
             }
             result.putString("result", "HTTPS pin, Keystore, idempotent job, download, signed import and playback artwork verified")
-            finish(0, result)
+            finishRecorded(0, result)
         } catch (error: Exception) {
             result.putString("error", "${error.javaClass.simpleName}: ${error.message}")
-            finish(1, result)
+            finishRecorded(1, result)
         } finally {
             pairingFile.delete()
             download.delete()
         }
+    }
+
+    private fun finishRecorded(
+        code: Int,
+        result: Bundle,
+    ) {
+        val report = JSONObject().put("code", code).put("chapters", result.getInt("chapters"))
+        for (key in listOf("jobId", "course", "artworkSync", "result", "error")) {
+            result.getString(key)?.let { report.put(key, it) }
+        }
+        val output = AtomicFile(File(targetContext.filesDir, "live-result.json"))
+        val stream = output.startWrite()
+        try {
+            stream.write(report.toString().toByteArray(Charsets.UTF_8))
+            output.finishWrite(stream)
+        } catch (error: java.io.IOException) {
+            output.failWrite(stream)
+            throw error
+        }
+        finish(code, result)
     }
 }

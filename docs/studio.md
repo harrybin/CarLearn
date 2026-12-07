@@ -134,11 +134,19 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
 Get-Content "$env:LOCALAPPDATA\carlearn\pairing.uri" -Raw |
     adb shell run-as de.harrybin.carlearn tee files/live-pairing.txt | Out-Null
-adb shell am instrument -w -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" de.harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
+adb shell am instrument -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" de.harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
 ```
 
 Das Einmal-Token steht nicht in den Kommandoargumenten und wird nicht committed.
 Der Test entfernt seine private Übergabedatei und seinen temporären Download.
+Er läuft unabhängig von der ADB-Warteverbindung. Nach Abschluss steht das
+atomar gespeicherte Ergebnis in `files/live-result.json` im privaten App-Verzeichnis;
+`code: 0` bedeutet Erfolg:
+
+```powershell
+adb shell run-as de.harrybin.carlearn cat files/live-result.json
+```
+
 Mit `-e jobId <id>` kann der technische Import-/Playback-Teil nach einem
 unterbrochenen Test mit der bereits gespeicherten Paarung fortgesetzt werden,
 ohne einen zweiten KI-Auftrag zu erzeugen.
