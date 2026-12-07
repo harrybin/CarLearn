@@ -15,7 +15,8 @@ description: Guardrails for CarLearn Studio code that sends crawled web content 
 - Request JSON only and validate it against a strict schema: no additional properties, id patterns, length limits, `kind` from a fixed enum.
 - Reject markup (`<tag`), URLs other than `https://learn.microsoft.com`, and code in any text field.
 - Visuals are **declarative JSON**, such as nodes and edges, term/definition pairs or comparison rows. Only our Pillow renderer draws them. Never render model-produced HTML, SVG, Mermaid or code.
-- Driving visuals have ≤ 6 words. The renderer truncates longer text and logs a warning instead of shrinking the font.
+- Driving visuals have ≤ 6 words. The renderer truncates longer text to 6 words and logs a warning.
+- Text is wrapped with the same (bold/regular) font used to draw it and must stay inside its box. The renderer shrinks only down to a per-element minimum (driving: 40 px), then truncates with "…" and logs a warning.
 - Retry at most twice on invalid output, then fail the chapter with a clear error. Never ship unvalidated content.
 
 ## Content quality

@@ -17,6 +17,7 @@ BLUE = "#27BBED"
 WHITE = "#FFFFFF"
 PANEL = "#1A1B24"
 _LOG = logging.getLogger(__name__)
+_Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
 def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -34,18 +35,19 @@ def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFon
     return ImageFont.load_default(size=size)
 
 
-def _lines(draw: ImageDraw.ImageDraw, text: str, size: int, width: int) -> list[str]:
-    font = _font(size)
+def _lines(draw: ImageDraw.ImageDraw, text: str, font: _Font, width: int) -> tuple[list[str], bool]:
+    """Greedy word wrap measured with the drawing font; returns lines and whether a word was split."""
     lines: list[str] = []
     line = ""
+    split = False
     for word in text.split():
-        # Split oversized single words without reducing the driving font.
         chunks: list[str] = []
         chunk = ""
         for char in word:
             if chunk and draw.textlength(chunk + char, font=font) > width:
                 chunks.append(chunk)
                 chunk = ""
+                split = True
             chunk += char
         chunks.append(chunk)
         for part in chunks:
@@ -57,7 +59,56 @@ def _lines(draw: ImageDraw.ImageDraw, text: str, size: int, width: int) -> list[
                 line = candidate
     if line:
         lines.append(line)
-    return lines
+    return lines, split
+
+
+def _layout(
+    draw: ImageDraw.ImageDraw,
+    box: tuple[int, int, int, int],
+    text: str,
+    size: int,
+    *,
+    bold: bool = False,
+    min_size: int | None = None,
+    padding: int = 20,
+) -> tuple[_Font, list[tuple[float, float, str]]]:
+    """Fit text inside ``box``: shrink stepwise to ``min_size``, then truncate with an ellipsis."""
+    x0, y0, x1, y1 = box
+    width = max(1, x1 - x0 - 2 * padding)
+    height = max(1, y1 - y0 - 2 * min(padding, 8))
+    floor = min(size, min_size if min_size is not None else size)
+    chosen: tuple[_Font, list[str], int] | None = None
+    fallback: tuple[_Font, list[str], int] | None = None
+    for current in range(size, floor - 1, -2):
+        font = _font(current, bold=bold)
+        lines, split = _lines(draw, text, font, width)
+        step = round(current * 1.2)
+        if len(lines) * step <= height:
+            if not split:
+                chosen = (font, lines, step)
+                break
+            fallback = fallback or (font, lines, step)
+    if chosen is None:
+        chosen = fallback
+    if chosen is None:
+        font = _font(floor, bold=bold)
+        lines, _ = _lines(draw, text, font, width)
+        step = round(floor * 1.2)
+        max_lines = max(1, height // step)
+        _LOG.warning("Visual text exceeds its panel; truncating display")
+        lines = lines[:max_lines]
+        last = lines[-1]
+        while last and draw.textlength(last + "…", font=font) > width:
+            last = last[:-1]
+        lines[-1] = last.rstrip() + "…"
+        chosen = (font, lines, step)
+    font, lines, step = chosen
+    y = (y0 + y1 - len(lines) * step) / 2
+    placed: list[tuple[float, float, str]] = []
+    for line in lines:
+        placed.append(((x0 + x1 - draw.textlength(line, font=font)) / 2, y, line))
+        y += step
+    return font, placed
 
 
 def _text(
@@ -68,20 +119,11 @@ def _text(
     *,
     color: str = WHITE,
     bold: bool = False,
+    min_size: int | None = None,
 ) -> None:
-    x0, y0, x1, y1 = box
-    lines = _lines(draw, text, size, x1 - x0 - 24)
-    max_lines = max(1, (y1 - y0) // (size + 12))
-    if len(lines) > max_lines:
-        _LOG.warning("Visual text exceeds its panel; truncating display")
-        lines = lines[:max_lines]
-        lines[-1] = lines[-1][:-1] + "…"
-    y = (y0 + y1 - len(lines) * (size + 12)) // 2
-    font = _font(size, bold=bold)
-    for line in lines:
-        width = draw.textlength(line, font=font)
-        draw.text(((x0 + x1 - width) / 2, y), line, font=font, fill=color)
-        y += size + 12
+    font, placed = _layout(draw, box, text, size, bold=bold, min_size=min_size)
+    for x, y, line in placed:
+        draw.text((x, y), line, font=font, fill=color)
 
 
 def _png(image: Image.Image) -> bytes:
@@ -103,7 +145,17 @@ def render_drive(visual: VisualDraft) -> bytes:
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 512, 12), fill=BLUE)
     draw.rounded_rectangle((40, 64, 152, 76), radius=6, fill=WHITE if visual.kind == "takeaway" else BLUE)
-    _text(draw, (24, 100, 488, 480), driving_text(visual.drivingText), 56, bold=True)
+    _text(draw, (24, 100, 488, 480), driving_text(visual.drivingText), 56, bold=True, min_size=40)
+    return _png(image)
+
+
+def render_cover(title: str) -> bytes:
+    """Course cover shown in the car before the first cue: brand label plus a short title."""
+    image = Image.new("RGB", (512, 512), NIGHT)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 512, 12), fill=BLUE)
+    _text(draw, (24, 48, 488, 112), "CarLearn", 40, color=BLUE, bold=True)
+    _text(draw, (24, 132, 488, 480), driving_text(title), 56, bold=True, min_size=40)
     return _png(image)
 
 
@@ -112,8 +164,8 @@ def render_phone(visual: VisualDraft) -> bytes:
     image = Image.new("RGB", (1600, 1000), NIGHT)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 1600, 14), fill=BLUE)
-    _text(draw, (64, 48, 1536, 210), visual.title, 58, bold=True)
-    _text(draw, (64, 850, 1536, 972), visual.caption, 32)
+    _text(draw, (64, 48, 1536, 210), visual.title, 58, bold=True, min_size=36)
+    _text(draw, (64, 850, 1536, 972), visual.caption, 32, min_size=24)
     if visual.kind == "diagram":
         count = len(visual.nodes)
         columns = min(3, count)
@@ -149,14 +201,14 @@ def render_phone(visual: VisualDraft) -> bytes:
         for node in visual.nodes:
             box = positions[node.id]
             draw.rounded_rectangle(box, radius=24, fill=PANEL, outline=BLUE, width=4)
-            _text(draw, box, node.label, 42, bold=True)
+            _text(draw, box, node.label, 42, bold=True, min_size=26)
     elif visual.kind == "termCard":
         height = 580 // len(visual.terms)
         for index, term in enumerate(visual.terms):
             y = 240 + index * height
             draw.rounded_rectangle((80, y, 1520, y + height - 20), radius=24, fill=PANEL)
-            _text(draw, (100, y, 1500, y + 76), term.term, 42, color=BLUE, bold=True)
-            _text(draw, (100, y + 76, 1500, y + height - 20), term.definition, 34)
+            _text(draw, (100, y, 1500, y + 76), term.term, 42, color=BLUE, bold=True, min_size=28)
+            _text(draw, (100, y + 76, 1500, y + height - 20), term.definition, 34, min_size=24)
     elif visual.kind == "comparison":
         values = [visual.columns, *visual.rows]
         height = 580 // len(values)
@@ -166,8 +218,8 @@ def render_phone(visual: VisualDraft) -> bytes:
                 x, y = 80 + column_index * width, 240 + row_index * height
                 box = (x, y, x + width - 12, y + height - 12)
                 draw.rounded_rectangle(box, radius=16, fill=BLUE if row_index == 0 else PANEL)
-                _text(draw, box, cell, 32, color=NIGHT if row_index == 0 else WHITE, bold=row_index == 0)
+                _text(draw, box, cell, 32, color=NIGHT if row_index == 0 else WHITE, bold=row_index == 0, min_size=22)
     else:
         draw.rounded_rectangle((80, 260, 1520, 800), radius=32, fill=PANEL, outline=BLUE, width=6)
-        _text(draw, (100, 300, 1500, 740), visual.caption, 60, bold=True)
+        _text(draw, (100, 300, 1500, 740), visual.caption, 60, bold=True, min_size=32)
     return _png(image)

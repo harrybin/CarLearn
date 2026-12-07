@@ -125,6 +125,11 @@ PyInstaller-Paket). Sonst sucht der Renderer in
 `core/designsystem/src/main/res/font/` im Repo. Fehlt beides, nutzt er
 Pillows Standardschrift und schreibt eine Warnung ins Log.
 
+Textlayout: Der Umbruch misst mit derselben Schrift (fett/normal), mit der
+gezeichnet wird, und hält 20 px Innenabstand. Passt der Text nicht, wird die
+Schrift schrittweise bis zu einem Minimum je Element verkleinert (Fahr-Visual
+und Cover: 56 → 40 px); erst danach wird mit „…“ gekürzt und gewarnt.
+
 Jedes Studio-Paket enthält ein Kurscover `visuals/cover.png` (512×512,
 „CarLearn“ plus Kurstitel mit höchstens 6 Wörtern). Android Auto zeigt es vor
 dem ersten Cue.

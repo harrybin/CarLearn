@@ -4,11 +4,11 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from carlearn_studio import renderer
 from carlearn_studio.models import VisualDraft
-from carlearn_studio.renderer import driving_text, render_drive, render_phone
+from carlearn_studio.renderer import driving_text, render_cover, render_drive, render_phone
 
 
 @pytest.mark.parametrize(
@@ -87,3 +87,42 @@ def test_font_dir_env_without_file_falls_back_to_repo(tmp_path: Path, monkeypatc
     assert isinstance(font, ImageFont.FreeTypeFont)
     assert Path(str(font.path)).name == "atkinson_hyperlegible_bold.ttf"
     assert Path(str(font.path)).parent != tmp_path
+
+
+@pytest.mark.parametrize(
+    ("box", "text", "size", "min_size"),
+    [
+        ((560, 250, 992, 470), "Shared responsibility", 42, 26),
+        ((1040, 250, 1472, 470), "Public, private, hybrid", 42, 26),
+        ((24, 100, 488, 480), "Verantwortungsaufteilungsmodell Infrastrukturverantwortlichkeit", 56, 40),
+        ((80, 240, 560, 300), "Ein sehr langer Vergleichszelleninhalt " * 6, 32, 22),
+    ],
+)
+def test_bold_text_stays_inside_its_box(box: tuple[int, int, int, int], text: str, size: int, min_size: int) -> None:
+    draw = ImageDraw.Draw(Image.new("RGB", (1600, 1000)))
+    font, placed = renderer._layout(draw, box, text, size, bold=True, min_size=min_size)
+    assert placed
+    for x, y, line in placed:
+        left, top, right, bottom = draw.textbbox((x, y), line, font=font)
+        assert box[0] <= left, line
+        assert right <= box[2], line
+        assert box[1] <= top, line
+        assert bottom <= box[3], line
+
+
+def test_drive_and_cover_keep_a_right_margin() -> None:
+    visual = VisualDraft.model_validate(
+        {
+            "id": "v",
+            "kind": "termCard",
+            "title": "Begriffe",
+            "caption": "x",
+            "drivingText": "Verantwortungsaufteilungsmodell Infrastrukturverantwortlichkeit",
+            "segmentIds": ["s"],
+            "terms": [{"term": "A", "definition": "B"}],
+        }
+    )
+    for payload in (render_drive(visual), render_cover("Microsoft zertifiziert: AI Business Professional")):
+        image = Image.open(io.BytesIO(payload)).convert("RGB")
+        margin = [image.getpixel((x, y)) for x in range(496, 512) for y in range(20, 512)]
+        assert all(pixel == (6, 8, 14) for pixel in margin)
