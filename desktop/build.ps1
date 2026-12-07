@@ -20,6 +20,7 @@ Invoke-Checked uv @(
     '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
     '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
     '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
+    '--add-data', '..\studio\src\carlearn_studio\lexicon.de.yaml;carlearn_studio',
     '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
     'src\carlearn_desktop\app.py'
 )

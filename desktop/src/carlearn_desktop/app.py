@@ -34,6 +34,7 @@ def main() -> None:
         import onnxruntime  # noqa: F401
         import sherpa_onnx
         from carlearn_studio.builder import run_build
+        from carlearn_studio.media import normalize_german
         from carlearn_studio.renderer import _font
         from copilot import CopilotClient
         from PIL import ImageFont
@@ -53,6 +54,7 @@ def main() -> None:
                     "tts": bool(sherpa_onnx.__version__),
                     "mp3": callable(lameenc.Encoder),
                     "fonts": families,
+                    "lexicon": bool(normalize_german("50 %")),
                 }
             )
         )

@@ -173,6 +173,7 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | „Copilot CLI fehlt“ beim Anmelden | CLI installieren und PATH prüfen; alternativ Tresor-Token verwenden |
 | Erster Lauf langsam | Stimmen/Runtime werden einmalig heruntergeladen; Speicher und Internet prüfen |
 | ONNX-DLL-Fehler | Python 3.12 x64 und gelockte Abhängigkeiten verwenden; kein Upgrade auf sherpa-onnx 2.x |
+| `FileNotFoundError … lexicon.de.yaml` (deutscher Kurs, ZIP) | ZIP ab dieser Version verwenden bzw. mit `build.ps1` neu bauen; Auftrag danach in der Bibliothek fortsetzen |
 | Abbruch braucht Zeit | Laufender Schritt endet kooperativ; beim Neustart Entwurf fortsetzen |
 | Handy erreicht PC nicht | Konkrete WLAN-IP, privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
 | QR schon verwendet | Freigabe stoppen und erneut starten |
@@ -195,7 +196,9 @@ uv run python -m carlearn_desktop --smoke
 Tests ersetzen Copilot und Pipeline durch Fakes; ein HTTPS-Test nutzt ausschließlich
 Loopback und prüft Pairing, Authentifizierung und Paketdownload. Kein echter
 Modellzugriff in CI. `desktop-ci.yml` prüft Windows und lädt ein portables ZIP hoch.
-`--smoke` prüft auch die nativen gebündelten Imports ohne Anmeldung oder Kurslauf.
+`--smoke` prüft auch die nativen gebündelten Imports, Schriften und das deutsche
+Aussprache-Lexikon ohne Anmeldung oder Kurslauf. Neue Datendateien in `studio/`
+müssen in `build.ps1` per `--add-data` ergänzt werden.
 Ein Rückwechsel auf das vorige portable ZIP verändert Nutzerdaten nicht.
 
 ### Sicherheitsgrenzen (OWASP-Check der Desktop-Integration)
