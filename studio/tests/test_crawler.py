@@ -35,6 +35,73 @@ def test_catalog_discovers_units_and_removes_hidden_content(input_url: str) -> N
     assert result.units[0].text == "Unit Real content"
 
 
+@pytest.mark.parametrize("input_url", [UNIT, UNIT.rstrip("/"), UNIT + "?source=test#content"])
+def test_single_unit_never_expands_to_module_or_certification(input_url: str) -> None:
+    requested: list[str] = []
+    pages = {
+        "/robots.txt": "User-agent: *\n",
+        httpx.URL(UNIT).path: (
+            f"<main><h1>Introduction</h1><p>Only this lesson.</p><script>attack</script></main>"
+            f'<nav><a href="{MODULE}">Module</a><a href="{MODULE}2-next/">Next</a>'
+            f'<a href="{CERT}">Certification</a></nav>'
+        ),
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+        return httpx.Response(200, text=pages[request.url.path])
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        result = LearnCrawler(client, interval=0).crawl(input_url)
+    assert result.url == UNIT
+    assert result.title == "Introduction"
+    assert result.skills == ""
+    assert result.units == [UnitSource(UNIT, "Introduction", "Introduction Only this lesson.")]
+    assert requested == ["/robots.txt", httpx.URL(UNIT).path]
+
+
+def test_module_crawls_only_its_direct_units_in_order() -> None:
+    next_unit = MODULE + "2-next/"
+    pages = {
+        "/robots.txt": "User-agent: *\n",
+        httpx.URL(MODULE).path: (
+            f'<h1>Module</h1><a href="{UNIT}">First</a><a href="{next_unit}">Second</a>'
+            f'<a href="{UNIT}#content">Duplicate</a><a href="{CERT}">Certification</a>'
+            f'<a href="{BASE}/de-de/training/modules/other/1/">Other module</a>'
+            f'<a href="{next_unit}nested/">Not a unit</a>'
+        ),
+        httpx.URL(UNIT).path: "<main><h1>First</h1><p>One</p></main>",
+        httpx.URL(next_unit).path: "<main><h1>Second</h1><p>Two</p></main>",
+    }
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=pages[r.url.path]))) as client:
+        result = LearnCrawler(client, interval=0).crawl(MODULE)
+    assert result.title == "Module"
+    assert [unit.url for unit in result.units] == [UNIT, next_unit]
+
+
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        ("https://evil.example/de-de/training/modules/test/1/", "not allowed"),
+        (MODULE + "1-introduction/nested/", "Invalid Learn module or unit URL"),
+        (MODULE, "No Learn units found in module"),
+        (UNIT, "Empty Learn unit"),
+    ],
+)
+def test_invalid_or_empty_training_source_fails_without_certification_fallback(url: str, message: str) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\n")
+        assert str(request.url) == url
+        return httpx.Response(200, text=f'<nav><a href="{CERT}">Certification</a></nav>')
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(respond)) as client,
+        pytest.raises(ValueError, match=message),
+    ):
+        LearnCrawler(client, interval=0).crawl(url)
+
+
 def test_redirect_rechecked_before_fetch() -> None:
     requested: list[str] = []
 
