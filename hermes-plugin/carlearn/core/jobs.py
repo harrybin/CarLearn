@@ -40,6 +40,8 @@ class JobRecord:
     title: str | None = None
     duration_ms: int | None = None
     error: str | None = None
+    original_url: str = ""
+    instructions: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -62,6 +64,8 @@ class JobRecord:
                 title=_opt_str(data.get("title")),
                 duration_ms=int(data["duration_ms"]) if data.get("duration_ms") is not None else None,
                 error=_opt_str(data.get("error")),
+                original_url=str(data.get("original_url") or ""),
+                instructions=str(data.get("instructions") or ""),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -170,7 +174,16 @@ class JobManager:
 
     # --- lifecycle ---------------------------------------------------------------------------
 
-    def start(self, url: str, language: str, origin: str, listener: JobListener | None = None) -> JobRecord:
+    def start(
+        self,
+        url: str,
+        language: str,
+        origin: str,
+        listener: JobListener | None = None,
+        *,
+        original_url: str = "",
+        instructions: str = "",
+    ) -> JobRecord:
         self.preflight()
         with file_lock(self._lock_path):
             active = [j for j in self.recent(limit=1000) if j.state in ACTIVE_STATES]
@@ -189,6 +202,8 @@ class JobManager:
                     message="Wartet auf einen freien Build-Platz.",
                     created_at=now,
                     updated_at=now,
+                    original_url=original_url,
+                    instructions=instructions,
                 )
             )
         self.spawn(lambda: self._run(job, listener))
@@ -240,7 +255,10 @@ class JobManager:
             current[0] = self._update(current[0], stage=update.stage, progress=update.progress, message=update.message)
             notify(current[0])
 
-        built = self.builder_factory().build(job.url, job.language, work / "out", on_progress, cancel)
+        # Studio stores the URL it receives unchanged as `originalUrl`; it was validated by the SSRF guard.
+        source = job.original_url or job.url
+        extra: dict[str, Any] = {"instructions": job.instructions} if job.instructions else {}
+        built = self.builder_factory().build(source, job.language, work / "out", on_progress, cancel, **extra)
         if cancel.is_set():
             raise BuildCancelledError("Abgebrochen.")
         info = inspect_package(built, self.max_package_bytes)

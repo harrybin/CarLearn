@@ -54,7 +54,9 @@ class Builder(Protocol):
         out_dir: Path,
         progress: Callable[[ProgressUpdate], None],
         cancel: threading.Event,
-    ) -> Path: ...
+    ) -> Path:
+        """Build a package. Implementations that support authoring notes also accept ``instructions=``."""
+        ...
 
 
 def redact(text: str) -> str:
@@ -117,6 +119,8 @@ class SubprocessBuilder:
         out_dir: Path,
         progress: Callable[[ProgressUpdate], None],
         cancel: threading.Event,
+        *,
+        instructions: str = "",
     ) -> Path:
         if not self.python:
             raise BuildError(
@@ -125,6 +129,8 @@ class SubprocessBuilder:
         command = [self.python, str(self.runner), "--url", url, "--language", language, "--out", str(out_dir)]
         if self.llm is not None:
             command.append("--llm-bridge")
+        if instructions:
+            command += ["--instructions", instructions]
         out_dir.mkdir(parents=True, exist_ok=True)
         tmp_dir = None
         if self.temp_in_workdir:

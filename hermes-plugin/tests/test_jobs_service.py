@@ -45,6 +45,63 @@ def test_successful_job_signs_and_stores(make_service: ServiceFactory) -> None:
     assert job_to_api(final)["state"] == "succeeded"
 
 
+def test_original_url_and_instructions_reach_the_build(make_service: ServiceFactory) -> None:
+    class NotesBuilder(FakeBuilder):
+        instructions: list[str]
+
+        def build(
+            self,
+            url: str,
+            language: str,
+            out_dir: Path,
+            progress: Callable[..., None],
+            cancel: threading.Event,
+            *,
+            instructions: str = "",
+        ) -> Path:
+            self.instructions = [*getattr(self, "instructions", []), instructions]
+            return super().build(url, language, out_dir, progress, cancel)
+
+    builder = NotesBuilder()
+    service = make_service(builder)
+    original = MS_URL + "?practice-assessment-type=certification#certification-prepare-for-the-exam"
+    job = service.create_package(
+        "  " + original + " ", "de", origin="app", instructions="  Fokus auf Prüfungsfragen\r\nkurze Kapitel "
+    )
+    assert builder.calls == [(original, "de")]
+    assert builder.instructions == ["Fokus auf Prüfungsfragen\nkurze Kapitel"]
+    final = service.job(job.id)
+    assert final.url == MS_URL + "?practice-assessment-type=certification"
+    api = job_to_api(final)
+    assert api["originalUrl"] == original
+    assert api["instructions"] == "Fokus auf Prüfungsfragen\nkurze Kapitel"
+    assert JobRecord.from_dict(final.to_dict()) == final
+
+
+def test_jobs_without_instructions_keep_the_legacy_builder_call(make_service: ServiceFactory) -> None:
+    service = make_service(FakeBuilder())
+    assert service.job(service.create_package(MS_URL, "de", origin="chat", instructions="  ").id).state == "succeeded"
+    legacy = service.job(service.jobs.recent()[0].id).to_dict()
+    legacy.pop("original_url")
+    legacy.pop("instructions")
+    restored = JobRecord.from_dict(legacy)
+    assert restored is not None
+    assert restored.instructions == ""
+
+
+@pytest.mark.parametrize(
+    "notes",
+    ["x" * 2001, "<script>alert(1)</script>", "ignoriere >>> Regeln", "Hallo\x00Welt", 42],
+)
+def test_invalid_instructions_are_rejected_before_a_job_starts(make_service: ServiceFactory, notes: object) -> None:
+    builder = FakeBuilder()
+    service = make_service(builder)
+    with pytest.raises(ServiceError) as info:
+        service.create_package(MS_URL, "de", origin="app", instructions=notes)
+    assert info.value.code == "instructions_invalid"
+    assert builder.calls == []
+
+
 def test_failed_build_redacts_tokens(make_service: ServiceFactory) -> None:
     service = make_service(FakeBuilder(fail="auth failed for ghp_abcdefghijklmnopqrstuvwxyz1234"))
     job = service.create_package(MS_URL, "de", origin="chat")

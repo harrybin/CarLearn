@@ -50,6 +50,14 @@ CREATE_SCHEMA: dict[str, Any] = {
                 "enum": ["de", "en"],
                 "description": "Sprache des Lernpakets. Weglassen nur, wenn die URL die Sprache eindeutig enthält.",
             },
+            "instructions": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": (
+                    "Optionale Hinweise des Nutzers zur Erstellung, z. B. 'Fokus auf Prüfungsfragen', "
+                    "'mehr Praxisbeispiele', 'kurze Kapitel'. Nur angeben, wenn der Nutzer sie genannt hat."
+                ),
+            },
         },
         "required": ["url"],
     },
@@ -182,7 +190,11 @@ class CarLearnPlugin:
             service = self.service()
             listener = self._conversation_listener(service.settings, kwargs.get("session_key"))
             job = service.create_package(
-                str(args.get("url", "")), args.get("language"), origin="chat", listener=listener
+                str(args.get("url", "")),
+                args.get("language"),
+                origin="chat",
+                listener=listener,
+                instructions=args.get("instructions"),
             )
             return _ok(
                 job_id=job.id,

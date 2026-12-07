@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--language", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--llm-bridge", action="store_true")
+    parser.add_argument("--instructions", default="")
     args = parser.parse_args(argv)
 
     protocol = sys.stdout
@@ -72,6 +73,12 @@ def main(argv: list[str] | None = None) -> int:
             emit({"type": "error", "message": message})
             return 2
         kwargs["llm"] = _llm_bridge(emit, sys.stdin)
+
+    if args.instructions:
+        if "instructions" not in inspect.signature(pipeline.build_package).parameters:
+            emit({"type": "error", "message": "Diese Studio-Version unterstützt keine Hinweise zur Erstellung."})
+            return 2
+        kwargs["instructions"] = args.instructions
 
     try:
         result = pipeline.build_package(args.url, args.language, Path(args.out), **kwargs)

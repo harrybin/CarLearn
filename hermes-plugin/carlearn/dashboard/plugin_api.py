@@ -48,6 +48,7 @@ API_VERSION = 1
 class CreateJobBody(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
     language: str | None = Field(default=None, max_length=16)
+    instructions: str | None = Field(default=None, max_length=2000)
 
 
 def _settings_from_config() -> Any:
@@ -165,7 +166,7 @@ def delete_package(package_id: str) -> dict[str, Any] | JSONResponse:
 @router.post("/jobs", response_model=None)
 def create_job(body: CreateJobBody) -> dict[str, Any] | JSONResponse:
     try:
-        job = service().create_package(body.url, body.language, origin="app")
+        job = service().create_package(body.url, body.language, origin="app", instructions=body.instructions)
     except plugin.ServiceError as exc:
         return _error(exc)
     result: dict[str, Any] = core.job_to_api(job)

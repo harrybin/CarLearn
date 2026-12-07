@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,29 @@ from .settings import Settings
 from .store import PackageRecord, PackageStore
 from .urls import UrlRejectedError, validate_source_url
 from .workdir import WorkdirError, WorkingDirectory
+
+MAX_INSTRUCTIONS = 2000
+# Mirrors carlearn_studio.models.normalize_instructions so bad notes fail before a build slot is used.
+_MARKUP_RE = re.compile(r"<\s*[a-zA-Z/!?]")
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def normalize_instructions(value: object) -> str:
+    """Return trimmed authoring notes or raise :class:`ServiceError`; ``None``/blank means none."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ServiceError("instructions_invalid", "Hinweise zur Erstellung müssen Text sein.")
+    text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(text) > MAX_INSTRUCTIONS:
+        raise ServiceError(
+            "instructions_invalid", f"Hinweise zur Erstellung dürfen höchstens {MAX_INSTRUCTIONS} Zeichen haben."
+        )
+    if "<<<" in text or ">>>" in text or _MARKUP_RE.search(text) or _CONTROL_RE.search(text):
+        raise ServiceError(
+            "instructions_invalid", "Hinweise zur Erstellung dürfen kein Markup und keine Steuerzeichen enthalten."
+        )
+    return text
 
 
 @dataclass
@@ -114,8 +138,15 @@ class CarLearnService:
     # --- commands ------------------------------------------------------------------------------
 
     def create_package(
-        self, url: str, language: str | None, *, origin: str, listener: JobListener | None = None
+        self,
+        url: str,
+        language: str | None,
+        *,
+        origin: str,
+        listener: JobListener | None = None,
+        instructions: object = None,
     ) -> JobRecord:
+        notes = normalize_instructions(instructions)
         try:
             clean_url = validate_source_url(url, self.settings.allowed_hosts)
         except UrlRejectedError as exc:
@@ -125,7 +156,7 @@ class CarLearnService:
         except LanguageError as exc:
             raise ServiceError("language_required", str(exc), status=422) from exc
         try:
-            return self.jobs.start(clean_url, lang, origin, listener)
+            return self.jobs.start(clean_url, lang, origin, listener, original_url=url.strip(), instructions=notes)
         except WorkdirError as exc:
             raise _workdir_error(exc) from exc
         except BuildError as exc:
@@ -228,6 +259,8 @@ def job_to_api(job: JobRecord) -> dict[str, Any]:
         "title": job.title,
         "durationMs": job.duration_ms,
         "error": job.error,
+        "originalUrl": job.original_url or job.url,
+        "instructions": job.instructions,
         "createdAt": int(job.created_at * 1000),
         "updatedAt": int(job.updated_at * 1000),
     }

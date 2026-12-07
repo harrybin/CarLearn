@@ -37,8 +37,10 @@ FAKE_PIPELINE = textwrap.dedent(
         package_path: Path
 
 
-    def build_package(url, language, out_dir, *, progress=None, cancel=None, llm=None):
+    def build_package(url, language, out_dir, *, progress=None, cancel=None, llm=None, instructions=None):
         print("noise on stdout must not break the protocol")
+        if instructions:
+            progress(Event("notes", 5, instructions))
         progress(Event("crawl", 20, "Seiten laden"))
         if "fail" in url:
             raise RuntimeError("Token ghp_abcdefghijklmnopqrstuvwxyz0123 abgelehnt")
@@ -91,6 +93,19 @@ def test_successful_build(studio: Path) -> None:
     assert path == (studio / "out" / "course.clpkg").resolve()
     assert updates == [ProgressUpdate("crawl", 20, "Seiten laden")]
     assert "noise" in (studio / "out" / "build.log").read_text(encoding="utf-8")
+
+
+def test_instructions_are_passed_to_studio(studio: Path) -> None:
+    updates: list[ProgressUpdate] = []
+    _builder().build(
+        "https://learn.microsoft.com/de-de/x",
+        "de",
+        studio / "out",
+        updates.append,
+        threading.Event(),
+        instructions="Fokus auf Prüfungsfragen",
+    )
+    assert updates[0] == ProgressUpdate("notes", 5, "Fokus auf Prüfungsfragen")
 
 
 def test_llm_bridge_roundtrip(studio: Path) -> None:

@@ -312,7 +312,7 @@ Präfix `/api/plugins/carlearn`.
 | `GET /packages/{id}` | Ein Paket |
 | `GET /packages/{id}/download` | `.clpkg`, Header `X-Content-SHA256` |
 | `DELETE /packages/{id}` | Paket löschen |
-| `GET /jobs`, `POST /jobs` | Aufträge auflisten, neuen Auftrag `{"url","language"}` starten (`422 language_required`, `400 url_rejected`) |
+| `GET /jobs`, `POST /jobs` | Aufträge auflisten, neuen Auftrag `{"url","language","instructions"?}` starten (`422 language_required`, `400 url_rejected`, `400 instructions_invalid`). `instructions` sind optionale „Hinweise zur Erstellung“ (≤ 2000 Zeichen, kein Markup). Die eingegebene URL geht unverändert an Studio und landet als `originalUrl` im Manifest; Jobs liefern `originalUrl` und `instructions` zurück |
 | `GET /jobs/{id}`, `DELETE /jobs/{id}` | Status, Abbrechen |
 
 Ist das konfigurierte Arbeitsverzeichnis nicht verfügbar, antworten Paket- und Auftragsrouten mit
