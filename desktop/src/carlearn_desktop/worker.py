@@ -79,7 +79,9 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                 data["message"] = safe_message(event.message, secret)
                 emit({"kind": "progress", **data})
 
-            result = build_package(request["url"], request["language"], directory, progress=progress, cancel=cancel)
+            result = build_package(
+                request["url"], request["language"], directory, progress=progress, cancel=cancel, ui_language="de"
+            )
             emit(
                 {
                     "kind": "result",

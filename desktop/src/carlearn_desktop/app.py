@@ -13,7 +13,12 @@ def main() -> None:
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--auth", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--smoke", action="store_true", help="Check bundled pipeline and UI imports, then exit")
+    parser.add_argument("--selfcheck", action="store_true", help="Check bundled studio data files, then exit")
     args = parser.parse_args()
+    if args.selfcheck:
+        from carlearn_studio.cli import selfcheck
+
+        sys.exit(selfcheck())
     font_dir = Path(str(files("carlearn_desktop").joinpath("fonts")))
     if font_dir.is_dir():
         os.environ.setdefault("CARLEARN_STUDIO_FONT_DIR", str(font_dir))
@@ -34,7 +39,7 @@ def main() -> None:
         import onnxruntime  # noqa: F401
         import sherpa_onnx
         from carlearn_studio.builder import run_build
-        from carlearn_studio.media import normalize_german
+        from carlearn_studio.media import lexicon_entries, normalize_german
         from carlearn_studio.renderer import _font
         from copilot import CopilotClient
         from PIL import ImageFont
@@ -45,6 +50,9 @@ def main() -> None:
             families.append(font.getname()[0] if isinstance(font, ImageFont.FreeTypeFont) else "fallback")
         if any(name is None or "Atkinson" not in name for name in families):
             raise RuntimeError("Bundled Atkinson fonts could not be loaded")
+        entries = lexicon_entries()
+        if entries == 0 or normalize_german("50 %") != "50 Prozent":
+            raise RuntimeError("Bundled German pronunciation lexicon is empty or not applied")
         print(
             json.dumps(
                 {
@@ -54,7 +62,7 @@ def main() -> None:
                     "tts": bool(sherpa_onnx.__version__),
                     "mp3": callable(lameenc.Encoder),
                     "fonts": families,
-                    "lexicon": bool(normalize_german("50 %")),
+                    "lexiconEntries": entries,
                 }
             )
         )

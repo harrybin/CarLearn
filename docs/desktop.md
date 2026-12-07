@@ -190,15 +190,20 @@ uv run pytest
 npm run lint
 npm test
 npm run build
+uv run python -m carlearn_desktop --selfcheck
 uv run python -m carlearn_desktop --smoke
 ```
 
 Tests ersetzen Copilot und Pipeline durch Fakes; ein HTTPS-Test nutzt ausschließlich
 Loopback und prüft Pairing, Authentifizierung und Paketdownload. Kein echter
 Modellzugriff in CI. `desktop-ci.yml` prüft Windows und lädt ein portables ZIP hoch.
-`--smoke` prüft auch die nativen gebündelten Imports, Schriften und das deutsche
-Aussprache-Lexikon ohne Anmeldung oder Kurslauf. Neue Datendateien in `studio/`
-müssen in `build.ps1` per `--add-data` ergänzt werden.
+`--selfcheck` entspricht `carlearn-studio selfcheck` (Version und Anzahl der
+Lexikon-Einträge als JSON, Exit-Code ≠ 0 bei fehlendem Lexikon). `--smoke` prüft
+zusätzlich die nativen gebündelten Imports, Schriften und das deutsche
+Aussprache-Lexikon ohne Anmeldung oder Kurslauf; `build.ps1` führt beides am
+fertigen EXE aus. Neue Datendateien in `studio/` müssen in `build.ps1` per
+`--add-data` ergänzt werden. Fortschrittstexte kommen deutsch aus dem Studio
+(`message`); `stage` und die übrigen Statusfelder bleiben unverändert.
 Ein Rückwechsel auf das vorige portable ZIP verändert Nutzerdaten nicht.
 
 ### Sicherheitsgrenzen (OWASP-Check der Desktop-Integration)

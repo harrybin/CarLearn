@@ -99,6 +99,7 @@ def test_worker_emits_chapter_progress_and_completed_metadata(
 
     def build(url: str, language: str, out: Path, **kwargs: Any) -> BuildResult:
         assert kwargs["cancel"].wait(timeout=2)
+        assert kwargs["ui_language"] == "de"
         kwargs["progress"](ProgressEvent("media", 75, "Chapter 1/2", 1, 2))
         return BuildResult(out / "course.clpkg", "a" * 64, "Cloud", "en", 1000, 2)
 

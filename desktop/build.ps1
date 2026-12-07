@@ -24,6 +24,7 @@ Invoke-Checked uv @(
     '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
     'src\carlearn_desktop\app.py'
 )
+Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
 Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
 Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\CarLearn-Studio'
