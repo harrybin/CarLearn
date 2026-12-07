@@ -576,8 +576,11 @@ class Controller:
             job = self._jobs[job_id]
             if source_url:
                 job["url"] = source_url
+            new_title = display_title(str(event["title"]))
             job.update(
-                title=display_title(str(event["title"])),
+                title=new_title,
+                # The UI prefers the progress title; keep it in sync so the new name shows everywhere.
+                courseTitle=new_title,
                 examCode=str(event.get("examCode") or ""),
                 sha256=str(event["sha256"]),
             )

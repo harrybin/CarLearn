@@ -609,6 +609,7 @@ def test_rename_rewrites_finished_package_without_production(monkeypatch: pytest
     assert command[-4:] == ["--identity", "retitle", "--job", str(controller.jobs_root / job_id)]
     assert payload == {"title": "Neu", "examCode": "AB-730"}
     assert (renamed["title"], renamed["examCode"], renamed["sha256"]) == ("Neu", "AB-730", "b" * 64)
+    assert renamed["courseTitle"] == "Neu"
     assert Controller(tmp_path).snapshot()["jobs"][0]["officialTitle"] == "Original"
 
 
