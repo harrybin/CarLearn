@@ -44,9 +44,15 @@ gh secret list -R harrybin/CarLearn
 ## Play Console onboarding (once)
 1. Create the app "CarLearn" (`harrybin.carlearn`) in the same developer account as alfather. **The API cannot create apps.**
 2. Enable Play App Signing and register the upload certificate (`keytool -exportcert -rfc -storetype PKCS12 -keystore <p12> -alias <alias>`).
-3. Users and permissions → service account `play-publisher` → add app CarLearn with release rights for test tracks.
+3. Users and permissions → `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (invite it if missing) → App permissions → Add app CarLearn → View app information + Release apps to testing tracks (+ Release to production for the `production` track) → Apply → Save.
 4. Run `release-android` once without `PLAY_SERVICE_ACCOUNT_JSON` (the upload step is then skipped), then **upload the first AAB manually** to Internal testing.
-5. From then on, tags `v*` publish to the `internal` track automatically.
+5. From then on, tags `v*` publish to the `internal` track automatically; `workflow_dispatch` takes `version_name`, `track` (default `internal`), `status` (`completed`/`draft`), `release_notes` (≤ 500 chars, de-DE + en-US) and `publish`.
+
+## Release workflow behaviour
+- One workflow only: `release-android.yml` (modelled on alfather's `release.yml`; do not add a duplicate).
+- `versionCode = GITHUB_RUN_NUMBER` (monotonic; first manual upload was 5). Re-runs reuse the number, so start a new run after a successful upload.
+- Missing `PLAY_SERVICE_ACCOUNT_JSON` → upload step skipped, `::notice::` plus summary line, run stays green. The AAB is always in the artifact `carlearn-release`.
+- Validate changes with `actionlint .github/workflows/release-android.yml` (binary from `gh release download -R rhysd/actionlint -p '*windows_amd64.zip'`) and a dispatch run with `-f publish=false`.
 
 ## Troubleshooting
 | Symptom | Cause / fix |
@@ -56,4 +62,6 @@ gh secret list -R harrybin/CarLearn
 | Gradle `Failed to read key … from store` | `PLAY_UPLOAD_KEY_PASSWORD` differs, so try the store password |
 | Play: `Package not found` | App not created in Play Console, or no manual first upload yet |
 | Play: `The caller does not have permission` | Service account has no access to CarLearn (step 3) |
+| Play: `Only releases with status draft may be created on draft app` | The Play app is not published yet; run with `-f status=draft` and roll out in the Play Console |
+| Play: `Version code N has already been used` | Re-run of an uploaded run; start a new run (new run number) |
 | Play: `APK signed with wrong key` | The upload cert registered in Play differs from the p12. Request an upload-key reset in Play Console |

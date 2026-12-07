@@ -2,9 +2,25 @@
 
 ## Android app → Google Play (internal testing)
 
-A release starts with a tag: `git tag v0.1.0 && git push origin v0.1.0` triggers `release-android.yml`.
+`release-android.yml` is the only Android release workflow (modelled on AllFather's `release.yml`). Two triggers:
 
-- `versionName` comes from the tag (without `v`) or, for a manual run, from the input `version_name` (env `CARLEARN_VERSION_NAME`). `versionCode` comes from `GITHUB_RUN_NUMBER` (locally: 1 / `0.1.0-dev`).
+- **Tag** `git tag v0.1.0 && git push origin v0.1.0`: track `internal`, status `completed`, plus a GitHub release with APK and AAB.
+- **Manual run** (`workflow_dispatch`) with these inputs:
+
+  | Input | Default | Meaning |
+  |---|---|---|
+  | `version_name` | `0.1.0-run<N>` | versionName |
+  | `track` | `internal` | `internal`, `alpha`, `beta` or `production` |
+  | `status` | `completed` | `completed` rolls out; `draft` only uploads (needed while the Play app itself is still a draft) |
+  | `release_notes` | `CarLearn <version>` | "What's new" for de-DE and en-US, max 500 characters |
+  | `publish` | `true` | `false` builds without uploading |
+
+  ```powershell
+  gh workflow run release-android -R harrybin/CarLearn --ref main -f version_name=0.1.0-beta.4 -f release_notes="Neue Visuals und Fehlerbehebungen"
+  ```
+
+- `versionCode` is `GITHUB_RUN_NUMBER`, so it rises with every run (the first manual Play upload was versionCode 5). Re-running a failed run reuses its number; start a new run instead after a successful upload. Locally: 1 / `0.1.0-dev`.
+- Without `PLAY_SERVICE_ACCOUNT_JSON`, the upload step is skipped with a notice and the run stays green; the AAB is then only in the run artifact.
 - Every run stores the AAB, the APK, `mapping.txt` and the public upload certificate `upload_certificate.pem` as the run artifact `carlearn-release` (30 days). The run summary shows its SHA-256 fingerprint for Play App Signing:
 
   ```powershell
@@ -13,7 +29,7 @@ A release starts with a tag: `git tag v0.1.0 && git push origin v0.1.0` triggers
   ```
 - R8 note: ML Kit discovers its component registrars by reflection; `app/proguard-rules.pro` keeps their constructors (otherwise the QR scanner fails in release builds).
 - The workflow verifies (ktlint, Lint, tests, Kover) and then builds the signed **AAB** and **APK** with R8 and resource shrinking.
-- Upload to the Play track **internal**, but only if `PLAY_SERVICE_ACCOUNT_JSON` is set. After that comes a GitHub release with APK and AAB and automatic release notes.
+- Upload to the selected Play track with release notes, but only if `PLAY_SERVICE_ACCOUNT_JSON` is set. For tags, a GitHub release with APK, AAB and automatic release notes follows.
 
 ### Secrets (repository; also apply in the `play-internal` environment)
 
@@ -58,7 +74,7 @@ The service account already exists from Alfather: Google Cloud project `rising-f
      ```
 
    - *Reuse an existing key:* if the JSON file is still available locally, use the same command. A secret cannot be read out of the alfather repo.
-2. **Grant the service account access to CarLearn:** Play Console → Users and permissions → `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` → App permissions → **Add CarLearn**. Permissions: manage releases in testing tracks, view app information.
+2. **Grant the service account access to CarLearn:** Play Console → **Users and permissions** → `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (if missing: **Invite new users** with this e-mail) → **App permissions** → **Add app** → CarLearn (`harrybin.carlearn`) → permissions **View app information**, **Release apps to testing tracks** (plus **Release to production** if the `production` track will be used) → **Apply** → **Save changes**. The Google Cloud project needs the *Google Play Android Developer API* enabled (already the case for Alfather). Changes can take a few minutes to apply.
 3. **Upload the first AAB manually.** The Play Developer API cannot create apps and only uploads once at least one release exists. So first run `release-android` via `workflow_dispatch` (without `PLAY_SERVICE_ACCOUNT_JSON` the upload is skipped). Then manually upload `app-release.aab` from the build artifacts or the GitHub release in Play Console → Test → Internal testing. From the next tag on, the workflow takes over.
 
 ### One-time setup in the Play Console

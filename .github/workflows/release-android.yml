@@ -1,18 +1,38 @@
 name: release-android
 
-# Tag v1.2.3 → signed AAB + APK (versionName = tag, versionCode = run number)
-# → Google Play "internal" track (if PLAY_SERVICE_ACCOUNT_JSON is set) → GitHub Release.
-# Manual run (e.g. for the first, manual Play upload): versionName from the input, AAB/APK/mapping
-# as the run artifact "carlearn-release".
+# One workflow for every Android release (analogous to AllFather's release.yml):
+#   tag v1.2.3            → versionName 1.2.3, Play track "internal", status completed, GitHub release
+#   workflow_dispatch     → versionName/track/status/notes from the inputs
+# Always: verify (ktlint, Lint, tests, Kover) → signed AAB + APK (upload key) → run artifact "carlearn-release"
+# → Play upload with release notes, if PLAY_SERVICE_ACCOUNT_JSON is set (otherwise skipped cleanly).
+# versionCode = GITHUB_RUN_NUMBER, so it only ever increases (the first Play upload was versionCode 5).
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       version_name:
-        description: "versionName, e.g. 0.1.0-beta.3 (tags set it automatically)"
-        required: true
+        description: "versionName, e.g. 0.1.0-beta.4 (empty: 0.1.0-run<N>)"
+        required: false
         type: string
+      track:
+        description: Google Play track
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      status:
+        description: Play release status (draft = upload only, roll out by hand in the Play Console)
+        type: choice
+        options: [completed, draft]
+        default: completed
+      release_notes:
+        description: Optional "What's new" text for Play (de and en, max 500 characters)
+        type: string
+        required: false
+      publish:
+        description: Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -29,8 +49,12 @@ jobs:
     permissions:
       contents: write
     env:
+      PACKAGE: harrybin.carlearn
       PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-      CARLEARN_VERSION_NAME: ${{ inputs.version_name }}
+      CARLEARN_VERSION_NAME: ${{ inputs.version_name || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || format('0.1.0-run{0}', github.run_number) }}
+      TRACK: ${{ inputs.track || 'internal' }}
+      STATUS: ${{ inputs.status || 'completed' }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
     steps:
       - uses: actions/checkout@v5
 
@@ -95,17 +119,46 @@ jobs:
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/mapping/release/mapping.txt
             upload-cert/upload_certificate.pem
-      - name: Upload to Play (internal testing)
-        if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
+      - name: Play release notes
+        env:
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          version="${CARLEARN_VERSION_NAME#v}"
+          notes="${NOTES:-CarLearn $version}"
+          if [ "${#notes}" -gt 500 ]; then echo "::error::release_notes is longer than 500 characters"; exit 1; fi
+          mkdir -p play-whatsnew
+          printf '%s\n' "$notes" > play-whatsnew/whatsnew-de-DE
+          printf '%s\n' "$notes" > play-whatsnew/whatsnew-en-US
+          {
+            echo "### Build"
+            echo "- Package: \`$PACKAGE\`, versionName \`$version\`, versionCode \`$GITHUB_RUN_NUMBER\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to Google Play
+        if: env.PUBLISH == 'true' && env.PLAY_SERVICE_ACCOUNT_JSON != ''
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: harrybin.carlearn
+          packageName: ${{ env.PACKAGE }}
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          track: internal
-          status: completed
+          releaseName: ${{ env.CARLEARN_VERSION_NAME }}
+          track: ${{ env.TRACK }}
+          status: ${{ env.STATUS }}
+          whatsNewDirectory: play-whatsnew
           mappingFile: app/build/outputs/mapping/release/mapping.txt
 
+      - name: Play upload result
+        if: always()
+        run: |
+          if [ "$PUBLISH" != "true" ]; then
+            msg="Play upload skipped: publish=false."
+          elif [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            msg="Play upload skipped: secret PLAY_SERVICE_ACCOUNT_JSON is not set (see docs/release.md). Download the AAB from the run artifact carlearn-release."
+            echo "::notice::$msg"
+          else
+            msg="Play upload to track '$TRACK' with status '$STATUS' requested; see the step above for the result."
+          fi
+          echo "- $msg" >> "$GITHUB_STEP_SUMMARY"
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
