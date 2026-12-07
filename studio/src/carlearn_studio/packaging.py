@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from carlearn_studio.allowlist import is_allowed_url
-from carlearn_studio.media import Voice, load_voice, synthesize_chapter
+from carlearn_studio.media import Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
 from carlearn_studio.models import ChapterDraft, safe_text
 from carlearn_studio.renderer import render_drive, render_phone
 
@@ -101,6 +101,7 @@ def build_package(
     language: str = "de",
     progress: Callable[[int, int], None] | None = None,
     cancel: threading.Event | None = None,
+    audio_cache: Path | None = None,
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
@@ -140,7 +141,10 @@ def build_package(
             visual["id"] = f"{chapter_id}-v{visual_index}"
             visual["segmentIds"] = [segment_ids[identifier] for identifier in visual["segmentIds"]]
         chapter = ChapterDraft.model_validate(data)
-        audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
+        if audio_cache is None:
+            audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
+        else:
+            audio = cached_synthesize_chapter(voice, chapter, audio_cache, language=language, cancel=cancel)
         audio_path = f"chapters/{chapter_id}.mp3"
         files[audio_path] = audio.mp3
         manifest_chapters.append(

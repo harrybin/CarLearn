@@ -211,6 +211,24 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     assert state["url"] == URL
     assert state["status"] == "failed"
     assert state["message"] == "Test failure"
+    assert state["resumed"] is True
+    assert state["startedAt"] <= state["updatedAt"]
+
+
+def test_discard_forgets_only_unfinished_jobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    process = Process([], block=True)
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "en")
+    with pytest.raises(ValueError, match="Nur unterbrochene"):
+        controller.discard(job["id"])
+    controller.cancel(job["id"])
+    process.done.set()
+    controller._reader.join(timeout=3)
+    assert controller.discard(job["id"]) == {"url": URL, "language": "en"}
+    assert controller.snapshot()["jobs"] == []
+    assert not (controller.jobs_root / job["id"]).exists()
+    assert Controller(tmp_path).snapshot()["jobs"] == []
 
 
 def test_restart_marks_running_as_interrupted(tmp_path: Path) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import re
 import sys
@@ -225,6 +226,59 @@ def synthesize_chapter(
     if duration < timed[-1].end_ms:
         raise ValueError("MP3 duration is shorter than the synthesized segment timeline")
     return ChapterAudio(mp3, timed, duration)
+
+
+def cached_synthesize_chapter(
+    voice: Voice,
+    chapter: ChapterDraft,
+    cache: Path,
+    *,
+    language: str = "de",
+    cancel: threading.Event | None = None,
+) -> ChapterAudio:
+    """Resume support: reuse finished chapter audio keyed by text, voice model and lexicon."""
+    material = json.dumps(
+        {
+            "chapter": chapter.model_dump(),
+            "language": language,
+            "voice": _model(language).sha256,
+            "lexicon": _lexicon() if language in {"de", "de-DE"} else {},
+            "format": [OUT_RATE, PAUSE_MS, MP3_DELAY_SAMPLES, 1],
+        },
+        sort_keys=True,
+    )
+    key = hashlib.sha256(material.encode("utf-8")).hexdigest()
+    cache.mkdir(parents=True, exist_ok=True)
+    audio_path, meta_path = cache / f"{key}.mp3", cache / f"{key}.json"
+    if meta_path.is_file() and audio_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            mp3 = audio_path.read_bytes()
+            if hashlib.sha256(mp3).hexdigest() == meta["sha256"]:
+                segments = [
+                    TimedSegment(item["id"], item["text"], int(item["startMs"]), int(item["endMs"]))
+                    for item in meta["segments"]
+                ]
+                return ChapterAudio(mp3, segments, int(meta["durationMs"]))
+        except (ValueError, KeyError, TypeError):
+            pass
+    audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
+    temporary = audio_path.with_suffix(".tmp")
+    temporary.write_bytes(audio.mp3)
+    temporary.replace(audio_path)
+    meta_temporary = meta_path.with_suffix(".jtmp")
+    meta_temporary.write_text(
+        json.dumps(
+            {
+                "sha256": hashlib.sha256(audio.mp3).hexdigest(),
+                "durationMs": audio.duration_ms,
+                "segments": [segment.as_manifest() for segment in audio.segments],
+            }
+        ),
+        encoding="utf-8",
+    )
+    meta_temporary.replace(meta_path)
+    return audio
 
 
 def _verified_archive(cache: Path, model: VoiceModel | None = None) -> Path:

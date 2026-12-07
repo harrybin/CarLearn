@@ -73,6 +73,7 @@ def fake_media(
     model_cache: Path,
     progress: Callable[[int, int], None] | None,
     cancel: threading.Event | None,
+    audio_cache: Path | None = None,
 ) -> Path:
     return package_media(
         source_url,
@@ -84,6 +85,7 @@ def fake_media(
         language=language,
         progress=progress,
         cancel=cancel,
+        audio_cache=audio_cache,
     )
 
 

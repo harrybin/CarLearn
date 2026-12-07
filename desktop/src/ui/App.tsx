@@ -6,6 +6,7 @@ import {
     type Snapshot,
 } from "./bridge";
 import logo from "./assets/logo-ai.svg";
+import { ProductionCard } from "./ProductionCard";
 
 type Tab = "studio" | "library" | "pairing" | "settings";
 const tabs: { id: Tab; label: string; icon: string }[] = [
@@ -14,13 +15,6 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
     { id: "pairing", label: "Handy koppeln", icon: "⇄" },
     { id: "settings", label: "Copilot & Logs", icon: "⚙" },
 ];
-const stageNames: Record<string, string> = {
-    start: "Vorbereitung",
-    crawl: "Quellen lesen",
-    structure: "Kapitel schreiben",
-    media: "Audio & Visuals",
-    completed: "Paket bereit",
-};
 const empty: Snapshot = {
     jobs: [],
     logs: [],
@@ -42,6 +36,7 @@ export function App() {
     const [selectedHost, setSelectedHost] = useState("");
     const [token, setToken] = useState("");
     const [auth, setAuth] = useState("Noch nicht geprüft");
+    const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => {
         let stopped = false;
@@ -52,6 +47,7 @@ export function App() {
                 if (!stopped) {
                     setSnapshot(state);
                     setReady(true);
+                    setNow(Date.now());
                 }
             } catch (reason) {
                 if (!stopped) setError(String(reason));
@@ -245,102 +241,41 @@ export function App() {
                                     </p>
                                 </form>
                             </section>
-                            <section className="card progress-card">
-                                <p className="eyebrow">02 / PRODUKTION</p>
-                                <h2>
-                                    {current
-                                        ? (stageNames[current.stage] ??
-                                          current.stage)
-                                        : "Bereit, wenn du es bist."}
-                                </h2>
-                                <div className="progress-number">
-                                    {current ? `${current.progress}%` : "—"}
-                                    <span>
-                                        {current && isActive(current)
-                                            ? "in Arbeit"
-                                            : current?.status === "completed"
-                                              ? "abgeschlossen"
-                                              : "Fortschritt"}
-                                    </span>
-                                </div>
-                                <progress
-                                    max={100}
-                                    value={current?.progress ?? 0}
-                                    aria-label="Gesamtfortschritt"
-                                />
-                                <ol className="stages">
-                                    {[
-                                        "crawl",
-                                        "structure",
-                                        "media",
-                                        "completed",
-                                    ].map((stage, index) => (
-                                        <li
-                                            key={stage}
-                                            className={
-                                                current?.stage === stage
-                                                    ? "selected"
-                                                    : ""
-                                            }
-                                        >
-                                            <span>
-                                                {String(index + 1).padStart(
-                                                    2,
-                                                    "0",
-                                                )}
-                                            </span>
-                                            {stageNames[stage]}
-                                        </li>
-                                    ))}
-                                </ol>
-                                {current ? (
-                                    <div
-                                        className="job-detail"
-                                        aria-live="polite"
-                                    >
-                                        <p>{current.message}</p>
-                                        {current.total > 0 ? (
-                                            <p className="hint">
-                                                Kapitel {current.completed} von{" "}
-                                                {current.total}
-                                            </p>
-                                        ) : null}
-                                        {isActive(current) ? (
-                                            <button
-                                                className="secondary"
-                                                disabled={
-                                                    busy ||
-                                                    current.status ===
-                                                        "cancelling"
-                                                }
-                                                onClick={() =>
-                                                    void act(() =>
-                                                        desktopApi().cancel_build(
-                                                            current.id,
-                                                        ),
-                                                    )
-                                                }
-                                            >
-                                                Abbrechen
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                ) : (
-                                    <p className="hint">
-                                        Während der Erstellung kannst du hier
-                                        jede Phase verfolgen.
-                                    </p>
-                                )}
-                            </section>
+                            <ProductionCard
+                                job={current}
+                                now={now}
+                                busy={busy}
+                                onCancel={(id) =>
+                                    void act(() =>
+                                        desktopApi().cancel_build(id),
+                                    )
+                                }
+                                onResume={(id) =>
+                                    void act(
+                                        () => desktopApi().resume_build(id),
+                                        "Produktion wird fortgesetzt; fertige Kapitel werden übernommen.",
+                                    )
+                                }
+                                onDiscard={(id) =>
+                                    void act(async () => {
+                                        const request =
+                                            await desktopApi().discard_build(
+                                                id,
+                                            );
+                                        setUrl(request.url);
+                                        setLanguage(request.language);
+                                    }, "Verworfen. Quelle ist eingetragen – mit „Hörkurs erstellen“ neu starten.")
+                                }
+                            />
                         </div>
                         <div className="bottom-note">
                             <span>↻</span>
                             <div>
                                 <strong>Eine Pause ist kein Neustart.</strong>
                                 <p>
-                                    Validierte Kapitelentwürfe bleiben erhalten.
-                                    Abgebrochene Aufträge findest du in der
-                                    Bibliothek.
+                                    Fertige Kapiteltexte und Audio bleiben
+                                    erhalten. Nach einer Unterbrechung setzt
+                                    „Produktion fortsetzen“ dort an.
                                 </p>
                             </div>
                         </div>

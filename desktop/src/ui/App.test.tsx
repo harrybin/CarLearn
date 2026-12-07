@@ -8,7 +8,13 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { DesktopApi, Snapshot } from "./bridge";
+import type { DesktopApi, Job, Snapshot } from "./bridge";
+import {
+    formatElapsed,
+    isStalled,
+    productionState,
+    stageStatus,
+} from "./production";
 
 const state: Snapshot = {
     jobs: [],
@@ -23,6 +29,10 @@ function installBridge(snapshot = state) {
         start_build: vi.fn().mockResolvedValue({}),
         cancel_build: vi.fn().mockResolvedValue(undefined),
         resume_build: vi.fn().mockResolvedValue({}),
+        discard_build: vi.fn().mockResolvedValue({
+            url: "https://learn.microsoft.com/de-de/training/x/",
+            language: "de",
+        }),
         save_token: vi.fn().mockResolvedValue(undefined),
         delete_token: vi.fn().mockResolvedValue(undefined),
         auth_status: vi
@@ -152,6 +162,89 @@ describe("desktop actions", () => {
         );
         await waitFor(() =>
             expect(api.start_pairing).toHaveBeenCalledWith("10.0.0.5"),
+        );
+    });
+});
+
+function job(overrides: Partial<Job>): Job {
+    return {
+        id: "a".repeat(32),
+        url: "https://learn.microsoft.com/de-de/training/x/",
+        language: "de",
+        created: "2026-12-07T13:00:00Z",
+        title: "Neuer Lernkurs",
+        status: "running",
+        progress: 1,
+        stage: "crawl",
+        completed: 0,
+        total: 0,
+        message: "Quellen werden gelesen …",
+        chapterCount: 0,
+        durationMs: 0,
+        sha256: "",
+        ...overrides,
+    };
+}
+
+describe("production card", () => {
+    it("offers resume and discard directly for an interrupted production", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [job({ status: "interrupted" })],
+        });
+        render(<App />);
+        await screen.findByText("Unterbrochen");
+        fireEvent.click(
+            screen.getByRole("button", { name: /Produktion fortsetzen/ }),
+        );
+        await waitFor(() =>
+            expect(api.resume_build).toHaveBeenCalledWith("a".repeat(32)),
+        );
+        fireEvent.click(
+            screen.getByRole("button", { name: /Verwerfen \/ neu starten/ }),
+        );
+        await waitFor(() =>
+            expect(
+                (
+                    screen.getByLabelText(
+                        "Microsoft-Learn-URL",
+                    ) as HTMLInputElement
+                ).value,
+            ).toBe("https://learn.microsoft.com/de-de/training/x/"),
+        );
+        expect(api.discard_build).toHaveBeenCalledWith("a".repeat(32));
+    });
+
+    it("shows activity, elapsed time and a stall hint while running", async () => {
+        const started = new Date(Date.now() - 125_000).toISOString();
+        installBridge({
+            ...state,
+            jobs: [job({ startedAt: started, updatedAt: started })],
+        });
+        const { container } = render(<App />);
+        await screen.findByText("Läuft");
+        expect(screen.getByText(/läuft seit 2:0\d/)).toBeTruthy();
+        expect(screen.getByText(/Arbeitet noch/)).toBeTruthy();
+        expect(container.querySelector(".stages .active")).not.toBeNull();
+        expect(container.querySelector(".bar.running")).not.toBeNull();
+        expect(screen.queryByRole("button", { name: /fortsetzen/ })).toBeNull();
+    });
+});
+
+describe("production helpers", () => {
+    it("formats elapsed time and maps stage progress", () => {
+        expect(formatElapsed(3_725_000)).toBe("1:02:05");
+        expect(formatElapsed(65_000)).toBe("1:05");
+        const media = job({ stage: "media" });
+        expect(stageStatus(media, "crawl")).toBe("done");
+        expect(stageStatus(media, "media")).toBe("current");
+        expect(stageStatus(media, "completed")).toBe("pending");
+        expect(productionState(job({ status: "cancelled" }))).toBe(
+            "interrupted",
+        );
+        const now = Date.parse("2026-12-07T13:01:00Z");
+        expect(isStalled(job({ updatedAt: "2026-12-07T13:00:30Z" }), now)).toBe(
+            false,
         );
     });
 });

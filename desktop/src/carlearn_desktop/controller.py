@@ -85,7 +85,10 @@ class Controller:
             if job["id"] != path.parent.name or not re.fullmatch(r"[a-f0-9]{32}", job["id"]):
                 raise ValueError("Invalid job identity in desktop state")
             if job["status"] in ACTIVE:
-                job.update(status="interrupted", message="App beendet. Mit Fortsetzen erneut starten.")
+                job.update(
+                    status="interrupted",
+                    message="Produktion unterbrochen (App beendet). Fertige Kapitel werden beim Fortsetzen übernommen.",
+                )
                 self._save(job)
             if job["status"] == "completed" and not (path.parent / "course.clpkg").is_file():
                 job.update(status="failed", message="Paketdatei fehlt. Bitte erneut erzeugen.")
@@ -146,7 +149,18 @@ class Controller:
             directory.mkdir(exist_ok=True)
             (directory / "cancel.request").unlink(missing_ok=True)
             (directory / "request.json").write_text(json.dumps({"url": url, "language": language}), encoding="utf-8")
-            job.update(status="running", progress=0, stage="start", completed=0, total=0, message="Studio startet …")
+            now = datetime.now(UTC).isoformat()
+            job.update(
+                status="running",
+                progress=0,
+                stage="start",
+                completed=0,
+                total=0,
+                message="Studio startet …",
+                startedAt=now,
+                updatedAt=now,
+                resumed=bool(resume_id),
+            )
             self._save(job)
             try:
                 self._process = subprocess.Popen(  # noqa: S603
@@ -187,6 +201,7 @@ class Controller:
                         case "progress":
                             for key in ("progress", "stage", "completed", "total", "message"):
                                 job[key] = event[key]
+                            job["updatedAt"] = datetime.now(UTC).isoformat()
                             self._log(f"{event['stage']}: {event['message']}")
                         case "result":
                             result = {key: value for key, value in event.items() if key != "kind"}
@@ -225,6 +240,17 @@ class Controller:
             job.update(status="cancelling", message="Abbruch angefordert; laufender Schritt wird beendet …")
             self._save(job)
             (self.jobs_root / job_id / "cancel.request").touch()
+
+    def discard(self, job_id: str) -> dict[str, str]:
+        """Forget an unfinished job; content-addressed drafts and audio stay reusable."""
+        with self._lock:
+            job = self._jobs[job_id]
+            if job["status"] in ACTIVE | {"completed"}:
+                raise ValueError("Nur unterbrochene oder fehlgeschlagene Aufträge können verworfen werden")
+            shutil.rmtree(self.jobs_root / job_id, ignore_errors=True)
+            del self._jobs[job_id]
+            self._log("Auftrag verworfen: " + job_id)
+            return {"url": job["url"], "language": job["language"]}
 
     def start_pairing(self, host: str = "") -> None:
         with self._lock:
@@ -283,6 +309,9 @@ class Bridge:
 
     def resume_build(self, job_id: str) -> dict[str, Any]:
         return self._controller.resume(job_id)
+
+    def discard_build(self, job_id: str) -> dict[str, str]:
+        return self._controller.discard(job_id)
 
     def save_token(self, token: str) -> None:
         credentials.save_token(token)

@@ -72,15 +72,30 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
 1. Unter **Kurs erstellen** eine HTTPS-URL von `learn.microsoft.com` eingeben:
    Zertifikat, Lernpfad, Modul oder einzelne Lerneinheit.
 2. **Deutsch** oder **English** wählen und **Hörkurs erstellen** starten.
-3. Die Oberfläche zeigt Quellenlesen, Kapitelentwürfe, Audio/Visuals und Paketbau
-   mit Prozentwerten sowie Kapitelzähler. Der Fortschritt wird persistent gespeichert.
-4. **Abbrechen** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
+3. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
+   **Unterbrochen**, **Fehlgeschlagen** oder **Fertig**. Während der Worker
+   arbeitet, pulsiert der Punkt der aktiven Phase, ein Schimmer läuft über den
+   Fortschrittsbalken und „läuft seit m:ss“ zählt mit. Darunter stehen die
+   letzte Statusmeldung und der Kapitelzähler. Bleibt eine neue Meldung länger
+   als 60 s aus, erscheint der Hinweis **„Arbeitet noch …“**; lange Kapitel
+   brauchen beim Vertonen so lange. Bei aktivierter Windows-Einstellung
+   „Animationen reduzieren“ (`prefers-reduced-motion`) entfallen die Animationen,
+   die Texte bleiben. Der Fortschritt wird persistent gespeichert.
+4. **Anhalten** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
    Modell- oder Syntheseschritt kann noch Zeit benötigen. Beim Schließen wartet
    die App kurz und beendet notfalls den Worker.
-5. Unter **Bibliothek → Entwürfe & unterbrochene Aufträge → Fortsetzen** denselben
-   Auftrag erneut starten. Der bestehende Studio-Cache verwendet bereits validierte
-   Kapitelentwürfe wieder. **Keine sekundengenaue Audio-Fortsetzung:** Audio und
-   Paket werden im aktuellen Studio erneut gebaut.
+5. Nach Anhalten, Fehler, Absturz, geschlossener App oder PC-Neustart zeigt die
+   Produktionskarte beim nächsten Start **Unterbrochen** bzw.
+   **Fehlgeschlagen** mit dem Button **Produktion fortsetzen ↻**. Das startet
+   denselben Auftrag neu und übernimmt alles Fertige:
+   - Kapiteltexte aus `drafts\` (kein erneuter Copilot-Aufruf),
+   - vertonte Kapitel aus `audio\` (keine erneute Sprachsynthese).
+   Visuals werden in Sekunden neu gerendert, Quellen neu gelesen. Ein Abbruch schon
+   beim Quellenlesen (1 %) setzt deshalb einfach dort wieder an.
+   **Verwerfen / neu starten** entfernt den Auftrag und trägt URL und Sprache
+   wieder ins Formular ein. Die inhaltsadressierten Caches bleiben erhalten;
+   unveränderte Kapitel werden also auch beim Neustart wiederverwendet.
+   Alternativ geht das auch über **Bibliothek → Entwürfe & unterbrochene Aufträge**.
 
 Es läuft maximal ein Desktop-Auftrag gleichzeitig. Für einen kurzen Probelauf
 eine einzelne Learn-Lerneinheit statt einer ganzen Zertifikatsseite verwenden.
@@ -162,6 +177,7 @@ Standard: `%LOCALAPPDATA%\CarLearnStudio`.
 | `desktop-jobs\<id>\status.json` | Persistenter Auftragszustand |
 | `desktop-jobs\<id>\course.clpkg` | Fertiges Paket |
 | `drafts\` | Validierte Kapitelentwürfe zum Fortsetzen |
+| `audio\` | Fertig vertonte Kapitel (MP3 + Zeitmarken, SHA-256-geprüft) zum Fortsetzen |
 | `voices\` | Lokale, verifizierte TTS-Modelle |
 | `signing.key`, `tls.key`, `access.token` | Private Studio-Identität; restriktive Windows-ACLs durch Studio |
 | `desktop.log` | Letzte 200 bereinigte Phasen-/Fehlermeldungen |
@@ -189,7 +205,8 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | Erster Lauf langsam | Stimmen/Runtime werden einmalig heruntergeladen; Speicher und Internet prüfen |
 | ONNX-DLL-Fehler | Python 3.12 x64 und gelockte Abhängigkeiten verwenden; kein Upgrade auf sherpa-onnx 2.x |
 | `FileNotFoundError … lexicon.de.yaml` (deutscher Kurs, ZIP) | ZIP ab dieser Version verwenden bzw. mit `build.ps1` neu bauen; Auftrag danach in der Bibliothek fortsetzen |
-| Abbruch braucht Zeit | Laufender Schritt endet kooperativ; beim Neustart Entwurf fortsetzen |
+| Abbruch braucht Zeit | Laufender Schritt endet kooperativ; danach **Produktion fortsetzen** |
+| „Arbeitet noch …“ bleibt lange stehen | Vertonung langer Kapitel dauert; Fortschritt kommt pro Kapitel. Bei Hängern App schließen und **Produktion fortsetzen** – Fertiges bleibt |
 | Handy erreicht PC nicht | Unter „Erweitert“ die Adresse des gemeinsamen WLANs wählen; privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
 | Keine Adresse erkannt | PC mit dem Heimnetz verbinden, „Netzwerk neu suchen“ oder unter „Erweitert“ manuell eintragen |
 | QR schon verwendet | Freigabe stoppen und erneut starten |

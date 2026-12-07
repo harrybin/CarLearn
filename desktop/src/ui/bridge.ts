@@ -19,6 +19,9 @@ export type Job = {
     chapterCount: number;
     durationMs: number;
     sha256: string;
+    startedAt?: string;
+    updatedAt?: string;
+    resumed?: boolean;
 };
 
 export type Snapshot = {
@@ -48,6 +51,7 @@ export interface DesktopApi {
     start_build(url: string, language: string): Promise<Job>;
     cancel_build(id: string): Promise<void>;
     resume_build(id: string): Promise<Job>;
+    discard_build(id: string): Promise<{ url: string; language: string }>;
     save_token(token: string): Promise<void>;
     delete_token(): Promise<void>;
     auth_status(): Promise<AuthStatus>;

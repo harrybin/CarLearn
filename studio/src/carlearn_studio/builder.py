@@ -134,6 +134,7 @@ def run_build(
         signing_key(root),
         language=language,
         model_cache=root / "voices",
+        audio_cache=root / "audio",
         progress=media_progress,
         cancel=cancel,
     )
