@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from pydantic import BaseModel, ConfigDict, Field
 
 from carlearn_studio import __version__
@@ -18,6 +18,9 @@ from carlearn_studio.allowlist import is_allowed_url
 LOG = logging.getLogger(__name__)
 ORIGIN = "https://learn.microsoft.com"
 MAX_SOURCE = 18000
+PART_LIMIT = 12000
+_BLOCK = re.compile(r"^(h[1-6]|p|li|pre|blockquote|dt|dd|tr|figcaption)$")
+_BREAK, _HEADING = "\x00", "\x01"
 
 
 def canonical_url(url: str) -> str:
@@ -25,12 +28,75 @@ def canonical_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/") + "/", "", ""))
 
 
-def clean_html(html: str) -> str:
+def _content_root(html: str) -> Tag:
     soup = BeautifulSoup(html, "html.parser")
     for element in soup.select("script,style,nav,header,footer,[hidden],[aria-hidden=true],.display-none"):
         element.decompose()
     root = soup.select_one("main,article,#main,.content") or soup
-    return root.get_text(" ", strip=True)
+    return root
+
+
+def clean_html(html: str) -> str:
+    return _content_root(html).get_text(" ", strip=True)
+
+
+def source_blocks(html: str) -> list[tuple[bool, str]]:
+    """Visible text as (is_heading, text) blocks in document order, with the same words as clean_html."""
+    root = _content_root(html)
+    for element in root.find_all(_BLOCK):
+        element.insert_before(_HEADING if element.name[0] == "h" else _BREAK)
+        element.insert_after(_BREAK)
+    blocks: list[tuple[bool, str]] = []
+    heading = False
+    for chunk in re.split(f"([{_BREAK}{_HEADING}])", root.get_text(" ", strip=True)):
+        if chunk in (_BREAK, _HEADING):
+            heading = chunk == _HEADING
+            continue
+        text = " ".join(chunk.split())
+        if text:
+            blocks.append((heading, text))
+            heading = False
+    return blocks
+
+
+def _pieces(text: str, limit: int) -> list[str]:
+    if len(text) <= limit:
+        return [text]
+    result: list[str] = []
+    for sentence in re.split(r"(?<=[.!?:;])\s+", text):
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 0, limit + 1)
+            cut = cut if cut > 0 else limit
+            result.append(sentence[:cut].strip())
+            sentence = sentence[cut:].strip()
+        if sentence:
+            result.append(sentence)
+    return result
+
+
+def split_source(html: str, limit: int = PART_LIMIT) -> list[str]:
+    """Split a long unit losslessly at headings, then paragraphs, then sentences; every part is <= limit."""
+    sections: list[list[str]] = []
+    for heading, text in source_blocks(html):
+        if heading or not sections:
+            sections.append([])
+        sections[-1].append(text)
+    units: list[str] = []
+    for section in sections:
+        joined = " ".join(section)
+        if len(joined) <= limit:
+            units.append(joined)
+        else:
+            units.extend(piece for block in section for piece in _pieces(block, limit))
+    parts: list[str] = []
+    for unit in units:
+        if parts and len(parts[-1]) + 1 + len(unit) <= limit:
+            parts[-1] += " " + unit
+        else:
+            parts.append(unit)
+    if " ".join(parts).split() != clean_html(html).split():
+        raise ValueError("Learn unit could not be split without losing content")
+    return parts
 
 
 class CatalogItem(BaseModel):
@@ -58,6 +124,8 @@ class UnitSource:
     text: str
     skill_weight: float = 0
     skill_domain: str = ""
+    part: int = 1
+    parts: int = 1
 
 
 @dataclass(frozen=True)
@@ -194,7 +262,9 @@ class LearnCrawler:
             )
             if not training_unit_urls:
                 raise ValueError("No Learn units found in module")
-            return CourseSource(url, title, "", [self._unit(unit_url) for unit_url in training_unit_urls])
+            return CourseSource(
+                url, title, "", [part for unit_url in training_unit_urls for part in self._unit(unit_url)]
+            )
         catalog = self.catalog()
         seeds = [item.uid for item in catalog.values() if item.url and canonical_url(item.url) == url]
         seeds.extend(str(tag["data-learn-uid"]) for tag in soup.select("[data-learn-uid]"))
@@ -231,7 +301,7 @@ class LearnCrawler:
             module_html = self.fetch(module_url)
             links = self._links(module_html, module_url, urlsplit(module_url).path.rstrip("/") + "/")
             unit_urls.extend(link for link in links if link != module_url)
-        units = [self._unit(unit_url) for unit_url in dict.fromkeys(unit_urls)]
+        units = [part for unit_url in dict.fromkeys(unit_urls) for part in self._unit(unit_url)]
         if not units:
             raise ValueError("No Learn units found; certification page cannot be treated as a complete course")
         skills = ""
@@ -255,15 +325,22 @@ class LearnCrawler:
             raise ValueError("Skills measured exceed source limit")
         return CourseSource(url, title, skills, prioritize_units(units, domains))
 
-    def _unit(self, url: str) -> UnitSource:
+    def _unit(self, url: str) -> list[UnitSource]:
         html = self.fetch(url)
         soup = BeautifulSoup(html, "html.parser")
+        title = (soup.h1 or soup.title or soup).get_text(strip=True)
         text = clean_html(html)
         if not text:
             raise ValueError(f"Empty Learn unit: {url}")
-        if len(text) > MAX_SOURCE:
-            raise ValueError(f"Learn unit exceeds {MAX_SOURCE} characters: {url}")
-        return UnitSource(url, (soup.h1 or soup.title or soup).get_text(strip=True), text)
+        if len(text) <= MAX_SOURCE:
+            return [UnitSource(url, title, text)]
+        parts = split_source(html)
+        label = "Teil" if self.locale.startswith("de") else "Part"
+        LOG.info("Learn unit split into %d parts (%d characters): %s", len(parts), len(text), url)
+        return [
+            UnitSource(url, f"{title} ({label} {index}/{len(parts)})", part, part=index, parts=len(parts))
+            for index, part in enumerate(parts, start=1)
+        ]
 
     @staticmethod
     def _links(html: str, base: str, path: str) -> list[str]:

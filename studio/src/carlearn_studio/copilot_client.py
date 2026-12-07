@@ -67,7 +67,14 @@ class StudioCopilot:
             f"Matched exam domain: {unit.skill_domain}; exam weight: {unit.skill_weight} percent. "
             "For domains weighted 25 percent or higher, favor 5-8 segments and more worked examples; "
             "for lower weights favor 3-5 segments. Preserve short introductory and summary units. "
-            f"\n<<<SOURCE_METADATA\n{json.dumps({'title': unit.title, 'url': unit.url})}\nSOURCE_METADATA>>>"
+            + (
+                f"This source is part {unit.part} of {unit.parts} of one long Learn unit, split at section "
+                "boundaries. Teach all content of this part only; say briefly which part this is, do not repeat "
+                "earlier parts, and base the summary and takeaways on this part. "
+                if unit.parts > 1
+                else ""
+            )
+            + f"\n<<<SOURCE_METADATA\n{json.dumps({'title': unit.title, 'url': unit.url})}\nSOURCE_METADATA>>>"
             f"\n<<<SOURCE_UNIT\n{unit.text}\nSOURCE_UNIT>>>"
             f"\n<<<SOURCE_SKILLS\n{skills}\nSOURCE_SKILLS>>>"
         )
