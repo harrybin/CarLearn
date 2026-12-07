@@ -198,6 +198,30 @@ der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
   - Mit dem `PairingServer` der PC-App (Branch `harrybin-carlearn-pc-app`): Der URI wurde aus dem QR-Bild der PC-App dekodiert und per Deep Link übergeben. Danach folgten Bestätigung, `paired: true` auf dem PC und die Modell-Liste.
   - Nicht geprüft: das physische Abfotografieren eines Monitor-QR mit der Kamera.
 
+### Ziel der Kurserstellung in der App
+
+Der Button **„Kurs erstellen“** in der Bibliothek öffnet eine Zielwahl:
+**PC (CarLearn Studio)**, **Hermes (NAS)** oder **Datei öffnen …**. Jede Karte
+zeigt den Verbindungsstatus. Die PC-Kopplung und die Hermes-Verbindung werden
+getrennt gespeichert, ein Wechsel löscht die andere nicht. Im PC-Bildschirm
+führt „Stattdessen an Hermes (NAS) delegieren“ mit vorausgefüllter URL zu
+Hermes. Beide Wege bieten das Feld „Hinweise zur Erstellung“ an.
+
+### Kurse vom PC empfangen (Outbox)
+
+Solange die App im Vordergrund und gekoppelt ist, fragt sie alle 5 s
+`GET /outbox` ab (siehe [desktop.md](desktop.md#https-schnittstelle)). Jedes
+neue Paket wird als eigener WorkManager-Auftrag (`outbox-<sha256>`, KEEP)
+geladen. Danach prüft die App Größe und SHA-256, verifiziert die Ed25519-Signatur
+mit dem gekoppelten Schlüssel, importiert das Paket und bestätigt mit
+`POST /outbox/<id>/received`. Die App prüft die Listeneinträge streng: id mit
+32 Hex-Zeichen, sha256 mit 64 Hex-Zeichen, Größe bis 1 GiB, höchstens 100
+Einträge. HTTP 401/403 bedeutet „neu koppeln“, ein Verbindungsfehler heißt „PC-Freigabe aus oder
+anderes WLAN“, 404 heißt „Studio ohne Outbox“ (`carlearn-studio serve`).
+Übertragungen laufen im WorkManager weiter, auch wenn man die Ansicht verlässt.
+Geprüft auf dem Pixel gegen den `PairingServer` der PC-App: koppeln →
+Outbox → Download → Import → `received` → Outbox leer → Wiedergabe mit Visuals.
+
 Studio bindet standardmäßig nur `127.0.0.1`. Für das Handy muss `--host` eine
 konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
 `CARLEARN_STUDIO_HOME` kann den privaten Datenordner überschreiben.
