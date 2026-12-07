@@ -19,6 +19,17 @@ Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
    **not signed**. Do not bypass security warnings automatically; code signing
    is still required for regular distribution.
 
+ZIPs downloaded with a browser carry Windows' Mark-of-the-Web. Current builds
+ship `CarLearn-Studio.exe.config` (`loadFromRemoteSources`) and remove the mark
+from bundled DLLs at startup, and the build tests a marked copy. With older
+builds (up to v0.1.0-beta.2), the window fails with *"startup error: Failed to
+resolve Python.Runtime.Loader.Initialize"*. Workaround: before extracting, open
+the ZIP's **Properties** and select **Unblock**, or unblock the extracted folder:
+
+```powershell
+Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\CarLearn-Studio-PC-windows-x64" | Unblock-File
+```
+
 The app needs no Windows service, no administrator rights and no cloud server.
 To uninstall, close the app and delete the extracted program folder. User data
 is intentionally kept.
@@ -318,6 +329,7 @@ pywebview's bridge evaluation, not for model content.
 | Symptom | Action |
 |---|---|
 | Window does not start / WebView2 missing | Check the WebView2 Runtime; extract the entire ZIP |
+| "startup error: Failed to resolve Python.Runtime.Loader.Initialize" | Build up to v0.1.0-beta.2 blocked by Mark-of-the-Web: unblock the ZIP before extracting or run `Get-ChildItem -Recurse <folder> \| Unblock-File`; newer builds fix this |
 | "UI missing" when running from source | Run `npm ci` and `npm run build` in `desktop` |
 | Not signed in | Check the CLI sign-in or the Copilot-enabled vault token |
 | "Copilot CLI missing" when signing in | Install the CLI and check PATH; alternatively use a vault token |
