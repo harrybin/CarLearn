@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TextIO, TypedDict
+from typing import NotRequired, TextIO, TypedDict
 from urllib.parse import urlencode
 
 import httpx
@@ -42,6 +42,8 @@ class Job(TypedDict):
     progress: float
     message: str
     packageReady: bool
+    stage: NotRequired[str]
+    messageKey: NotRequired[str]
 
 
 def tls_identity(root: Path, host: str) -> tuple[Path, Path, str]:
@@ -191,7 +193,15 @@ class StudioService:
         def progress(event: ProgressEvent) -> None:
             with self.lock:
                 job = self.jobs[job_id]
-                job.update({"status": "running", "progress": event.progress / 100, "message": event.message})
+                job.update(
+                    {
+                        "status": "running",
+                        "progress": event.progress / 100,
+                        "message": event.message,
+                        "stage": event.stage,
+                        "messageKey": event.message_key,
+                    }
+                )
                 self._save(job)
 
         try:

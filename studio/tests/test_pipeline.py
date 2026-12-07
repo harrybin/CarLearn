@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from carlearn_studio.crawler import CourseSource, UnitSource
 from carlearn_studio.media import VoiceAudio
+from carlearn_studio.messages import MESSAGES, resolve_ui_language
 from carlearn_studio.models import ChapterDraft
 from carlearn_studio.packaging import build_package as package_media
 from carlearn_studio.pipeline import ProgressEvent, build_package
@@ -129,3 +130,46 @@ def test_missing_authentication_is_reported_exactly(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(FakeClient, "authenticated", False)
     with pytest.raises(RuntimeError, match="Copilot authentication failed: Not logged in"):
         build_package(URL, "de", tmp_path / "output")
+
+
+STAGES = ["crawl", "structure", "structure", "structure", "media", "media", "completed"]
+KEYS = [
+    "crawl.discovering",
+    "structure.discovered",
+    "structure.chapter",
+    "structure.chapter",
+    "media.start",
+    "media.chapter",
+    "completed",
+]
+
+
+def test_progress_texts_default_to_german_with_stable_keys(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    monkeypatch.delenv("CARLEARN_STUDIO_UI_LANGUAGE", raising=False)
+    events: list[ProgressEvent] = []
+    build_package(URL, "de", tmp_path / "output", progress=events.append)
+    assert [event.stage for event in events] == STAGES
+    assert [event.message_key for event in events] == KEYS
+    assert events[0].message == "Lerneinheiten auf Microsoft Learn werden ermittelt"
+    assert events[1].message == "1 Lerneinheiten gefunden"
+    assert events[3].message == "Kapitel 1/1: Grundlagen"
+    assert events[3].params == {"completed": 1, "total": 1, "title": "Grundlagen"}
+    assert events[-1].message == "Fertig: Einführung"
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_progress_texts_switch_to_english(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, explicit: bool) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    monkeypatch.setenv("CARLEARN_STUDIO_UI_LANGUAGE", "de" if explicit else "en-US")
+    events: list[ProgressEvent] = []
+    build_package(URL, "de", tmp_path / "output", progress=events.append, ui_language="en" if explicit else None)
+    assert [event.message_key for event in events] == KEYS
+    assert events[0].message == "Discovering Microsoft Learn units"
+    assert events[-2].message == "Audio and visuals: chapter 1/1"
+
+
+def test_ui_language_catalogs_are_complete_and_fall_back_to_german() -> None:
+    assert MESSAGES["de"].keys() == MESSAGES["en"].keys()
+    assert resolve_ui_language("fr") == "de"
+    assert resolve_ui_language("EN_gb") == "en"

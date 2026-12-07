@@ -100,7 +100,13 @@ def test_job_progress_download_and_restart(tmp_path: Path, monkeypatch: pytest.M
         def build(url: str, language: str, directory: Path, **kwargs: object) -> BuildResult:
             callback = kwargs["progress"]
             assert callable(callback)
-            callback(ProgressEvent("speech", 50, "Half done"))
+            callback(ProgressEvent("media", 50, "Halb fertig", message_key="media.chapter"))
+            running = service.jobs[job_id]
+            assert (running["stage"], running.get("messageKey"), running["message"]) == (
+                "media",
+                "media.chapter",
+                "Halb fertig",
+            )
             path = directory / "course.clpkg"
             path.write_bytes(b"real-test-package")
             return BuildResult(path, "a" * 64, "Test", language, 1000, 1)

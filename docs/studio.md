@@ -28,8 +28,10 @@ result = build_package(url, language="de", out_dir=Path("output"), progress=on_p
 
 `progress` ist optional `Callable[[ProgressEvent], None]`; das optionale `cancel`
 ist ein `threading.Event`. `ProgressEvent` liefert `stage`, `progress` (0–100),
-`message`, `completed` und `total`. Fehler und Abbruch werden als Exceptions
+`message`, `completed` und `total`, zusätzlich `message_key` und `params`.
+Fehler und Abbruch werden als Exceptions
 gemeldet, niemals als erfolgreiches Ergebnis.
+
 `BuildResult` liefert `package_path`, `sha256`, `title`, `language`,
 `duration_ms` und `chapter_count`.
 Das rückwärtskompatible optionale Keyword `model="auto"` legt die Copilot-Modell-ID
@@ -40,6 +42,30 @@ ausgewählt werden. Zunächst unterstützt die Sprachsynthese Deutsch und Englis
 Fremde Domains sind weiterhin durch die Allowlist gesperrt. `SourceAdapter`
 in `carlearn_studio.crawler` ist der Erweiterungspunkt für weitere geprüfte
 Quellenadapter; derzeit ist ausschließlich Microsoft Learn freigegeben.
+
+### Fortschrittstexte und UI-Sprache
+
+`stage` (`crawl`, `structure`, `media`, `completed`) und `message_key` sind
+stabile Schlüssel für Auswertungen; `message` ist reiner Anzeigetext. Er wird in
+der UI-Sprache erzeugt: Keyword `ui_language="de"|"en"`, CLI `--ui-language`,
+sonst Umgebungsvariable `CARLEARN_STUDIO_UI_LANGUAGE` (z. B. `en-US`),
+Standard und Rückfall Deutsch. `params` enthält die Platzhalter (`completed`,
+`total`, ggf. `count`, `title`), damit Clients eigene Übersetzungen bilden
+können. Schlüssel und Texte stehen in `carlearn_studio/messages.py`; neue
+Sprachen ergänzen dort einen vollständigen Katalog.
+
+| `message_key` | Deutsch |
+|---|---|
+| `crawl.discovering` | Lerneinheiten auf Microsoft Learn werden ermittelt |
+| `structure.discovered` | {count} Lerneinheiten gefunden |
+| `structure.chapter` | Kapitel {completed}/{total}: {title} |
+| `media.start` | Sprache wird offline erzeugt, Visuals werden gerendert |
+| `media.chapter` | Audio und Visuals: Kapitel {completed}/{total} |
+| `completed` | Fertig: {title} |
+
+Der HTTPS-Auftragsstatus (`GET /jobs/<id>`) behält `status`, `progress`,
+`message` und `packageReady` und ergänzt während des Laufs `stage` und
+`messageKey`. Fehlermeldungen aus Exceptions bleiben unverändert.
 
 ### Umfang einer Learn-URL
 
