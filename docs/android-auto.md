@@ -36,7 +36,7 @@ The DHU check is part of the Definition of Done.
 
 ### Canvas extension "Android Auto"
 
-`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). Specific to CarLearn, it shows whether `de.harrybin.carlearn` is installed and opens the app on the phone via `am start` (`.MainActivity`). Package, activity and service names are in `settings.mjs` (`app`).
+`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). Specific to CarLearn, it shows whether `harrybin.carlearn` is installed and opens the app on the phone via `am start` (`de.harrybin.carlearn.MainActivity`). Package, activity and service names are in `settings.mjs` (`app`).
 
 ```powershell
 cd .github\extensions\android-auto

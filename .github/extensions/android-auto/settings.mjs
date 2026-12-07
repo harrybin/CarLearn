@@ -1,8 +1,9 @@
 export const app = Object.freeze({
     name: "CarLearn",
-    packageName: "de.harrybin.carlearn",
-    activity: "de.harrybin.carlearn/.MainActivity",
-    service: "de.harrybin.carlearn/de.harrybin.carlearn.core.playback.CarLearnPlaybackService",
+    // applicationId is harrybin.carlearn; Kotlin classes keep the de.harrybin.carlearn namespace.
+    packageName: "harrybin.carlearn",
+    activity: "harrybin.carlearn/de.harrybin.carlearn.MainActivity",
+    service: "harrybin.carlearn/de.harrybin.carlearn.core.playback.CarLearnPlaybackService",
 });
 
 export function isAppInstalled(packageList, packageName = app.packageName) {

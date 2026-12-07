@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Remove once stable CodeQL >= 2.27.8 supports Kotlin 2.5 (github/codeql#23167).
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: ["2.5.x"]
     groups:
       androidx:
         patterns: ["androidx.*"]

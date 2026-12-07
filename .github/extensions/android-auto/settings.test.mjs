@@ -6,11 +6,11 @@ import { sendCommand } from "./simulator.mjs";
 import { runInNewContext } from "node:vm";
 
 test("detects only the exact CarLearn package", () => {
-    assert.equal(app.packageName, "de.harrybin.carlearn");
+    assert.equal(app.packageName, "harrybin.carlearn");
     assert.ok(app.activity.startsWith(`${app.packageName}/`));
     assert.ok(app.service.startsWith(`${app.packageName}/`));
-    assert.equal(isAppInstalled("package:com.example\r\npackage:de.harrybin.carlearn\r\n"), true);
-    assert.equal(isAppInstalled("package:de.harrybin.carlearn.debug\n"), false);
+    assert.equal(isAppInstalled("package:com.example\r\npackage:harrybin.carlearn\r\n"), true);
+    assert.equal(isAppInstalled("package:de.harrybin.carlearn\n"), false);
     assert.equal(isAppInstalled(""), false);
 });
 

@@ -19,10 +19,12 @@ val ciVersionName =
 
 android {
     namespace = "de.harrybin.carlearn"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
-        applicationId = "de.harrybin.carlearn"
+        applicationId = "harrybin.carlearn"
         minSdk = 26
         targetSdk = 36
         versionCode = ciVersionCode ?: 1
