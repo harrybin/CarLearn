@@ -69,16 +69,26 @@ class CourseRepository(
 
     @Synchronized
     fun installBundledSample(assets: AssetManager) {
-        if (!isInstalled("ab730")) {
+        if (!isInstalled(SAMPLE_ID) && !File(coursesDir, SAMPLE_REMOVED).exists()) {
             assets.open("packages/ab730.clpkg").use { importer.importBundledSample(it) }
             refresh()
         }
     }
 
+    /**
+     * Removes an installed course with all its files. Returns false for unknown ids.
+     * A deleted bundled sample stays deleted instead of being reinstalled on the next start.
+     */
     @Synchronized
-    fun delete(id: String) {
-        if (course(id) != null) File(coursesDir, id).deleteRecursively()
+    fun delete(id: String): Boolean {
+        val dir = File(coursesDir, id)
+        val known = course(id) != null && dir.canonicalFile.parentFile == coursesDir.canonicalFile
+        if (known) {
+            if (id == SAMPLE_ID) File(coursesDir, SAMPLE_REMOVED).writeText("")
+            check(dir.deleteRecursively()) { "Kurs konnte nicht vollständig gelöscht werden" }
+        }
         refresh()
+        return known
     }
 
     /**
@@ -93,5 +103,10 @@ class CourseRepository(
         if (path !in course.manifest.files) return null
         val file = File(File(coursesDir, courseId), path)
         return file.takeIf { it.isFile }
+    }
+
+    private companion object {
+        const val SAMPLE_ID = "ab730"
+        const val SAMPLE_REMOVED = ".sample-removed"
     }
 }

@@ -25,6 +25,13 @@ class CarLearnGraph private constructor(
         runCatching { repository.installBundledSample(context.assets) }
     }
 
+    /** Deletes a course with its files, positions and bookmarks; the playback service stops it if it is playing. */
+    fun deleteCourse(courseId: String): Boolean {
+        val deleted = repository.delete(courseId)
+        listening.removeCourse(courseId)
+        return deleted
+    }
+
     companion object {
         @Volatile
         private var instance: CarLearnGraph? = null

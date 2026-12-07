@@ -48,10 +48,14 @@ class CourseRepositoryTest {
     fun `delete removes course`() {
         val repo = CourseRepository(dir)
         repo.import(TestPackages.validPackage().inputStream(), TestPackages.publicKey)
-        repo.delete("ab730")
+        assertTrue(repo.delete("ab730"))
         assertNull(repo.course("ab730"))
         assertFalse(File(dir, "ab730").exists())
-        repo.delete("unknown")
+        assertTrue(File(dir, ".sample-removed").isFile, "deleted bundled sample must not be reinstalled")
+        assertTrue(repo.refresh().isEmpty())
+        assertFalse(repo.delete("unknown"))
+        assertFalse(repo.delete("../${dir.name}"))
+        assertTrue(dir.isDirectory)
     }
 
     @Test

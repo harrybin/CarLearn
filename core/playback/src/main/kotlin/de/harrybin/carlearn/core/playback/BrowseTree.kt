@@ -70,7 +70,7 @@ class BrowseTree(
             .mapNotNull { node ->
                 val course = courseById(node.courseId!!)!!
                 val index = course.manifest.chapters.indexOfFirst { it.id == node.chapterId } + 1
-                val haystack = "${node.title} ${course.manifest.title}".lowercase()
+                val haystack = "${node.title} ${course.manifest.displayTitle} ${course.manifest.officialTitle.orEmpty()}".lowercase()
                 var score = words.count { it in haystack }
                 if (number != null && number == index) score += 10
                 if (normalized in haystack) score += 5
@@ -89,7 +89,7 @@ class BrowseTree(
     private fun courseNode(course: Course) =
         BrowseNode(
             id = COURSE_PREFIX + course.id,
-            title = course.manifest.title,
+            title = course.manifest.displayTitle,
             subtitle = course.manifest.subtitle,
             courseId = course.id,
             artworkPath = course.coverArtwork(),
@@ -106,7 +106,7 @@ class BrowseTree(
         return BrowseNode(
             id = chapterNodeId(courseId, chapterId),
             title = chapter.title,
-            subtitle = course.manifest.title,
+            subtitle = course.manifest.displayTitle,
             playable = true,
             courseId = courseId,
             chapterId = chapterId,

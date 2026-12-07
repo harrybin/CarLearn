@@ -74,6 +74,24 @@ class ManifestParserTest {
     }
 
     @Test
+    fun `reads optional exam code and official title for the display title`() {
+        val plain = parse()
+        assertEquals(plain.manifest.title, plain.manifest.displayTitle)
+        val coded = parse(manifest().copy(title = "GitHub Actions", examCode = "GH-200", officialTitle = "GitHub Actions"))
+        assertEquals("GH-200 · GitHub Actions", coded.manifest.displayTitle)
+        assertEquals("GitHub Actions", coded.manifest.officialTitle)
+    }
+
+    @Test
+    fun `rejects invalid exam codes and unsafe official titles`() {
+        listOf("gh-200", "GH200", "GH-200 ", "TOOLONG-1", "GH-20000").forEach { code ->
+            assertThrows<InvalidPackageException> { parse(manifest().copy(examCode = code)) }
+        }
+        assertThrows<InvalidPackageException> { parse(manifest().copy(officialTitle = "<b>x</b>")) }
+        assertThrows<InvalidPackageException> { parse(manifest().copy(officialTitle = "x".repeat(201))) }
+    }
+
+    @Test
     fun `rejects malformed json`() {
         assertThrows<InvalidPackageException> { ManifestParser.parse("{", "{}") }
         assertThrows<InvalidPackageException> { ManifestParser.parse(Json.encodeToString(manifest()), "[]") }

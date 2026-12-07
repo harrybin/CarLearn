@@ -66,4 +66,25 @@ class ListeningStoreTest {
                 .isEmpty(),
         )
     }
+
+    @Test
+    fun `removeCourse drops positions and bookmarks of that course only and persists`() {
+        val s = store()
+        s.savePosition("a", "c1", 5_000)
+        s.addBookmark("a", "c1", 1_000)
+        s.savePosition("b", "c1", 3_000)
+        s.addBookmark("b", "c1", 2_000)
+        s.removeCourse("a")
+        assertEquals(
+            listOf("b"),
+            s.state.value.positions
+                .map { it.courseId },
+        )
+        assertEquals(
+            listOf("b"),
+            s.state.value.bookmarks
+                .map { it.courseId },
+        )
+        assertEquals(s.state.value, store().state.value)
+    }
 }

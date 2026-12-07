@@ -60,7 +60,9 @@ fun StudioScreen(
                     "Eine separate Scanner-App ist nicht nötig.",
             )
             state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
-            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("QR-Code scannen") }
+            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (state.pairedHost == null) "QR-Code scannen" else "Neu koppeln: QR-Code scannen")
+            }
             state.pairingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             var manual by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { manual = !manual }, enabled = !state.busy) { Text("Code manuell einfügen") }

@@ -15,11 +15,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -29,6 +31,7 @@ import de.harrybin.carlearn.feature.library.LibraryScreen
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -75,6 +78,18 @@ private fun CarLearnRoot(studio: StudioViewModel) {
     LaunchedEffect(studioState.routeRequest) {
         if (studioState.routeRequest > 0) showStudio = true
     }
+    val startScan: () -> Unit = {
+        GmsBarcodeScanning
+            .getClient(context, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+            .startScan()
+            .addOnSuccessListener { studio.scanned(it.rawValue) }
+            .addOnCanceledListener { studio.scanFailed(cancelledByUser = true) }
+            .addOnFailureListener {
+                studio.scanFailed(cancelledByUser = (it as? MlKitException)?.errorCode == MlKitException.CODE_SCANNER_CANCELLED)
+            }
+    }
+    val scope = rememberCoroutineScope()
+    var libraryMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val importer =
@@ -91,13 +106,7 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             onPairing = studio::editPairing,
             onUrl = studio::editUrl,
             onPair = studio::pair,
-            onScan = {
-                GmsBarcodeScanning
-                    .getClient(context, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
-                    .startScan()
-                    .addOnSuccessListener { studio.scanned(it.rawValue) }
-                    .addOnFailureListener { studio.scanFailed() }
-            },
+            onScan = startScan,
             onConfirmPairing = studio::confirmPairing,
             onDismissPairing = studio::dismissPairing,
             onPreview = studio::preview,
@@ -131,6 +140,23 @@ private fun CarLearnRoot(studio: StudioViewModel) {
                 showPlayer = true
             },
             onImport = { showStudio = true },
+            onScan = {
+                showStudio = true
+                startScan()
+            },
+            onDelete = { courseId ->
+                scope.launch {
+                    val title =
+                        g.repository
+                            .course(courseId)
+                            ?.manifest
+                            ?.title ?: courseId
+                    libraryMessage =
+                        runCatching { withContext(Dispatchers.IO) { g.deleteCourse(courseId) } }
+                            .fold({ null }, { "„$title“ konnte nicht gelöscht werden: ${it.message}" })
+                }
+            },
+            message = libraryMessage,
         )
     }
 }

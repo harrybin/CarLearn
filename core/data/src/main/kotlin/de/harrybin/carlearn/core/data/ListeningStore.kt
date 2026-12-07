@@ -75,6 +75,18 @@ class ListeningStore(
         update(_state.value.copy(bookmarks = _state.value.bookmarks - bookmark))
     }
 
+    /** Drops all resume positions and bookmarks of a deleted course. */
+    @Synchronized
+    fun removeCourse(courseId: String) {
+        val current = _state.value
+        update(
+            current.copy(
+                positions = current.positions.filterNot { it.courseId == courseId },
+                bookmarks = current.bookmarks.filterNot { it.courseId == courseId },
+            ),
+        )
+    }
+
     private fun update(newState: ListeningState) {
         _state.value = newState
         file.parentFile?.mkdirs()

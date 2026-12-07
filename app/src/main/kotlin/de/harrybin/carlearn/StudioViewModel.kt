@@ -147,13 +147,8 @@ class StudioViewModel(
             .onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
     }
 
-    fun scanFailed() {
-        mutableState.update {
-            it.copy(
-                pairingError =
-                    "QR-Scanner nicht verfügbar. Bitte Google-Play-Dienste aktualisieren oder den Code manuell einfügen.",
-            )
-        }
+    fun scanFailed(cancelledByUser: Boolean = false) {
+        mutableState.update { it.copy(pairingError = PairingScan.scanFailure(cancelledByUser)) }
     }
 
     /** Deep link from another scanner app: pair right away, but confirm before replacing an existing pairing. */

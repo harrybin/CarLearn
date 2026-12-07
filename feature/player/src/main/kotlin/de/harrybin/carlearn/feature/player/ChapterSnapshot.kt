@@ -58,7 +58,7 @@ class ChapterSnapshotter {
                 }
         val source = course.manifest.source
         return ChapterSnapshot(
-            courseTitle = course.manifest.title,
+            courseTitle = course.manifest.displayTitle,
             chapterTitle = chapter.title,
             chapterIndex = chapterIndex,
             chapterCount = course.manifest.chapters.size,

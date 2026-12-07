@@ -9,6 +9,10 @@ data class CourseManifest(
     val formatVersion: Int,
     val id: String,
     val title: String,
+    /** Optional official exam code such as `GH-200`; taken from the Learn page, never from the model. */
+    val examCode: String? = null,
+    /** Optional official title published by Microsoft Learn; `title` stays the user-editable name. */
+    val officialTitle: String? = null,
     val subtitle: String = "",
     val language: String = "de-DE",
     val version: String,
@@ -22,6 +26,10 @@ data class CourseManifest(
     fun chapter(id: String): Chapter? = chapters.firstOrNull { it.id == id }
 
     fun visual(id: String): Visual? = visuals.firstOrNull { it.id == id }
+
+    /** Title shown in the library, player and Android Auto, e.g. `GH-200 · GitHub Actions`. */
+    val displayTitle: String
+        get() = examCode?.let { "$it · $title" } ?: title
 }
 
 @Serializable

@@ -29,6 +29,8 @@ object ManifestParser {
     private val pathPattern = Regex("^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\\.[a-z0-9]{2,4}$")
     private val htmlPattern = Regex("<\\s*[a-zA-Z!/?]")
     private val sha256Pattern = Regex("^[0-9a-f]{64}$")
+    private val examCodePattern = Regex("^[A-Z]{2,5}-[0-9]{2,4}$")
+    private const val MAX_TITLE_LENGTH = 200
 
     val allowedAudioExtensions = setOf("mp3")
     val allowedImageExtensions = setOf("png", "webp", "jpg")
@@ -64,6 +66,12 @@ object ManifestParser {
         }
         requireId(manifest.id, "course id")
         requireText(manifest.title, "course title", allowBlank = false)
+        require(manifest.title.length <= MAX_TITLE_LENGTH) { "Course title is too long" }
+        manifest.examCode?.let { require(examCodePattern.matches(it)) { "Invalid exam code" } }
+        manifest.officialTitle?.let {
+            requireText(it, "official title")
+            require(it.length <= MAX_TITLE_LENGTH) { "Official title is too long" }
+        }
         requireText(manifest.subtitle, "course subtitle")
         require(manifest.source.url.startsWith("https://")) { "Source URL must be https" }
         manifest.cover?.let { requirePath(it, allowedImageExtensions) }

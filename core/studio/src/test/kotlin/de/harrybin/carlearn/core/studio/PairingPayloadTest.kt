@@ -69,6 +69,12 @@ class PairingPayloadTest {
     }
 
     @Test
+    fun `closing the scanner is not reported as unavailable scanner`() {
+        assertNull(PairingScan.scanFailure(cancelledByUser = true))
+        assertEquals(PairingScan.SCANNER_UNAVAILABLE, PairingScan.scanFailure(cancelledByUser = false))
+    }
+
+    @Test
     fun `pairing errors explain expired token and wrong network in German`() {
         assertTrue(PairingScan.pairingError(StudioHttpException(401))!!.contains("abgelaufen"))
         assertTrue(PairingScan.pairingError(StudioHttpException(403))!!.contains("neuen QR-Code"))

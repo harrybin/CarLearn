@@ -66,6 +66,10 @@ object PairingScan {
     const val INVALID_CODE =
         "Dieser QR-Code ist kein gültiger CarLearn-Pairing-Code. Bitte den QR-Code aus CarLearn Studio auf dem PC scannen."
     private const val MAX_LENGTH = 2048
+    const val SCANNER_UNAVAILABLE = "QR-Scanner nicht verfügbar. Bitte Google-Play-Dienste aktualisieren oder den Code manuell einfügen."
+
+    /** Message after a scanner failure; a scan the user closed deliberately is not an error. */
+    fun scanFailure(cancelledByUser: Boolean): String? = if (cancelledByUser) null else SCANNER_UNAVAILABLE
 
     fun interpret(raw: String?): Result<PairingPayload> {
         if (raw.isNullOrBlank() || raw.length > MAX_LENGTH) return Result.failure(IllegalArgumentException(INVALID_CODE))

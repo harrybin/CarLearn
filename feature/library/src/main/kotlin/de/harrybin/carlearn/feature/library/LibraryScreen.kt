@@ -15,20 +15,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,15 +59,47 @@ fun LibraryScreen(
     resolveImage: (courseId: String, path: String?) -> File?,
     onPlay: (courseId: String, chapterId: String) -> Unit,
     onImport: () -> Unit,
+    onScan: () -> Unit = {},
+    onDelete: (courseId: String) -> Unit = {},
     message: String? = null,
 ) {
+    var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    pendingDelete?.let { id ->
+        val title = courses.firstOrNull { it.id == id }?.manifest?.title ?: id
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Kurs löschen?") },
+            text = {
+                Text(
+                    "„$title“ wird mit Audio, Visuals, Fortschritt und Lesezeichen vom Gerät entfernt. " +
+                        "Laufende Wiedergabe wird beendet. Das lässt sich nicht rückgängig machen.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    onDelete(id)
+                }, modifier = Modifier.testTag("confirmDelete")) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Abbrechen") } },
+        )
+    }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("CarLearn") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("CarLearn") },
+                actions = {
+                    IconButton(onClick = onScan, modifier = Modifier.testTag("scanQr")) {
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = "QR-Code scannen (mit Studio koppeln)")
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onImport,
                 icon = { Icon(Icons.Filled.FileOpen, null) },
-                text = { Text("Paket importieren") },
+                text = { Text("Studio & Import") },
             )
         },
     ) { padding ->
@@ -86,7 +127,9 @@ fun LibraryScreen(
                 }
             }
             items(courses, key = { it.id }) { course ->
-                CourseCard(course, listening, resolveImage(course.id, course.coverArtwork())) { chapterId -> onPlay(course.id, chapterId) }
+                CourseCard(course, listening, resolveImage(course.id, course.coverArtwork()), { pendingDelete = course.id }) { chapterId ->
+                    onPlay(course.id, chapterId)
+                }
             }
         }
     }
@@ -110,7 +153,7 @@ private fun ContinueCard(
             Column(Modifier.weight(1f)) {
                 Text("Weiterhören", style = MaterialTheme.typography.labelLarge)
                 Text(chapter.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(course.manifest.title, style = MaterialTheme.typography.bodySmall)
+                Text(course.manifest.displayTitle, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(progress = { progress(positionMs, chapter.durationMs) }, modifier = Modifier.fillMaxWidth())
             }
@@ -123,6 +166,7 @@ private fun CourseCard(
     course: Course,
     listening: ListeningState,
     cover: File?,
+    onDelete: () -> Unit,
     onChapter: (String) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -135,12 +179,15 @@ private fun CourseCard(
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(course.manifest.title, style = MaterialTheme.typography.titleLarge)
+                Text(course.manifest.displayTitle, style = MaterialTheme.typography.titleLarge)
                 Text(
                     "${course.manifest.chapters.size} Kapitel · ${formatDuration(course.manifest.chapters.sumOf { it.durationMs })}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.testTag("delete-${course.id}")) {
+                Icon(Icons.Filled.Delete, contentDescription = "Kurs „${course.manifest.displayTitle}“ löschen")
             }
         }
         HorizontalDivider()

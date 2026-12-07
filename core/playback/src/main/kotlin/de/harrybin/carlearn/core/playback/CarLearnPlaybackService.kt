@@ -23,6 +23,10 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * Media3 library service: plays chapters on the phone and exposes the browse tree to Android Auto.
@@ -36,6 +40,8 @@ class CarLearnPlaybackService : MediaLibraryService() {
     private val handler = Handler(Looper.getMainLooper())
     private val engines = mutableMapOf<String, CueEngine>()
     private var lastSavedAt = 0L
+    private val scope = MainScope()
+    private var courseWatch: Job? = null
 
     private val tick =
         object : Runnable {
@@ -69,6 +75,26 @@ class CarLearnPlaybackService : MediaLibraryService() {
             builder.setSessionActivity(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE))
         }
         session = builder.build()
+        courseWatch =
+            scope.launch {
+                graph.repository.courses
+                    .drop(1)
+                    .collect { courses -> onCoursesChanged(courses.map { it.id }.toSet()) }
+            }
+    }
+
+    private fun onCoursesChanged(installed: Set<String>) {
+        val playingCourse = player.currentMediaItem?.let { BrowseTree.parseChapterId(it.mediaId)?.first }
+        if (playingCourse != null && playingCourse !in installed) {
+            player.stop()
+            player.clearMediaItems()
+        }
+        engines.keys.retainAll { key -> BrowseTree.parseChapterId(key)?.first in installed }
+        session?.let { s ->
+            s.notifyChildrenChanged(BrowseTree.ROOT, 2, null)
+            s.notifyChildrenChanged(BrowseTree.COURSES, installed.size, null)
+            s.notifyChildrenChanged(BrowseTree.CONTINUE, 1, null)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -78,6 +104,7 @@ class CarLearnPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        courseWatch?.cancel()
         savePosition()
         handler.removeCallbacksAndMessages(null)
         session?.release()
@@ -180,6 +207,8 @@ class CarLearnPlaybackService : MediaLibraryService() {
     private fun savePosition() {
         val item = player.currentMediaItem ?: return
         val (courseId, chapterId) = BrowseTree.parseChapterId(item.mediaId) ?: return
+        // A course deleted during playback must not regain a resume position.
+        if (graph.repository.course(courseId) == null) return
         lastSavedAt = System.currentTimeMillis()
         val before = graph.listening.state.value.lastPlayed
         graph.listening.savePosition(courseId, chapterId, player.currentPosition)
