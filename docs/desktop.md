@@ -73,7 +73,13 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
 
 1. Unter **Kurs erstellen** eine HTTPS-URL von `learn.microsoft.com` eingeben:
    Zertifikat, Lernpfad, Modul oder einzelne Lerneinheit.
-2. **Deutsch** oder **English** wählen und **Hörkurs erstellen** starten.
+2. **Deutsch** oder **English** wählen. Beim Verlassen des URL-Felds erkennt die
+   App **Prüfungscode** (z. B. `GH-200`, `AB-730`) und **Kurstitel** der Seite
+   (nur die Kursseite wird gelesen, keine KI). Beides ist vorbelegt und
+   änderbar; **Erkennen** liest erneut. Leer lassen bedeutet „automatisch“, ein
+   geleerter, vorher erkannter Code entfernt ihn. Erlaubt sind Codes nach
+   `^[A-Z]{2,5}-\d{2,4}$` und Titel bis 200 Zeichen ohne Steuerzeichen. Angezeigt
+   wird überall „GH-200 · Titel“. Dann **Hörkurs erstellen** starten.
 3. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
    **Unterbrochen**, **Fehlgeschlagen** oder **Fertig**. Während der Worker
    arbeitet, pulsiert der Punkt der aktiven Phase, ein Schimmer läuft über den
@@ -102,6 +108,14 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
    unveränderte Kapitel werden also auch beim Neustart wiederverwendet.
    Alternativ geht das auch über **Bibliothek → Entwürfe & unterbrochene Aufträge**.
 
+**Hintergrund:** Die Produktion läuft im eigenen Worker-Prozess, unabhängig von
+der Ansicht. Wechsel zu Bibliothek, Koppeln oder Einstellungen unterbrechen sie
+nicht. Solange sie läuft, zeigt die Seitenleiste **Produktion läuft · n %** mit
+Kurstitel; ein Klick führt zurück zur Produktionskarte. Beenden nur über
+**Anhalten** oder durch Schließen der App. Beim Schließen während einer
+Produktion fragt die App nach („Produktion abbrechen und schließen?“, Standard:
+Nein). Nach dem Schließen setzt **Produktion fortsetzen** wieder an.
+
 Es läuft maximal ein Desktop-Auftrag gleichzeitig. Für einen kurzen Probelauf
 eine einzelne Learn-Lerneinheit statt einer ganzen Zertifikatsseite verwenden.
 Fehler und Unterbrechungen erscheinen explizit; unfertige Pakete werden weder als
@@ -109,68 +123,83 @@ fertig angezeigt noch über die Bibliothek freigegeben.
 
 ## Bibliothek und Übertragung
 
-**Bibliothek** zeigt fertige Kurse mit Sprache, Dauer und Kapitelanzahl.
-**Im Explorer öffnen** öffnet den Paketordner. Jeder Auftrag enthält seine
-`course.clpkg`; diese Datei kann auch über den Android-Dateiimport übertragen werden.
+**Bibliothek** zeigt fertige Kurse als „Prüfungscode · Titel“ mit Sprache, Dauer
+und Kapitelanzahl. **Im Explorer öffnen** öffnet den Paketordner; jede
+`course.clpkg` kann auch über den Android-Dateiimport übertragen werden.
 
-Für WLAN:
+**Umbenennen** ändert Titel und Prüfungscode eines fertigen Kurses ohne neue
+Produktion: Manifest und Cover werden neu geschrieben und das Paket mit dem
+lokalen Ed25519-Schlüssel neu signiert (Studio `retitle_package`). Der
+Originaltitel der Seite (`officialTitle`) bleibt erhalten und steht als Tooltip
+bzw. im Formular. Liegt der Kurs schon auf dem Handy, zeigt die Karte
+„Umbenannt – erneut senden“; das Handy ersetzt den Kurs dann und behält den
+Hörfortschritt.
+
+### An Handy senden
 
 1. PC und Handy in dasselbe **private WLAN** bringen.
-2. **Handy koppeln** öffnen. Die App erkennt die private IPv4-Adresse dieses PCs
+2. In der Bibliothek (oder in der fertigen Produktionskarte) **An Handy senden**.
+   Die App startet die HTTPS-Freigabe bei Bedarf selbst und stellt den Kurs in
+   die **Outbox**.
+3. **Handy schon gekoppelt:** CarLearn auf dem Handy öffnen. Es fragt die Outbox
+   ab, lädt den Kurs und bestätigt den Import. Die Karte zeigt nacheinander
+   „Wartet aufs Handy“, „Wird übertragen … n %“, „Übertragen – das Handy
+   importiert“ und **„Auf dem Handy ✓“**.
+4. **Noch nicht gekoppelt:** Der QR-Code erscheint direkt oben in der Ansicht. In
+   der CarLearn-App **QR-Code scannen**; danach geht es automatisch mit Schritt 3
+   weiter.
+
+Die Kopplung **bleibt über App-Neustarts erhalten**: TLS-Zertifikat
+(Fingerprint), Signierschlüssel und Zugangstoken liegen persistent im
+Datenordner, das gekoppelte Handy in `phone.json`. Ein erneuter Scan ist nicht
+nötig. **Handy koppeln → Kopplung aufheben** widerruft den Zugang (Token wird
+gelöscht); danach ist ein neuer Scan nötig. Nach einem Neustart ist die
+Freigabe aus, bis wieder **An Handy senden** oder **Freigabe & QR-Code starten**
+geklickt wird; wartende Kurse bleiben in der Outbox.
+
+### Handy koppeln (Tab)
+
+1. **Handy koppeln** öffnen. Die App erkennt die private IPv4-Adresse dieses PCs
    automatisch: Aktive WLAN- und Ethernet-Adapter mit Standard-Gateway kommen zuerst.
    Virtuelle Adapter (Hyper-V/vEthernet, WSL, VPN, Docker, Bluetooth) werden nie
-   vorgewählt. Ein Eintragen ist nicht nötig.
-3. **Freigabe & QR-Code starten** bindet HTTPS nur an diese Adresse, Port
-   **8765**, und zeigt sofort den QR-Code. Er enthält Adresse, Port,
+   vorgewählt. Das zuletzt gekoppelte Handy-Netz wird bevorzugt.
+2. **Freigabe & QR-Code starten** bindet HTTPS nur an diese Adresse, Port
+   **8765**, und zeigt sofort den QR-Code mit Adresse, Port,
    Zertifikats-Fingerprint und Einmal-Token. Falls die Windows-Firewall fragt,
    nur das private Netzwerk zulassen.
-4. In der Android-App **QR-Code scannen** tippen und den Code am Bildschirm
-   scannen. Die App pinnt das Zertifikat und erhält den Paket-Signierschlüssel.
-   Ältere App-Versionen ohne eingebauten Scanner: QR-Code mit einer Scanner-App
-   öffnen; der `carlearn://`-Link öffnet CarLearn.
-5. Die Bibliothek am Handy laden und das gewünschte Paket herunterladen.
-   Dieser Schritt setzt eine Android-Version mit Bibliotheks-Client voraus;
-   ältere Clients mit ausschließlich Auftragserstellung können stattdessen den
-   Dateiimport nutzen.
-6. Anschließend **Freigabe stoppen**. Für ein weiteres Handy stoppen und neu starten:
-   Ein Pairing-Code kann genau einmal verwendet werden.
+3. In der Android-App **QR-Code scannen**. Ältere App-Versionen ohne Scanner:
+   QR-Code mit einer Scanner-App öffnen; der `carlearn://`-Link öffnet CarLearn.
+4. **Freigabe stoppen** beendet den Server. Ein Pairing-Code gilt genau einmal.
 
-**Erweitert:** Hat der PC mehrere passende Adressen (z. B. WLAN und LAN), kann man
-dort eine andere aus der Liste wählen. Die manuelle Eingabe ist nur nötig, wenn
-keine Adresse erkannt wird. **Netzwerk neu suchen** liest die Adapter nach einem
-Netzwerkwechsel neu ein. Jede Adresse durchläuft dieselbe Prüfung: nur private
-IPv4, kein Loopback, Link-Local, Multicast oder `0.0.0.0`.
-Die Gateway-Erkennung nutzt nur die lokale Routing-Tabelle (UDP-`connect` ohne
-gesendetes Paket).
+**Erweitert:** Bei mehreren passenden Adressen (z. B. WLAN und LAN) eine andere
+wählen; manuelle Eingabe nur, wenn keine erkannt wird. **Netzwerk neu suchen**
+liest die Adapter neu ein. Jede Adresse durchläuft dieselbe Prüfung: nur private
+IPv4, kein Loopback, Link-Local, Multicast oder `0.0.0.0`. Die Gateway-Erkennung
+nutzt nur die lokale Routing-Tabelle (UDP-`connect` ohne gesendetes Paket).
 
-**QR-Codes sind Secrets. Nicht veröffentlichen.** Die Netzwerkfreigabe startet
-niemals automatisch, sondern erst nach dem Klick. Keine Bindung an `0.0.0.0`,
-öffentliche IPs oder Hostnamen. Keine Portweiterleitung ins Internet. Das Handy
-benötigt keinen Zugriff auf die UI.
+**QR-Codes sind Secrets. Nicht veröffentlichen.** Keine Bindung an `0.0.0.0`,
+öffentliche IPs oder Hostnamen, keine Portweiterleitung. Der Server bindet unter
+Windows exklusiv (`SO_EXCLUSIVEADDRUSE`): Ein zweiter Prozess kann Port 8765 nicht
+mitbenutzen, sodass Anfragen nie bei einer veralteten Instanz landen.
 
 ### HTTPS-Schnittstelle
 
-Der Desktop verwendet die Studio-API unverändert für authentifiziertes
-`GET /pair`, `GET /jobs/<id>` und `GET /jobs/<id>/package`.
-Desktop-Freigaben sind absichtlich **read-only** (`POST` liefert 405).
-Der zusätzliche Endpunkt `GET /library` verlangt das gepaarte Bearer-Token:
+Unverändert aus Studio: `GET /pair`, `GET /jobs/<id>`, `GET /jobs/<id>/package`.
+Alle weiteren Endpunkte verlangen das gepaarte Bearer-Token (sonst 401):
 
-```json
-{
-  "packages": [{
-    "id": "32-hex-job-id",
-    "title": "Kurstitel",
-    "language": "de",
-    "chapterCount": 1,
-    "durationMs": 60000,
-    "sha256": "64-hex-sha256"
-  }]
-}
-```
+| Endpunkt | Antwort |
+|---|---|
+| `GET /library` | alle fertigen Pakete `{"packages":[…]}` |
+| `GET /outbox` | nur zum Senden markierte Pakete (Zustand wartend/übertragend/gesendet) |
+| `POST /outbox/<id>/received` (Body `{}`) | 204 nach erfolgreichem Import auf dem Handy; 404, wenn nicht in der Outbox |
 
-Nur abgeschlossene, noch vorhandene Pakete werden gelistet. Die `id` adressiert
-Status und Download über die vorhandenen `/jobs/`-Routen.
-Der QR-URI bleibt `carlearn://pair?host=&port=&fp=&token=`.
+Einträge: `id` (32 hex, passt zu `^[A-Za-z0-9_-]{1,64}$`), `title`, `examCode`,
+`language`, `chapterCount`, `durationMs`, `sha256`, `sizeBytes`. Andere `POST`
+liefern 405 (Freigabe bleibt ansonsten read-only). Pakete sind mit dem Schlüssel
+signiert, dessen `publicKey` `/pair` liefert. Gleiche `id` mit neuer `sha256`
+(Umbenennen) ersetzt den Kurs auf dem Handy. Ein Handy ohne Outbox-Unterstützung
+behandelt 404 auf `/outbox` als „Studio ohne Outbox“. Der QR-URI bleibt
+`carlearn://pair?host=&port=&fp=&token=`.
 
 ## Daten und Protokolle
 
@@ -178,13 +207,14 @@ Standard: `%LOCALAPPDATA%\CarLearnStudio`.
 
 | Inhalt | Zweck |
 |---|---|
-| `desktop-jobs\<id>\request.json` | URL und Sprache, keine Zugangsdaten |
+| `desktop-jobs\<id>\request.json` | URL, Sprache, optional Titel/Prüfungscode; keine Zugangsdaten |
 | `desktop-jobs\<id>\status.json` | Persistenter Auftragszustand |
 | `desktop-jobs\<id>\course.clpkg` | Fertiges Paket |
 | `drafts\` | Validierte Kapitelentwürfe zum Fortsetzen |
 | `audio\` | Fertig vertonte Kapitel (MP3 + Zeitmarken, SHA-256-geprüft) zum Fortsetzen |
 | `voices\` | Lokale, verifizierte TTS-Modelle |
 | `signing.key`, `tls.key`, `access.token` | Private Studio-Identität; restriktive Windows-ACLs durch Studio |
+| `phone.json` | Gekoppeltes Handy: Adresse, Kopplungs- und Zuletzt-gesehen-Zeit |
 | `desktop.log` | Letzte 200 bereinigte Phasen-/Fehlermeldungen |
 
 `CARLEARN_DESKTOP_HOME` kann für einen isolierten Datenordner gesetzt werden.
@@ -215,6 +245,10 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | Handy erreicht PC nicht | Unter „Erweitert“ die Adresse des gemeinsamen WLANs wählen; privates Netzwerk, Firewall-Port 8765, kein Gastnetz/AP-Isolation |
 | Keine Adresse erkannt | PC mit dem Heimnetz verbinden, „Netzwerk neu suchen“ oder unter „Erweitert“ manuell eintragen |
 | QR schon verwendet | Freigabe stoppen und erneut starten |
+| „An Handy senden“ bleibt bei „Wartet aufs Handy“ | CarLearn auf dem Handy öffnen (gleiches WLAN); Firewall für Port 8765 im privaten Netz erlauben |
+| Handy meldet „neu koppeln“ | Kopplung wurde aufgehoben oder Datenordner gewechselt: QR-Code erneut scannen |
+| Port 8765 belegt | Eine andere CarLearn-Instanz/`carlearn-studio serve` läuft; diese beenden |
+| Prüfungscode wird abgelehnt | Format wie `GH-200`; oder Feld leeren |
 | Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
 
 ## Entwicklung und Qualität
