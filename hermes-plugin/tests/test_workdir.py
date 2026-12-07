@@ -216,14 +216,26 @@ def test_foreign_content_is_rejected_without_writing(make_service: ServiceFactor
     assert "fremde Inhalte" in service.info()["storage"]["error"]
 
 
-def test_own_and_nas_system_entries_are_accepted(make_service: ServiceFactory, tmp_path: Path) -> None:
+def test_own_entries_are_accepted(make_service: ServiceFactory, tmp_path: Path) -> None:
     nas = _nas(tmp_path)
-    for name in ("packages", "work", "studio-cache", "@eaDir", "#recycle"):
+    for name in ("packages", "work", "studio-cache"):
         (nas / name).mkdir()
-    (nas / ".DS_Store").write_text("", encoding="utf-8")
     service = make_service(settings=_settings(nas))
     job = service.create_package(MS_URL, "de", origin="chat")
     assert service.job(job.id).state == "succeeded"
+
+
+@pytest.mark.parametrize("name", ["@eaDir", "#recycle", ".DS_Store", "lost+found", "carlearn-data"])
+def test_any_other_entry_is_foreign(make_service: ServiceFactory, tmp_path: Path, name: str) -> None:
+    nas = _nas(tmp_path)
+    (nas / name).mkdir()
+    builder = FakeBuilder()
+    service = make_service(builder, _settings(nas))
+    with pytest.raises(ServiceError) as err:
+        service.create_package(MS_URL, "de", origin="chat")
+    assert err.value.code == "workdir_unavailable"
+    assert f"fremde Inhalte ({name})" in err.value.message
+    assert builder.calls == []
 
 
 def test_foreign_content_appearing_before_build_fails_job(make_service: ServiceFactory, tmp_path: Path) -> None:

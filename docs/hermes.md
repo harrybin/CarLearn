@@ -223,9 +223,10 @@ Signaturschlüssel bleiben immer im geschützten Volume unter `/opt/data/plugin-
 
    **Wichtig:** Einen eigenen, leeren Unterordner einhängen (`//nas.local/Multimedia/CarLearn`,
    `nas.local:/volume1/Multimedia/CarLearn`), nie die Wurzel einer Freigabe mit anderen Daten. Das Plugin verweigert
-   ein Arbeitsverzeichnis mit fremden Inhalten (z. B. `Filme`, `Serien`). Erlaubt sind nur `.carlearn-workdir`,
-   `packages/`, `work/`, `studio-cache/` und typische NAS-Systemeinträge (`@eaDir`, `#recycle`, `#snapshot`,
-   `.snapshot`, `$RECYCLE.BIN`, `.DS_Store`, `Thumbs.db`, `lost+found` u. Ä.).
+   ein Arbeitsverzeichnis mit fremden Inhalten (z. B. `Filme`, `Serien`). Erlaubt sind ausschließlich `.carlearn-workdir`,
+   `packages/`, `work/` und `studio-cache/`. Auch automatisch angelegte NAS-Einträge (z. B. `@eaDir` durch die
+   Medienindizierung, `#recycle`, `.DS_Store`) gelten als fremd: Indizierung und Papierkorb für diesen Ordner auf dem
+   NAS abschalten bzw. solche Einträge von Hand entfernen.
 
 2. **Markierungsdatei anlegen** (einmalig, bei eingehängter Freigabe):
 

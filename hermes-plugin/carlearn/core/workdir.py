@@ -17,23 +17,6 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 MARKER = ".carlearn-workdir"
 STUDIO_CACHE_DIRS = ("drafts", "voices")
 OWN_ENTRIES = frozenset({MARKER, "packages", "work", "studio-cache"})
-# Entries NAS systems or file servers add on their own (Synology, QNAP, Windows, macOS, ext4).
-SYSTEM_ENTRIES = frozenset(
-    {
-        "@eaDir",
-        "#recycle",
-        "#snapshot",
-        ".@__thumb",
-        ".snapshot",
-        "$RECYCLE.BIN",
-        "System Volume Information",
-        ".DS_Store",
-        "._.DS_Store",
-        "Thumbs.db",
-        "desktop.ini",
-        "lost+found",
-    }
-)
 WRITE_PROBE_PREFIX = ".write-test-"
 
 
@@ -116,11 +99,8 @@ class WorkingDirectory:
                 f"Arbeitsverzeichnis {raw} ist nicht lesbar ({exc.strerror or type(exc).__name__}). "
                 "Auftrag abgebrochen."
             ) from exc
-        foreign = sorted(
-            n
-            for n in names
-            if n not in OWN_ENTRIES and n not in SYSTEM_ENTRIES and not n.startswith(WRITE_PROBE_PREFIX)
-        )
+        # Strict whitelist: only the marker, our own entries and a transient write probe of a concurrent check.
+        foreign = sorted(n for n in names if n not in OWN_ENTRIES and not n.startswith(WRITE_PROBE_PREFIX))
         if foreign:
             shown = ", ".join(foreign[:5]) + (" …" if len(foreign) > 5 else "")
             raise WorkdirError(
