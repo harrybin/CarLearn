@@ -12,11 +12,12 @@ import httpx
 from copilot import CopilotClient
 from pydantic import BaseModel
 
+from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
 from carlearn_studio.crawler import CourseSource, LearnCrawler
 from carlearn_studio.language import validate_language
 from carlearn_studio.messages import localize, resolve_ui_language
-from carlearn_studio.models import ChapterDraft
+from carlearn_studio.models import ChapterDraft, normalize_instructions
 from carlearn_studio.packaging import build_package as package_media
 from carlearn_studio.packaging import retitle_package as retitle_signed
 from carlearn_studio.packaging import validate_identity
@@ -34,6 +35,8 @@ class PackageMetadata(BaseModel):
     chapters: list[ChapterDuration]
     examCode: str | None = None  # noqa: N815
     officialTitle: str = ""  # noqa: N815
+    originalUrl: str = ""  # noqa: N815
+    authoringNotes: str = ""  # noqa: N815
 
 
 def _result(path: Path) -> BuildResult:
@@ -50,6 +53,8 @@ def _result(path: Path) -> BuildResult:
         len(metadata.chapters),
         metadata.examCode,
         metadata.officialTitle,
+        metadata.originalUrl,
+        metadata.authoringNotes,
     )
 
 
@@ -77,8 +82,13 @@ def run_build(
     ui_language: str | None = None,
     title: str | None = None,
     exam_code: str | None = None,
+    instructions: str | None = None,
 ) -> BuildResult:
     language = validate_language(language)
+    notes = normalize_instructions(instructions)
+    url = url.strip()
+    if len(url) > 2048 or not is_allowed_url(url):
+        raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
     ui = resolve_ui_language(ui_language)
     if title is not None and title.strip():
         validate_identity(title.strip(), None)
@@ -116,8 +126,11 @@ def run_build(
                 nonlocal completed
                 unit = source.units[index]
                 prefix = f"c{index + 1}"
+                # Notes join the cache key only when given, so drafts made without notes stay valid.
+                guidance = {"instructions": notes} if notes else {}
                 material = json.dumps(
                     {
+                        **guidance,
                         "unit": unit.text,
                         "url": unit.url,
                         "title": unit.title,
@@ -145,7 +158,7 @@ def run_build(
                     if path.exists():
                         draft = ChapterDraft.model_validate_json(path.read_text(encoding="utf-8"))
                     else:
-                        draft = await ai.generate(unit, language, source.skills, prefix)
+                        draft = await ai.generate(unit, language, source.skills, prefix, notes)
                         temporary = path.with_suffix(".tmp")
                         temporary.write_text(draft.model_dump_json(), encoding="utf-8")
                         temporary.replace(path)
@@ -185,6 +198,8 @@ def run_build(
         cancel=cancel,
         exam_code=course_code,
         official_title=source.official_title or None,
+        original_url=url,
+        authoring_notes=notes,
     )
     result = _result(path)
     report("completed", 100, "completed", len(drafts), len(drafts), title=result.title)

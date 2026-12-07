@@ -54,6 +54,17 @@ course.clpkg
 - Apps zeigen `examCode · title` (z. B. „GH-200 · GitHub Actions“), ohne Code nur `title`. Ältere Pakete ohne beide Felder bleiben gültig.
 - Ein Umbenennen (`carlearn-studio retitle`) schreibt das Manifest und das Cover neu und signiert erneut; die Kurs-`id` bleibt, daher ersetzt der erneute Import den Kurs und behält den Fortschritt.
 
+### Original-URL und Erstellungshinweise (optional, additiv)
+
+```json
+{ "originalUrl": "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/?practice-assessment-type=certification#certification-prepare-for-the-exam",
+  "authoringNotes": "Fokus auf Prüfungsfragen" }
+```
+
+- `originalUrl` ist die vom Nutzer eingegebene URL, unverändert (inkl. Query und Fragment); `source.url` bleibt die kanonische Seite und bestimmt weiterhin die Kurs-`id`. Nur `https://`, max. 2048 Zeichen. Die App bietet „Original öffnen“ nur am Handy an, nie in Android Auto.
+- `authoringNotes` sind die optionalen Hinweise des Nutzers zur Erstellung (max. 2000 Zeichen, kein Markup, keine `<<<`/`>>>`-Begrenzer). Sie dienen der Nachvollziehbarkeit; die App zeigt sie nur an.
+- Pakete ohne beide Felder bleiben gültig.
+
 ## `cues.json`
 
 ```json

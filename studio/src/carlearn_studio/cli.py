@@ -32,6 +32,10 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--title", help="course title (default: official title from the Learn page)")
     build.add_argument("--exam-code", help='exam code such as GH-200 (default: detected; "" removes it)')
     build.add_argument(
+        "--instructions",
+        help="optional authoring notes for the AI, e.g. focus on exam questions (max. 2000 characters)",
+    )
+    build.add_argument(
         "--ui-language",
         choices=["de", "en"],
         help="progress text language (default: CARLEARN_STUDIO_UI_LANGUAGE or de)",
@@ -94,6 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ui_language=args.ui_language,
                 title=args.title,
                 exam_code=args.exam_code,
+                instructions=args.instructions,
             )
             if result.package_path != output:
                 result.package_path.replace(output)

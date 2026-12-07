@@ -30,6 +30,7 @@ from cryptography.x509.oid import NameOID
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.crawler import LearnCrawler
 from carlearn_studio.language import detect_language, validate_language
+from carlearn_studio.models import normalize_instructions
 from carlearn_studio.packaging import protect_private_file, validate_identity
 from carlearn_studio.pipeline import ProgressEvent, build_package
 from carlearn_studio.state import signing_key, state_directory, write_secret
@@ -47,6 +48,7 @@ class Job(TypedDict):
     messageKey: NotRequired[str]
     title: NotRequired[str]
     examCode: NotRequired[str]
+    originalUrl: NotRequired[str]
 
 
 def tls_identity(root: Path, host: str) -> tuple[Path, Path, str]:
@@ -135,6 +137,7 @@ class StudioService:
         *,
         title: str | None = None,
         exam_code: str | None = None,
+        instructions: str | None = None,
     ) -> Job:
         if not is_allowed_url(url):
             raise ValueError("Only https://learn.microsoft.com URLs are supported")
@@ -152,7 +155,9 @@ class StudioService:
             if exam_code:
                 validate_identity("x", exam_code)
         overrides = [title, exam_code] if title is not None or exam_code is not None else []
-        digest = hashlib.sha256(json.dumps([url, language, model, *overrides]).encode()).hexdigest()
+        notes = normalize_instructions(instructions)
+        guidance = ["instructions", notes] if notes else []
+        digest = hashlib.sha256(json.dumps([url, language, model, *overrides, *guidance]).encode()).hexdigest()
         with self.lock:
             if idempotency_key is not None and idempotency_key in self.submissions:
                 previous_digest, job_id = self.submissions[idempotency_key]
@@ -181,13 +186,14 @@ class StudioService:
                         "model": model,
                         "title": title,
                         "examCode": exam_code,
+                        "instructions": notes,
                     }
                 )
             )
             if idempotency_key is not None:
                 self.submissions[idempotency_key] = (digest, job["id"])
             self._save(job)
-        self.pool.submit(self._build, job["id"], url, language, directory, model, title, exam_code)
+        self.pool.submit(self._build, job["id"], url, language, directory, model, title, exam_code, notes)
         return job.copy()
 
     def preview(self, url: str, language: str) -> dict[str, object]:
@@ -223,6 +229,7 @@ class StudioService:
         model: str = "auto",
         title: str | None = None,
         exam_code: str | None = None,
+        instructions: str = "",
     ) -> None:
         def progress(event: ProgressEvent) -> None:
             with self.lock:
@@ -248,6 +255,7 @@ class StudioService:
                 model=model,
                 title=title,
                 exam_code=exam_code,
+                instructions=instructions,
             )
             with self.lock:
                 self.packages[job_id] = result.package_path
@@ -259,6 +267,7 @@ class StudioService:
                         "message": result.title,
                         "title": result.title,
                         "examCode": result.exam_code or "",
+                        "originalUrl": result.original_url,
                     }
                 )
                 self._save(self.jobs[job_id])
@@ -352,8 +361,11 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                         raise ValueError("Model must be a Copilot model ID")
                     title = body.get("title")
                     exam_code = body.get("examCode")
+                    instructions = body.get("instructions")
                     if not isinstance(title, str | None) or not isinstance(exam_code, str | None):
                         raise ValueError("title and examCode must be strings")
+                    if not isinstance(instructions, str | None):
+                        raise ValueError("instructions must be a string")
                     self._json(
                         202,
                         service.submit(
@@ -363,6 +375,7 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
                             self.headers.get("Idempotency-Key"),
                             title=title,
                             exam_code=exam_code,
+                            instructions=instructions,
                         ),
                     )
             except (ValueError, TypeError, AttributeError) as error:

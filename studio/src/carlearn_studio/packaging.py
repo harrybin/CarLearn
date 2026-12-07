@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.media import Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
-from carlearn_studio.models import ChapterDraft, safe_text
+from carlearn_studio.models import ChapterDraft, normalize_instructions, safe_text
 from carlearn_studio.renderer import render_cover, render_drive, render_phone
 
 
@@ -178,6 +178,8 @@ def build_package(
     audio_cache: Path | None = None,
     exam_code: str | None = None,
     official_title: str | None = None,
+    original_url: str | None = None,
+    authoring_notes: str = "",
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
@@ -189,6 +191,9 @@ def build_package(
     if language not in {"de", "en", "de-DE", "en-US"}:
         raise ValueError("Supported speech languages are de and en")
     validate_identity(title, exam_code, official_title or None)
+    if original_url is not None and (not is_allowed_url(original_url) or len(original_url) > 2048):
+        raise ValueError("Original URL must be a Microsoft Learn HTTPS URL")
+    authoring_notes = normalize_instructions(authoring_notes)
     if not chapters or len(chapters) > 100:
         raise ValueError("Course requires between one and one hundred chapters")
     validated: list[tuple[str, ChapterDraft]] = []
@@ -272,6 +277,10 @@ def build_package(
         identity["examCode"] = exam_code
     if official_title:
         identity["officialTitle"] = official_title
+    if original_url:
+        identity["originalUrl"] = original_url
+    if authoring_notes:
+        identity["authoringNotes"] = authoring_notes
     manifest = _json(
         {
             "formatVersion": 1,

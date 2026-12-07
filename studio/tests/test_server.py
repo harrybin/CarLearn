@@ -185,7 +185,7 @@ def test_idempotent_submissions_survive_restart_and_do_not_duplicate_ai_jobs(
         second = service.submit(url, "de", "selected-model", "unique-request")
         assert second["id"] == first["id"]
         assert len(calls) == 1
-        assert calls[0][5:] == ("selected-model", None, None)
+        assert calls[0][5:] == ("selected-model", None, None, "")
         with pytest.raises(ValueError, match="another request"):
             service.submit(url, "en", "selected-model", "unique-request")
     finally:
@@ -198,6 +198,27 @@ def test_idempotent_submissions_survive_restart_and_do_not_duplicate_ai_jobs(
         assert recovered.jobs[first["id"]]["status"] == "failed"
     finally:
         recovered.close()
+
+
+def test_authoring_instructions_reach_the_build_and_change_idempotency(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://learn.microsoft.com/de-de/test"
+    service = StudioService(tmp_path)
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(service.pool, "submit", lambda *args: calls.append(args))
+    try:
+        job = service.submit(url, "de", "auto", "key-a", instructions=" Kurze Kapitel ")
+        assert calls[0][-1] == "Kurze Kapitel"
+        request = json.loads((tmp_path / "jobs" / job["id"] / "request.json").read_text())
+        assert request["instructions"] == "Kurze Kapitel"
+        with pytest.raises(ValueError, match="another request"):
+            service.submit(url, "de", "auto", "key-a", instructions="Mehr Beispiele")
+        with pytest.raises(ValueError, match="2000"):
+            service.submit(url, "de", "auto", instructions="x" * 2001)
+    finally:
+        service.close()
 
 
 def test_qr_prints_on_windows_legacy_console_encoding() -> None:
