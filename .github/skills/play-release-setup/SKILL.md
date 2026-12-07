@@ -20,7 +20,7 @@ Package (applicationId) `harrybin.carlearn`; the Kotlin namespace stays `de.harr
 | `PLAY_UPLOAD_KEYSTORE_PASSWORD` | store password |
 | `PLAY_UPLOAD_KEY_ALIAS` | alias (`keytool -list -storetype PKCS12 -keystore <p12>`) |
 | `PLAY_UPLOAD_KEY_PASSWORD` | key password (for PKCS12 usually the same as the store password) |
-| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (shared with alfather); missing → `deploy-test` fails loudly |
+| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (shared with alfather); missing → the run succeeds, deploy-test skips the upload with a notice and deploy-production is skipped |
 
 ```powershell
 Remove-Item Env:\GH_TOKEN,Env:\GITHUB_TOKEN -ErrorAction SilentlyContinue
@@ -49,10 +49,10 @@ gh secret list -R harrybin/CarLearn
 5. GitHub environments: `play-internal` (no rules) and `play-production` (required reviewer harrybin; created via `gh api -X PUT repos/harrybin/CarLearn/environments/play-production`). Never let the workflow auto-create `play-production`, because it would have no approval gate.
 
 ## Release workflow behaviour
-- Inputs (as in alfather): `bump` patch/minor/major, `play_status` completed/draft (draft while the Play app is a draft), `test_only` (internal only, allowed from feature branches), `release_notes` (≤ 500 chars, languages from repo var `PLAY_NOTES_LANGUAGES`, default `de-DE,en-US`), plus `build_only` (no tag, no Play, no GitHub release).
-- Jobs: version (unit tests, next version, push tag `vX.Y.Z`) → build (signed AAB + mapping + cert + SHA256SUMS, artifact `release-<v>`) → test ∥ deploy-test (Play `internal`, GitHub pre-release with deployments table) → deploy-production (main only, approval, promotes the same versionCode).
+- Inputs (as in alfather): `bump` patch/minor/major, `play_status` completed/draft (draft while the Play app is a draft), `test_only` (internal only, allowed from feature branches), `release_notes` (≤ 500 chars, languages from repo var `PLAY_NOTES_LANGUAGES`, default `de-DE,en-US`), plus `track` internal/alpha/beta (default internal) and `build_only` (no tag, no Play, no GitHub release).
+- Jobs: version (unit tests, next version, push tag `vX.Y.Z`) → build (signed AAB + mapping + cert + SHA256SUMS, artifact `release-<v>`) → test ∥ deploy-test (Play test track, default `internal`; GitHub pre-release with deployments table; upload skipped with a notice when `PLAY_SERVICE_ACCOUNT_JSON` is missing) → deploy-production (main only, only after an actual upload, approval, promotes the same versionCode).
 - versionCode = `major*1000000 + minor*10000 + patch*100`; pre-release tags `v0.1.0-beta.N` count as 0.1.0, so the first automated release is 0.1.1 / 10100 (> manual 5). Gradle reads `CARLEARN_VERSION_CODE`.
-- Validate changes with `actionlint .github/workflows/release-android.yml` (binary: `gh release download -R rhysd/actionlint -p '*windows_amd64.zip'`), the unit tests and a dispatch with `-f build_only=true`.
+- Validate changes with `actionlint .github/workflows/release-android.yml` (binary: `gh release download -R rhysd/actionlint -p '*windows_amd64.zip'`), the unit tests, a dispatch with `-f build_only=true`, and a dispatch with `-f test_only=true` while `PLAY_SERVICE_ACCOUNT_JSON` is absent (must end green with "Google Play upload skipped").
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|

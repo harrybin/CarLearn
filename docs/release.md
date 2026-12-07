@@ -8,7 +8,7 @@
 flowchart LR
   V[version: next vX.Y.Z + versionCode, reserve tag] --> B[build: signed AAB, mapping, SHA256SUMS]
   B --> T[test: ktlint, Lint, tests, Kover]
-  B --> D[deploy-test: Play internal + GitHub pre-release]
+  B --> D[deploy-test: Play test track + GitHub pre-release]
   T --> P[deploy-production: approval in play-production, promote same versionCode]
   D --> P
 ```
@@ -16,6 +16,7 @@ flowchart LR
 | Input | Default | Meaning |
 |---|---|---|
 | `bump` | `patch` | Version part to increase over the highest `vX.Y.Z[-suffix]` tag (`v0.1.0-beta.2` counts as 0.1.0, so the first automated release is 0.1.1) |
+| `track` | `internal` | Play test track for the upload: `internal`, `alpha` (closed testing) or `beta` (open testing) |
 | `play_status` | `completed` | `completed` rolls out; `draft` only creates the release (required while the Play app itself is still a draft) |
 | `test_only` | `false` | Publish to internal testing only; also allowed from feature branches. Without it the workflow only runs on `main` |
 | `release_notes` | empty | "What's new" (max 500 characters) for the languages in repo variable `PLAY_NOTES_LANGUAGES` (default `de-DE,en-US`; each must be a store-listing language) |
@@ -29,8 +30,8 @@ gh workflow run release-android -R harrybin/CarLearn --ref main -f test_only=tru
 - **Version:** `tools/release/next_version.py` computes versionName `X.Y.Z` and versionCode `X*1000000 + Y*10000 + Z*100` (0.1.1 → 10100, always above the first manual upload's 5). The version job pushes the tag `vX.Y.Z` first, so overlapping runs never share a version. Gradle reads `CARLEARN_VERSION_NAME`/`CARLEARN_VERSION_CODE` (locally: `0.1.0-dev`/1).
 - **Build:** refuses to run without all four `PLAY_UPLOAD_*` secrets (no debug-signed releases), builds the R8 bundle, deletes the keystore in an `if: always()` step and stores `CarLearn-<v>.aab`, `-mapping.txt`, `-upload-certificate.pem` and `SHA256SUMS.txt` as artifact `release-<v>` (90 days). The run summary shows the AAB signer fingerprint.
 - **Test** runs in parallel with **deploy-test**; production needs both.
-- **deploy-test** (environment `play-internal`): `tools/release/play_publish.py upload` sends AAB and mapping via the Play Developer API to track `internal` with release name, notes and status, checks the versionCode and creates the GitHub pre-release `vX.Y.Z` with a deployments table. **If `PLAY_SERVICE_ACCOUNT_JSON` is missing, this job fails with an explicit error** (the AAB is still in the artifact).
-- **deploy-production** (only `main`, not `test_only`): waits for approval in environment `play-production` (required reviewer: harrybin), promotes the same versionCode to `production` and marks the GitHub release as released.
+- **deploy-test** (environment `play-internal`): `tools/release/play_publish.py upload` sends AAB and mapping via the Play Developer API to the selected test track (default `internal`) with release name, notes and status, checks the versionCode and creates the GitHub pre-release `vX.Y.Z` with a deployments table. **If `PLAY_SERVICE_ACCOUNT_JSON` is missing, the run still succeeds:** deploy-test skips the upload with a notice in the run summary, the pre-release carries the signed AAB for a manual upload, and deploy-production is skipped.
+- **deploy-production** (only `main`, not `test_only`, and only after a successful Play upload): waits for approval in environment `play-production` (required reviewer: harrybin), promotes the same versionCode to `production` and marks the GitHub release as released.
 - Script tests: `python -m unittest discover -s tools/release/tests` (also run in the version job).
 - R8 note: ML Kit discovers its component registrars by reflection; `app/proguard-rules.pro` keeps their constructors (otherwise the QR scanner fails in release builds).
 
@@ -45,7 +46,7 @@ gh run download <run-id> -R harrybin/CarLearn -n release-0.1.1 -D .\play-build
 | `PLAY_UPLOAD_KEYSTORE_PASSWORD` | Keystore password | set |
 | `PLAY_UPLOAD_KEY_ALIAS` | Alias of the key in the keystore | set |
 | `PLAY_UPLOAD_KEY_PASSWORD` | Key password (for PKCS12 usually = keystore password) | set |
-| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of the service account `play-publisher` | open; without it `deploy-test` fails (use `build_only` until then) |
+| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of the service account `play-publisher` | open; without it the run succeeds but skips the Play upload |
 
 The workflow decodes the keystore to `$RUNNER_TEMP/upload.p12`. Beforehand, it uses `keytool -storetype PKCS12` to check that password and alias match. The Gradle `signingConfig` sets `storeType = pkcs12`; this can be overridden with `CARLEARN_KEYSTORE_TYPE=jks`. The file is deleted after the build. **Keystores (`*.p12`, `*.jks`, …) never belong in the repo**; `.gitignore` excludes them.
 

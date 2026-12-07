@@ -2,10 +2,11 @@ name: release-android
 
 # One signed artifact per release (analogous to alfatherapp's release.yml, phone AAB only):
 #   version (compute next vX.Y.Z + versionCode, reserve the tag) → build (signed AAB, mapping, SHA256SUMS)
-#   → test (in parallel) + deploy-test (Play "internal", GitHub pre-release with a deployments table)
+#   → test (in parallel) + deploy-test (Play test track, default "internal"; GitHub pre-release with a deployments table)
 #   → deploy-production (main only, after approval in the play-production environment; promotes the same versionCode).
-# A missing PLAY_SERVICE_ACCOUNT_JSON makes deploy-test fail loudly. build_only=true builds and tests without
-# reserving a tag or touching Play/GitHub releases (for validating the pipeline). Setup: docs/release.md.
+# Without PLAY_SERVICE_ACCOUNT_JSON the run still succeeds: deploy-test skips the Play upload with a notice, the
+# pre-release carries the signed AAB for a manual upload, and deploy-production is skipped. build_only=true builds
+# and tests without reserving a tag or touching Play/GitHub releases (for validating the pipeline). Setup: docs/release.md.
 
 on:
   workflow_dispatch:
@@ -15,6 +16,11 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      track:
+        description: Google Play test track for the upload
+        type: choice
+        options: [internal, alpha, beta]
+        default: internal
       play_status:
         description: Play release status (use draft while the Play app itself is still a draft)
         type: choice
@@ -38,7 +44,7 @@ permissions:
 
 env:
   PACKAGE: harrybin.carlearn
-  TEST_TRACK: internal
+  TEST_TRACK: ${{ inputs.track || 'internal' }}
   PROD_TRACK: production
   NOTES_LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
 
@@ -190,6 +196,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      uploaded: ${{ steps.creds.outputs.available }}
     environment:
       name: play-internal
       url: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
@@ -209,18 +217,31 @@ jobs:
         with:
           python-version: "3.13"
 
-      - run: pip install -r tools/release/requirements-play.txt
+      - name: Check Play credentials
+        id: creds
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            msg="PLAY_SERVICE_ACCOUNT_JSON is not set: skipping the Google Play upload. Upload dist/CarLearn-$VERSION.aab from the GitHub pre-release $TAG manually, or link the service account (docs/release.md)."
+            echo "::notice::$msg"
+            echo "### Google Play upload skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Upload to Google Play internal testing
+      - if: steps.creds.outputs.available == 'true'
+        run: pip install -r tools/release/requirements-play.txt
+
+      - name: Upload to Google Play test track
+        if: steps.creds.outputs.available == 'true'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           STATUS: ${{ inputs.play_status }}
           NOTES: ${{ inputs.release_notes }}
         run: |
-          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set. Link the play-publisher service account to CarLearn in the Play Console and set the secret (docs/release.md). The signed AAB is in the artifact release-$VERSION."
-            exit 1
-          fi
           python3 tools/release/play_publish.py upload --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
             --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track "$TEST_TRACK" \
             --bundle "dist/CarLearn-$VERSION.aab" --mapping "dist/CarLearn-$VERSION-mapping.txt" --expected-code "$CODE"
@@ -231,10 +252,16 @@ jobs:
           TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TEST_ONLY: ${{ inputs.test_only }}
+          UPLOADED: ${{ steps.creds.outputs.available }}
         run: |
-          if [ "$TEST_ONLY" = "true" ]; then
+          if [ "$UPLOADED" != "true" ]; then
+            test_status="⏭️ Not uploaded (PLAY_SERVICE_ACCOUNT_JSON not set); upload the AAB manually"
+            production="Not scheduled (no Play upload)"
+          elif [ "$TEST_ONLY" = "true" ]; then
+            test_status="✅ [Deployed]($TEST_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL)"
             production="Not scheduled (test-only run)"
           else
+            test_status="✅ [Deployed]($TEST_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL)"
             production="⏳ Awaiting approval in [workflow run]($RUN_URL)"
           fi
           cat > notes.md <<EOF
@@ -242,14 +269,14 @@ jobs:
 
           | Channel | Status | versionCode |
           | --- | --- | --- |
-          | Test (Google Play internal testing) | ✅ [Deployed]($TEST_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | $CODE |
+          | Test (Google Play $TEST_TRACK) | $test_status | $CODE |
           | Release (Google Play production) | $production | same artifact |
           EOF
           gh release create "$TAG" dist/* --verify-tag --prerelease --title "CarLearn $VERSION" \
             --notes-file notes.md --generate-notes
 
   deploy-production:
-    if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only
+    if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only && needs.deploy-test.outputs.uploaded == 'true'
     needs: [version, test, deploy-test]
     runs-on: ubuntu-latest
     permissions:
