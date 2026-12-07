@@ -1,8 +1,13 @@
 package de.harrybin.carlearn
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.harrybin.carlearn.core.data.ListeningPosition
 import de.harrybin.carlearn.core.data.ListeningState
@@ -14,6 +19,7 @@ import de.harrybin.carlearn.feature.player.ChapterSnapshotter
 import de.harrybin.carlearn.feature.player.PlayerActions
 import de.harrybin.carlearn.feature.player.PlayerScreen
 import de.harrybin.carlearn.feature.player.PlayerUiState
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +53,14 @@ class BrandScreenshotTest {
 
     @Test
     fun playerLight() = capture("player-light", dark = false) { Player() }
+
+    @Test
+    fun playerChipLabelsStayOnOneLine() {
+        compose.setContent { CarLearnTheme(darkTheme = true) { Player() } }
+        // At 411 dp the four chips used to squeeze "Nochmal" into a one-letter-wide column.
+        val bounds = compose.onNodeWithText("Nochmal").getUnclippedBoundsInRoot()
+        assertTrue("label wrapped: $bounds", bounds.height <= 40.dp && bounds.width >= 80.dp)
+    }
 
     @Composable
     private fun Library() {

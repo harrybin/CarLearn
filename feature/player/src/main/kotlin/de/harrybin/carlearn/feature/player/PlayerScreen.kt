@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -135,25 +136,29 @@ fun PlayerScreen(
             Spacer(Modifier.height(16.dp))
             Timeline(state, snapshot?.markers.orEmpty(), actions::seekTo)
             Controls(state, actions)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            // FlowRow wraps whole chips on narrow screens instead of squeezing labels letter by letter.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("playerChips"),
+            ) {
                 AssistChip(
                     onClick = actions::cycleSpeed,
-                    label = { Text(formatSpeed(state.speed)) },
+                    label = { ChipLabel(formatSpeed(state.speed)) },
                     leadingIcon = { Icon(Icons.Filled.Speed, null) },
                 )
                 AssistChip(
                     onClick = actions::cycleSleepTimer,
-                    label = { Text(if (state.sleepMinutes > 0) "${state.sleepMinutes} min" else "Timer") },
+                    label = { ChipLabel(if (state.sleepMinutes > 0) "${state.sleepMinutes} min" else "Timer") },
                     leadingIcon = { Icon(Icons.Filled.Bedtime, null) },
                 )
                 AssistChip(
                     onClick = actions::bookmark,
-                    label = { Text(if (state.bookmarkCount > 0) "${state.bookmarkCount}" else "Merken") },
+                    label = { ChipLabel(if (state.bookmarkCount > 0) "${state.bookmarkCount}" else "Merken") },
                     leadingIcon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = "Lesezeichen setzen") },
                 )
                 AssistChip(
                     onClick = actions::repeatPassage,
-                    label = { Text("Nochmal") },
+                    label = { ChipLabel("Nochmal") },
                     leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = "Abschnitt wiederholen") },
                 )
             }
@@ -327,3 +332,8 @@ internal fun formatTime(ms: Long): String {
 }
 
 internal fun formatSpeed(speed: Float): String = String.format(Locale.GERMANY, "%.2f", speed).trimEnd('0').trimEnd(',') + "×"
+
+@Composable
+private fun ChipLabel(text: String) {
+    Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+}

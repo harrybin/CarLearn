@@ -35,7 +35,6 @@ class CarLearnPlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val handler = Handler(Looper.getMainLooper())
     private val engines = mutableMapOf<String, CueEngine>()
-    private var artworkKey: String? = null
     private var lastSavedAt = 0L
 
     private val tick =
@@ -163,18 +162,16 @@ class CarLearnPlaybackService : MediaLibraryService() {
         val course = graph.repository.course(courseId) ?: return
         val engine = engines.getOrPut(item.mediaId) { CueEngine(course.cues.forChapter(chapterId)) }
         val visual = engine.activeAt(player.currentPosition)?.let { course.manifest.visual(it.visualId) }
-        val key = "${item.mediaId}|${visual?.id}"
-        if (key != artworkKey) {
-            artworkKey = key
-            val artwork = artworkUri(courseId, visual?.drivingImage ?: course.manifest.cover)
-            if (item.mediaMetadata.artworkUri != artwork) {
-                val metadata =
-                    item.mediaMetadata
-                        .buildUpon()
-                        .setArtworkUri(artwork)
-                        .build()
-                player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(metadata).build())
-            }
+        // Compare with the item itself, not a cached key: re-setting the same chapter (e.g. via
+        // "Weiterhören") creates a fresh MediaItem without cue artwork at an unchanged cue.
+        val artwork = artworkUri(courseId, visual?.drivingImage ?: course.manifest.cover)
+        if (item.mediaMetadata.artworkUri != artwork) {
+            val metadata =
+                item.mediaMetadata
+                    .buildUpon()
+                    .setArtworkUri(artwork)
+                    .build()
+            player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(metadata).build())
         }
         val now = System.currentTimeMillis()
         if (now - lastSavedAt > SAVE_INTERVAL_MS) savePosition()
