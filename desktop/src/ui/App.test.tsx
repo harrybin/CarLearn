@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { DesktopApi, Job, Snapshot } from "./bridge";
 import {
+    chapterCounter,
     formatElapsed,
     isStalled,
     productionState,
@@ -229,6 +230,31 @@ describe("production card", () => {
         expect(container.querySelector(".bar.running")).not.toBeNull();
         expect(screen.queryByRole("button", { name: /fortsetzen/ })).toBeNull();
     });
+
+    it("names the course and the chapter currently being produced", async () => {
+        const long = "Beschreiben von Cloud-Computing ".repeat(4).trim();
+        installBridge({
+            ...state,
+            jobs: [
+                job({
+                    stage: "media",
+                    completed: 0,
+                    total: 8,
+                    courseTitle: "Grundlagen von Azure",
+                    currentTitle: long,
+                }),
+            ],
+        });
+        render(<App />);
+        expect(
+            (await screen.findByText("Grundlagen von Azure")).getAttribute(
+                "title",
+            ),
+        ).toBe("Grundlagen von Azure");
+        const current = screen.getByTitle(long);
+        expect(current.textContent).toContain("Kapitel 1 von 8");
+        expect(current.textContent).toContain(long);
+    });
 });
 
 describe("production helpers", () => {
@@ -246,5 +272,19 @@ describe("production helpers", () => {
         expect(isStalled(job({ updatedAt: "2026-12-07T13:00:30Z" }), now)).toBe(
             false,
         );
+        expect(
+            chapterCounter(job({ stage: "media", completed: 2, total: 8 })),
+        ).toBe("Kapitel 3 von 8");
+        expect(
+            chapterCounter(
+                job({
+                    status: "interrupted",
+                    stage: "media",
+                    completed: 2,
+                    total: 8,
+                }),
+            ),
+        ).toBe("2 von 8 Kapiteln fertig");
+        expect(chapterCounter(job({ total: 0 }))).toBeUndefined();
     });
 });

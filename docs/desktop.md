@@ -75,8 +75,11 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
 3. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
    **Unterbrochen**, **Fehlgeschlagen** oder **Fertig**. Während der Worker
    arbeitet, pulsiert der Punkt der aktiven Phase, ein Schimmer läuft über den
-   Fortschrittsbalken und „läuft seit m:ss“ zählt mit. Darunter stehen die
-   letzte Statusmeldung und der Kapitelzähler. Bleibt eine neue Meldung länger
+   Fortschrittsbalken und „läuft seit m:ss“ zählt mit. Über der Phase steht der
+   Kurstitel, sobald die Quellen gelesen sind. Darunter folgt der Titel des
+   gerade bearbeiteten Kapitels mit Zähler, z. B. „Kapitel 1 von 8“, während das
+   erste Kapitel entsteht (lange Titel werden gekürzt, der volle Titel steht im
+   Tooltip), danach die letzte Statusmeldung. Bleibt eine neue Meldung länger
    als 60 s aus, erscheint der Hinweis **„Arbeitet noch …“**; lange Kapitel
    brauchen beim Vertonen so lange. Bei aktivierter Windows-Einstellung
    „Animationen reduzieren“ (`prefers-reduced-motion`) entfallen die Animationen,

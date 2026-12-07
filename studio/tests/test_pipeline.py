@@ -156,7 +156,9 @@ def test_progress_texts_default_to_german_with_stable_keys(monkeypatch: pytest.M
     assert events[0].message == "Lerneinheiten auf Microsoft Learn werden ermittelt"
     assert events[1].message == "1 Lerneinheiten gefunden"
     assert events[3].message == "Kapitel 1/1: Grundlagen"
-    assert events[3].params == {"completed": 1, "total": 1, "title": "Grundlagen"}
+    assert events[3].params == {"completed": 1, "total": 1, "course": "Einführung", "title": "Grundlagen"}
+    assert "course" not in events[0].params
+    assert events[4].params["title"] == events[5].params["title"] == "Grundlagen"
     assert events[-1].message == "Fertig: Einführung"
 
 

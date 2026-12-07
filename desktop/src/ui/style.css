@@ -497,6 +497,29 @@ progress::-webkit-progress-value {
 .last-message {
     color: #e8eaf0;
 }
+.course-title,
+.current-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.course-title {
+    margin: 0 0 4px;
+    color: #9aa3b5;
+    font-size: 13px;
+}
+.current-title {
+    margin: 0 0 8px;
+    color: #ffffff;
+    font-weight: 600;
+}
+.current-title span {
+    margin-right: 8px;
+    color: #27bbed;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+}
 .stall-hint {
     font-size: 12px;
     color: #f2c14e;

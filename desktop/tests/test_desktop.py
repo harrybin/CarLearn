@@ -248,6 +248,27 @@ def test_status_save_retries_while_file_is_briefly_locked(monkeypatch: pytest.Mo
     assert json.loads((controller.jobs_root / job["id"] / "status.json").read_text())["status"] == "failed"
 
 
+def test_progress_params_expose_sanitized_course_and_chapter_titles(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    event = {
+        "kind": "progress",
+        "stage": "media",
+        "progress": 50,
+        "completed": 0,
+        "total": 8,
+        "message": "Sprache wird offline erzeugt",
+        "params": {"course": "Azure\n  Grundlagen", "title": "Kapitel " + "x" * 400},
+    }
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event]))
+    controller = Controller(tmp_path)
+    controller.start(URL, "de")
+    controller._reader.join(timeout=3)
+    state = controller.snapshot()["jobs"][0]
+    assert state["courseTitle"] == "Azure Grundlagen"
+    assert len(state["currentTitle"]) == 200
+
+
 def test_restart_marks_running_as_interrupted(tmp_path: Path) -> None:
     job_id = "a" * 32
     directory = tmp_path / "desktop-jobs" / job_id

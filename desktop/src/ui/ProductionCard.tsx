@@ -1,5 +1,6 @@
 import type { Job } from "./bridge";
 import {
+    chapterCounter,
     formatElapsed,
     isStalled,
     productionStages,
@@ -37,6 +38,7 @@ export function ProductionCard({
     const state = job ? productionState(job) : undefined;
     const running = state === "running";
     const stalled = job ? isStalled(job, now) : false;
+    const counter = job ? chapterCounter(job) : undefined;
     return (
         <section
             className={`card progress-card${state ? ` state-${state}` : ""}`}
@@ -53,6 +55,11 @@ export function ProductionCard({
                     </span>
                 ) : null}
             </div>
+            {job?.courseTitle ? (
+                <p className="course-title" title={job.courseTitle}>
+                    {job.courseTitle}
+                </p>
+            ) : null}
             <h2>
                 {job
                     ? (stageNames[job.stage] ?? job.stage)
@@ -117,12 +124,15 @@ export function ProductionCard({
             </ol>
             {job ? (
                 <div className="job-detail" aria-live="polite">
-                    <p className="last-message">{job.message}</p>
-                    {job.total > 0 ? (
-                        <p className="hint">
-                            Kapitel {job.completed} von {job.total}
+                    {job.currentTitle ? (
+                        <p className="current-title" title={job.currentTitle}>
+                            <span>{counter ?? "Aktuell"}</span>
+                            {job.currentTitle}
                         </p>
+                    ) : counter ? (
+                        <p className="hint">{counter}</p>
                     ) : null}
+                    <p className="last-message">{job.message}</p>
                     {stalled ? (
                         <p className="stall-hint">
                             Arbeitet noch … seit über einer Minute keine neue

@@ -25,6 +25,11 @@ from carlearn_desktop.worker import safe_message
 ACTIVE = {"running", "cancelling"}
 
 
+def display_title(value: str) -> str:
+    """Titles come from crawled web content; keep them single-line and short for the UI."""
+    return " ".join(safe_message(value).split())[:200]
+
+
 def desktop_home() -> Path:
     configured = os.environ.get("CARLEARN_DESKTOP_HOME")
     if configured:
@@ -166,6 +171,7 @@ class Controller:
                 completed=0,
                 total=0,
                 message="Studio startet …",
+                currentTitle="",
                 startedAt=now,
                 updatedAt=now,
                 resumed=bool(resume_id),
@@ -210,6 +216,11 @@ class Controller:
                         case "progress":
                             for key in ("progress", "stage", "completed", "total", "message"):
                                 job[key] = event[key]
+                            params = event.get("params") or {}
+                            if isinstance(params.get("course"), str):
+                                job["courseTitle"] = display_title(params["course"])
+                            title = params.get("title")
+                            job["currentTitle"] = display_title(title) if isinstance(title, str) else ""
                             job["updatedAt"] = datetime.now(UTC).isoformat()
                             self._log(f"{event['stage']}: {event['message']}")
                         case "result":

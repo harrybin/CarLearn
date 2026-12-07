@@ -22,6 +22,8 @@ export type Job = {
     startedAt?: string;
     updatedAt?: string;
     resumed?: boolean;
+    courseTitle?: string;
+    currentTitle?: string;
 };
 
 export type Snapshot = {

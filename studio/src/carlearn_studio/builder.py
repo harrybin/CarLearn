@@ -46,12 +46,13 @@ def run_build(
     ui = resolve_ui_language(ui_language)
     out_dir.mkdir(parents=True, exist_ok=True)
     root = state_directory()
+    context: dict[str, str | int] = {}
 
     def report(stage: str, percentage: int, key: str, completed: int = 0, total: int = 0, **params: str | int) -> None:
         if cancel is not None and cancel.is_set():
             raise RuntimeError("Build cancelled")
         if progress is not None:
-            values: dict[str, str | int] = {"completed": completed, "total": total, **params}
+            values: dict[str, str | int] = {"completed": completed, "total": total, **context, **params}
             progress(ProgressEvent(stage, percentage, localize(key, ui, values), completed, total, key, values))
 
     async def create_drafts() -> tuple[CourseSource, list[ChapterDraft]]:
@@ -62,6 +63,7 @@ def run_build(
             report("crawl", 1, "crawl.discovering")
             with httpx.Client(timeout=60) as http:
                 source = await asyncio.to_thread(LearnCrawler(http, language=language).crawl, url)
+            context["course"] = source.title
             report("structure", 10, "structure.discovered", total=len(source.units), count=len(source.units))
             cache = root / "drafts"
             cache.mkdir(exist_ok=True)
@@ -121,10 +123,12 @@ def run_build(
             return source, list(drafts)
 
     source, drafts = asyncio.run(create_drafts())
-    report("media", 50, "media.start", total=len(drafts))
+    report("media", 50, "media.start", total=len(drafts), title=drafts[0].title)
 
     def media_progress(completed: int, total: int) -> None:
-        report("media", 50 + completed * 49 // total, "media.chapter", completed, total)
+        # `title` names the chapter being worked on next, or the last one once all are done.
+        current = drafts[min(completed, total - 1)].title
+        report("media", 50 + completed * 49 // total, "media.chapter", completed, total, title=current)
 
     path = package_media(
         source.url,

@@ -52,6 +52,20 @@ export function isStalled(job: Job, now: number): boolean {
     );
 }
 
+/**
+ * Chapter counter for the card. While a chapter is still being worked on the
+ * counter names that chapter ("Kapitel 1 von 8"), not the finished count.
+ */
+export function chapterCounter(job: Job): string | undefined {
+    if (job.total <= 0) return undefined;
+    const working =
+        productionState(job) === "running" &&
+        (job.stage === "structure" || job.stage === "media") &&
+        job.completed < job.total;
+    if (working) return `Kapitel ${job.completed + 1} von ${job.total}`;
+    return `${job.completed} von ${job.total} Kapiteln fertig`;
+}
+
 export function stageStatus(
     job: Job | undefined,
     stage: string,
