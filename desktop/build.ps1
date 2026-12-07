@@ -31,6 +31,7 @@ Invoke-Checked uv (@(
     'src\carlearn_desktop\app.py'
 ) + $lexicons)
 Copy-Item 'assets\CarLearn-Studio.exe.config' 'dist\CarLearn-Studio\CarLearn-Studio.exe.config'
+& '..\tools\windows\sign-executable.ps1' -Path 'dist\CarLearn-Studio\CarLearn-Studio.exe'
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
 Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
 Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
