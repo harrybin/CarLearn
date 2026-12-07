@@ -21,6 +21,7 @@ import de.harrybin.carlearn.core.studio.StudioModel
 import de.harrybin.carlearn.core.studio.StudioPreview
 import de.harrybin.carlearn.core.studio.StudioRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,10 +90,16 @@ class StudioViewModel(
             }
         }
 
+    private val pairingLoaded = CompletableDeferred<Unit>()
+
     init {
         action {
-            val paired = withContext(Dispatchers.IO) { store.load() }
-            mutableState.value = mutableState.value.copy(pairedHost = paired?.pairing?.host)
+            try {
+                val paired = withContext(Dispatchers.IO) { store.load() }
+                mutableState.value = mutableState.value.copy(pairedHost = paired?.pairing?.host)
+            } finally {
+                pairingLoaded.complete(Unit)
+            }
         }
     }
 
@@ -154,10 +161,15 @@ class StudioViewModel(
         PairingScan
             .interpret(raw)
             .onSuccess { payload ->
-                if (mutableState.value.pairedHost == null) {
-                    pairWith(payload)
-                } else {
-                    mutableState.update { it.copy(pendingPairing = payload, pairingError = null) }
+                viewModelScope.launch {
+                    // A cold start delivers the link before the stored pairing is known.
+                    pairingLoaded.await()
+                    state.first { !it.busy }
+                    if (mutableState.value.pairedHost == null) {
+                        pairWith(payload)
+                    } else {
+                        mutableState.update { it.copy(pendingPairing = payload, pairingError = null) }
+                    }
                 }
             }.onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
     }
