@@ -37,6 +37,7 @@ class LiveStudioInstrumentation : Instrumentation() {
         val pairingFile = File(targetContext.filesDir, "live-pairing.txt")
         val download = File(targetContext.cacheDir, "live-studio.clpkg")
         AtomicFile(File(targetContext.filesDir, "live-result.json")).delete()
+        var resultCode = 0
         try {
             val resumeJob = options.getString("jobId")
             require(resumeJob != null || pairingFile.isFile) { "Provide private files/live-pairing.txt before this explicit live test" }
@@ -142,14 +143,18 @@ class LiveStudioInstrumentation : Instrumentation() {
                 }
             }
             result.putString("result", "HTTPS pin, Keystore, idempotent job, download, signed import and playback artwork verified")
-            finishRecorded(0, result)
         } catch (error: Exception) {
             result.putString("error", "${error.javaClass.simpleName}: ${error.message}")
-            finishRecorded(1, result)
+            resultCode = 1
         } finally {
-            pairingFile.delete()
-            download.delete()
+            for (file in listOf(pairingFile, download)) {
+                if (file.exists() && !file.delete()) {
+                    resultCode = 1
+                    result.putString("error", "Could not remove private live-test scratch: ${file.name}")
+                }
+            }
         }
+        finishRecorded(resultCode, result)
     }
 
     private fun finishRecorded(
