@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -99,7 +100,15 @@ class Controller:
         path = self.jobs_root / job["id"] / "status.json"
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(job, ensure_ascii=True), encoding="utf-8")
-        temporary.replace(path)
+        # Virus scanners, indexers or readers may briefly hold the target open on Windows.
+        for attempt in range(20):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
 
     def _log(self, message: str) -> None:
         line = f"{datetime.now().astimezone():%H:%M:%S}  {safe_message(message)}"
@@ -209,7 +218,11 @@ class Controller:
                             failure = event["message"]
                         case _:
                             raise ValueError("Unknown worker event")
-                    self._save(job)
+                    try:
+                        self._save(job)
+                    except OSError as error:
+                        # Persisted progress is best effort; the worker keeps running.
+                        self._log(f"Status konnte nicht gespeichert werden: {error}")
         except (ValueError, TypeError, KeyError, OSError) as error:
             failure = safe_message(f"Worker-Protokollfehler: {error}")
             terminate_worker(process)

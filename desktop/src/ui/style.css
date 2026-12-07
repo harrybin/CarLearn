@@ -506,7 +506,7 @@ progress::-webkit-progress-value {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 10px;
+    margin-top: 18px;
 }
 .resume-actions .hint {
     flex-basis: 100%;

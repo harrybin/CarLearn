@@ -231,6 +231,23 @@ def test_discard_forgets_only_unfinished_jobs(monkeypatch: pytest.MonkeyPatch, t
     assert Controller(tmp_path).snapshot()["jobs"] == []
 
 
+def test_status_save_retries_while_file_is_briefly_locked(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    controller = Controller(tmp_path)
+    job = {"id": "b" * 32, "status": "failed", "created": ""}
+    (controller.jobs_root / job["id"]).mkdir()
+    original = Path.replace
+    failures = iter([True, True])
+
+    def flaky(self: Path, target: Path) -> Path:
+        if next(failures, False):
+            raise PermissionError(5, "Access is denied")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "replace", flaky)
+    controller._save(job)
+    assert json.loads((controller.jobs_root / job["id"] / "status.json").read_text())["status"] == "failed"
+
+
 def test_restart_marks_running_as_interrupted(tmp_path: Path) -> None:
     job_id = "a" * 32
     directory = tmp_path / "desktop-jobs" / job_id

@@ -75,6 +75,28 @@ export function ProductionCard({
                     aria-label="Gesamtfortschritt"
                 />
             </div>
+            {job && (state === "interrupted" || state === "failed") ? (
+                <div className="resume-actions">
+                    <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => onResume(job.id)}
+                    >
+                        Produktion fortsetzen ↻
+                    </button>
+                    <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => onDiscard(job.id)}
+                    >
+                        Verwerfen / neu starten
+                    </button>
+                    <p className="hint">
+                        Fertige Kapiteltexte und Audiodateien werden
+                        wiederverwendet.
+                    </p>
+                </div>
+            ) : null}
             <ol className="stages">
                 {productionStages.map((stage, index) => {
                     const status = stageStatus(job, stage);
@@ -118,28 +140,6 @@ export function ProductionCard({
                                 ? "Wird angehalten …"
                                 : "Anhalten"}
                         </button>
-                    ) : null}
-                    {state === "interrupted" || state === "failed" ? (
-                        <div className="resume-actions">
-                            <button
-                                className="primary"
-                                disabled={busy}
-                                onClick={() => onResume(job.id)}
-                            >
-                                Produktion fortsetzen ↻
-                            </button>
-                            <button
-                                className="secondary"
-                                disabled={busy}
-                                onClick={() => onDiscard(job.id)}
-                            >
-                                Verwerfen / neu starten
-                            </button>
-                            <p className="hint">
-                                Fertige Kapiteltexte und Audiodateien werden
-                                wiederverwendet.
-                            </p>
-                        </div>
                     ) : null}
                 </div>
             ) : (
