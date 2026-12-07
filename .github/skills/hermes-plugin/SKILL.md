@@ -35,6 +35,11 @@ The tests use fakes for the Hermes API and the Studio pipeline, with no network 
 
 ## Rules
 - **Language:** `carlearn_create_package` must reject a missing language with `language_required` unless the URL locale gives one. The tool description and the bundled skill must keep telling the model to ask the user first.
+- **DE/EN (`core/i18n.py`):**
+  - Every user-facing text lives in the `_DE`/`_EN` catalogs (same keys; a test enforces this). Raise errors via `XxxError.of(key, **params)` (a `LocalizedError`; `str()` stays German) and render with `render(exc, lang)` / `ServiceError.to_dict(lang)`.
+  - `language` = course (audio) language; `ui_language` / `uiLanguage` / `Accept-Language` = message language only. Resolve with `CarLearnService.ui_language()`; fallback is the `ui_language` setting (default `de`).
+  - The job stores `ui_language` and passes it to Studio (`--ui-language`, `CARLEARN_STUDIO_UI_LANGUAGE`); the runner only forwards it if `build_package` accepts `ui_language`.
+  - Runner errors travel as `key`/`params` JSON so the plugin can re-render them; only `RUNNER_ERROR_KEYS` are accepted.
 - **Untrusted input:**
   - URLs go through `validate_source_url`: https only, host allowlist, no IPs, ports or userinfo.
   - Package and job ids must pass `check_id` before they touch the filesystem.

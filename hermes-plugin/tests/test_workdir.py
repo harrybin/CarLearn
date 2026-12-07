@@ -62,9 +62,9 @@ def test_custom_working_directory_holds_large_files_only(make_service: ServiceFa
     seen: list[Path] = []
 
     class RecordingBuilder(FakeBuilder):
-        def build(self, url: str, language: str, out_dir: Path, *args: Any) -> Path:
+        def build(self, url: str, language: str, out_dir: Path, *args: Any, **kwargs: Any) -> Path:
             seen.append(out_dir)
-            return super().build(url, language, out_dir, *args)
+            return super().build(url, language, out_dir, *args, **kwargs)
 
     service = make_service(RecordingBuilder(), _settings(nas))
     job = service.create_package(MS_URL, "de", origin="chat")

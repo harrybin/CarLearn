@@ -1,39 +1,44 @@
 ---
 name: carlearn
-description: Lernpakete (Hörbuch + Visuals) für die CarLearn-App aus Microsoft-Learn-Seiten erstellen, Status prüfen und verwalten.
+description: Create learning packages (audiobook + visuals) for the CarLearn app from Microsoft Learn pages, check their status and manage them.
 ---
 
-# CarLearn-Lernpakete erstellen
+# Create CarLearn learning packages
 
-Nutze diesen Skill, wenn der Nutzer eine Lernseite (vor allem `learn.microsoft.com`) als
-Hörbuch für CarLearn / Android Auto haben möchte, z. B. „Mach mir daraus ein Lernpaket“ oder
-„Schick das an CarLearn“.
+Use this skill when the user wants a learning page (mainly `learn.microsoft.com`) as an audiobook for
+CarLearn / Android Auto, e.g. "make a learning package from this", "send this to CarLearn",
+"Mach mir daraus ein Lernpaket" or "Schick das an CarLearn".
 
-## Ablauf
+Always talk to the user in their language. Pass `ui_language` (`de` or `en`) to `carlearn_create_package` so that
+progress messages and errors arrive in that language.
 
-1. **URL prüfen.** Nur `https://`-Seiten der erlaubten Quellen (Standard: `learn.microsoft.com`).
-   Geeignet sind Module, Lernpfade sowie Zertifizierungs- und Prüfungsseiten.
-2. **Sprache klären – PFLICHT.**
-   - Nennt der Nutzer eine Sprache („auf Deutsch“, „in English“), übergib `language` (`de` oder `en`).
-   - Enthält die URL einen Sprachpfad (`/de-de/` → `de`, `/en-us/` → `en`), darf `language` fehlen.
-   - Sonst **frage zuerst**: „Soll das Lernpaket auf Deutsch oder Englisch erstellt werden?“
-     Rufe `carlearn_create_package` erst nach der Antwort auf. Rate nicht.
-   - Antwortet das Tool mit `error: "language_required"`, stelle genau diese Frage.
-3. **Auftrag starten** mit `carlearn_create_package(url, language)`. Das Tool kehrt sofort zurück.
-   Sage dem Nutzer kurz, dass der Build einige Minuten dauert und der Fortschritt als Nachricht erscheint.
-   Warte NICHT aktiv in einer Schleife auf das Ergebnis.
-4. **Status** nur auf Nachfrage mit `carlearn_job_status(job_id)`; Abbruch mit `cancel: true`.
-5. **Fertig:** Das Paket erscheint in der CarLearn-App unter „Pakete von Hermes“ (Wolken-Symbol oben rechts).
+## Steps
 
-## Weitere Tools
+1. **Check the URL.** Only `https://` pages of allowed sources (default: `learn.microsoft.com`).
+   Modules, learning paths, certification and exam pages are suitable.
+2. **Clarify the course language (Sprache) – MANDATORY.**
+   - If the user names a language ("in English", "auf Deutsch"), pass `language` (`de` or `en`).
+   - If the URL contains a locale path (`/de-de/` → `de`, `/en-us/` → `en`), `language` may be omitted.
+   - Otherwise **ask first**, in the user's language: "Should the learning package be created in German or English?"
+     ("Soll das Lernpaket auf Deutsch oder Englisch erstellt werden?").
+     Only call `carlearn_create_package` after the answer. Do not guess.
+   - If the tool answers with `error: "language_required"`, ask exactly this question.
+3. **Start the job** with `carlearn_create_package(url, language, ui_language)`. The tool returns immediately.
+   Briefly tell the user that the build takes a few minutes and that progress appears as a message.
+   Do NOT poll for the result in a loop.
+4. **Status** only on request with `carlearn_job_status(job_id)`; cancel with `cancel: true`.
+5. **Done:** the package appears in the CarLearn app under "Packages from Hermes" (cloud icon, top right).
 
-- `carlearn_list_packages` – fertige Pakete mit Titel, Sprache, Dauer.
-- `carlearn_delete_package(package_id)` – nur auf ausdrücklichen Wunsch löschen.
+## Other tools
 
-## Fehlermeldungen
+- `carlearn_list_packages` – finished packages with title, language, duration.
+- `carlearn_delete_package(package_id)` – delete only when the user explicitly asks.
 
-| `error` | Bedeutung | Reaktion |
+## Errors
+
+| `error` | Meaning | Reaction |
 |---|---|---|
-| `language_required` | Sprache fehlt | Nutzer nach Deutsch/Englisch fragen |
-| `url_rejected` | Quelle nicht erlaubt / kein https | Meldung wörtlich weitergeben, keine andere URL raten |
-| `busy` | Zu viele laufende Aufträge | Später erneut versuchen |
+| `language_required` | Course language missing | Ask the user: German or English |
+| `url_rejected` | Source not allowed / not https | Pass the message on verbatim, do not guess another URL |
+| `busy` | Too many running jobs | Try again later |
+| `workdir_unavailable` | Working directory (e.g. NAS) unavailable | Pass the message on; the admin must fix the mount |

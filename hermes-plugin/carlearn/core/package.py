@@ -19,6 +19,8 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from .i18n import LocalizedError
+
 MANIFEST = "manifest.json"
 CUES = "cues.json"
 SIGNATURE = "signature.ed25519"
@@ -28,7 +30,7 @@ _SAFE_PATH = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\.(mp3|png|webp|jpg)
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-class PackageError(ValueError):
+class PackageError(LocalizedError, ValueError):
     """The pipeline produced something that is not a deliverable package."""
 
 
@@ -45,30 +47,30 @@ def inspect_package(path: Path, max_bytes: int) -> PackageInfo:
     """Check the structural rules the app enforces too, so broken builds fail on the server."""
     size = path.stat().st_size
     if size > max_bytes:
-        raise PackageError(f"Paket ist zu groß ({size // (1024 * 1024)} MiB).")
+        raise PackageError.of("package.too_big", mib=size // (1024 * 1024))
     if not zipfile.is_zipfile(path):
-        raise PackageError("Ergebnis ist kein ZIP-Archiv.")
+        raise PackageError.of("package.not_zip")
     with zipfile.ZipFile(path) as archive:
         infos = [i for i in archive.infolist() if not i.is_dir()]
         if len(infos) > MAX_ENTRIES:
-            raise PackageError("Paket enthält zu viele Dateien.")
+            raise PackageError.of("package.too_many_files")
         names = set()
         for info in infos:
             name = info.filename
             if name in names:
-                raise PackageError(f"Doppelter Eintrag {name}.")
+                raise PackageError.of("package.duplicate", name=name)
             names.add(name)
             if name not in (MANIFEST, CUES, SIGNATURE) and not _SAFE_PATH.fullmatch(name):
-                raise PackageError(f"Unerlaubter Eintrag {name!r}.")
+                raise PackageError.of("package.forbidden_entry", name=repr(name))
         if MANIFEST not in names or CUES not in names:
-            raise PackageError("manifest.json oder cues.json fehlt.")
+            raise PackageError.of("package.missing_manifest")
         manifest = _read_json(archive, MANIFEST)
     chapters = manifest.get("chapters")
     course_id = manifest.get("id")
     if manifest.get("formatVersion") != 1 or not isinstance(chapters, list) or not chapters:
-        raise PackageError("Manifest hat kein gültiges Format.")
+        raise PackageError.of("package.bad_format")
     if not isinstance(course_id, str) or not _ID.fullmatch(course_id):
-        raise PackageError("Manifest hat keine gültige Kurs-ID.")
+        raise PackageError.of("package.bad_course_id")
     duration = sum(int(c.get("durationMs", 0)) for c in chapters if isinstance(c, dict))
     return PackageInfo(
         course_id=course_id,
@@ -82,17 +84,17 @@ def inspect_package(path: Path, max_bytes: int) -> PackageInfo:
 def _read_json(archive: zipfile.ZipFile, name: str) -> dict[str, Any]:
     info = archive.getinfo(name)
     if info.file_size > MAX_JSON_BYTES:
-        raise PackageError(f"{name} ist zu groß.")
+        raise PackageError.of("package.json_too_big", name=name)
     with archive.open(info) as handle:
         raw = handle.read(MAX_JSON_BYTES + 1)
     if len(raw) > MAX_JSON_BYTES:
-        raise PackageError(f"{name} ist zu groß.")
+        raise PackageError.of("package.json_too_big", name=name)
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise PackageError(f"{name} ist kein gültiges JSON.") from exc
+        raise PackageError.of("package.json_invalid", name=name) from exc
     if not isinstance(data, dict):
-        raise PackageError(f"{name} ist kein JSON-Objekt.")
+        raise PackageError.of("package.json_not_object", name=name)
     return data
 
 
@@ -109,7 +111,7 @@ class Signer:
         if self._key_path.exists():
             key = serialization.load_pem_private_key(self._key_path.read_bytes(), password=None)
             if not isinstance(key, Ed25519PrivateKey):
-                raise PackageError("Signaturschlüssel hat den falschen Typ.")
+                raise PackageError.of("package.key_type")
         else:
             key = Ed25519PrivateKey.generate()
             pem = key.private_bytes(

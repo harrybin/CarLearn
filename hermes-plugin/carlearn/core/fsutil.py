@@ -26,7 +26,7 @@ def new_id() -> str:
 def check_id(value: object) -> str:
     """Return ``value`` if it is a well-formed id; the only gate between user input and file names."""
     if not isinstance(value, str) or not ID_RE.fullmatch(value):
-        raise ValueError("Ungültige ID.")
+        raise ValueError("Invalid ID.")
     return value
 
 

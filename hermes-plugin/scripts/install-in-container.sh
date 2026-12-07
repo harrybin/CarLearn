@@ -18,14 +18,14 @@ PLUGINS="${HERMES_HOME:-/opt/data}/plugins"
 
 say() { printf '\n== %s\n' "$*"; }
 
-[ "$(id -u)" != "0" ] || { echo "Bitte als Benutzer 'hermes' ausführen (docker exec -u hermes …)." >&2; exit 1; }
-[ -d "$SRC/hermes-plugin/carlearn" ] || { echo "Plugin-Quelle fehlt: $SRC/hermes-plugin/carlearn" >&2; exit 1; }
-[ -f "$SRC/studio/pyproject.toml" ] || { echo "Studio-Quelle fehlt: $SRC/studio" >&2; exit 1; }
+[ "$(id -u)" != "0" ] || { echo "Please run as user 'hermes' (docker exec -u hermes ...)." >&2; exit 1; }
+[ -d "$SRC/hermes-plugin/carlearn" ] || { echo "Plugin source missing: $SRC/hermes-plugin/carlearn" >&2; exit 1; }
+[ -f "$SRC/studio/pyproject.toml" ] || { echo "Studio source missing: $SRC/studio" >&2; exit 1; }
 
 case "$(uname -m)" in
   aarch64|arm64) UV_TARGET=aarch64-unknown-linux-gnu ;;
   x86_64|amd64) UV_TARGET=x86_64-unknown-linux-gnu ;;
-  *) echo "Nicht unterstützte Architektur: $(uname -m)" >&2; exit 1 ;;
+  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
 say "uv $UV_VERSION ($UV_TARGET)"
@@ -43,19 +43,19 @@ fi
 UV="$BIN/uv"
 "$UV" --version
 
-say "CarLearn Studio (Python 3.12, gesperrte Versionen aus uv.lock)"
+say "CarLearn Studio (Python 3.12, locked versions from uv.lock)"
 constraints="$(mktemp)"
 (cd "$SRC/studio" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project -q -o "$constraints")
-grep -q '^sherpa-onnx==1.12.40' "$constraints" || { echo "sherpa-onnx muss 1.12.40 sein (Piper-Frontend)." >&2; exit 1; }
+grep -q '^sherpa-onnx==1.12.40' "$constraints" || { echo "sherpa-onnx must be 1.12.40 (Piper frontend)." >&2; exit 1; }
 "$UV" tool install --force --python 3.12 --managed-python -c "$constraints" "$SRC/studio"
 rm -f "$constraints"
 STUDIO_PY="$HOME_DIR/.local/share/uv/tools/carlearn-studio/bin/python"
 "$STUDIO_PY" -c "import carlearn_studio.pipeline, sherpa_onnx, lameenc; print('studio ok, sherpa-onnx', sherpa_onnx.__version__)"
 
-say "Copilot-Runtime vorladen (GitHub-Release, SHA-256-geprüft, nach $HOME_DIR/.cache)"
+say "Preloading Copilot runtime (GitHub release, SHA-256 verified, into $HOME_DIR/.cache)"
 "$STUDIO_PY" -m copilot download-runtime
 
-say "Plugin nach $PLUGINS/carlearn"
+say "Plugin to $PLUGINS/carlearn"
 mkdir -p "$PLUGINS"
 rm -rf "$PLUGINS/carlearn.new"
 cp -R "$SRC/hermes-plugin/carlearn" "$PLUGINS/carlearn.new"
@@ -63,10 +63,10 @@ find "$PLUGINS/carlearn.new" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -rf "$PLUGINS/carlearn"
 mv "$PLUGINS/carlearn.new" "$PLUGINS/carlearn"
 
-say "Plugin aktivieren"
+say "Enabling plugin"
 hermes plugins enable carlearn
 if [ "$(hermes config get plugins.isolation 2>/dev/null | tail -n1)" = "host" ]; then
-  echo "WARNUNG: plugins.isolation=host puffert Dashboard-Antworten (60 s). Für Downloads: hermes config set plugins.isolation in_process" >&2
+  echo "WARNING: plugins.isolation=host buffers dashboard responses (60 s). For downloads: hermes config set plugins.isolation in_process" >&2
 fi
 
-say "Fertig. Jetzt Copilot-Token setzen (docs/hermes.md, Schritt 4) und den Container neu starten."
+say "Done. Now set the Copilot token (docs/hermes.md, step 4) and restart the container."

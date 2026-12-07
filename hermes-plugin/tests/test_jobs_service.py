@@ -58,7 +58,7 @@ def test_failed_build_redacts_tokens(make_service: ServiceFactory) -> None:
 
 def test_invalid_package_fails_job(make_service: ServiceFactory, tmp_path: Path) -> None:
     class BadBuilder(FakeBuilder):
-        def build(self, url: str, language: str, out_dir: Path, *args: Any) -> Path:
+        def build(self, url: str, language: str, out_dir: Path, *args: Any, **kwargs: Any) -> Path:
             return write_package(out_dir / "bad.clpkg", extra={"x.html": b"<b>"})
 
     service = make_service(BadBuilder())
@@ -83,7 +83,9 @@ def test_cancel_running_job(make_service: ServiceFactory) -> None:
     started = threading.Event()
 
     class SlowBuilder(FakeBuilder):
-        def build(self, url: str, language: str, out_dir: Path, progress: Any, cancel: threading.Event) -> Path:
+        def build(
+            self, url: str, language: str, out_dir: Path, progress: Any, cancel: threading.Event, **kwargs: Any
+        ) -> Path:
             started.set()
             if not cancel.wait(10):
                 raise BuildError("cancel never arrived")
@@ -187,3 +189,22 @@ def test_format_duration() -> None:
     assert format_duration(20_000) == "1 min"
     assert format_duration(45 * 60_000) == "45 min"
     assert format_duration(125 * 60_000) == "2 h 5 min"
+
+
+def test_english_job_messages_and_builder_language(make_service: ServiceFactory) -> None:
+    builder = FakeBuilder()
+    service = make_service(builder)
+    job = service.create_package(MS_URL, None, origin="app", ui_language="en")
+    done = service.job(job.id)
+    assert done.message == "Available in CarLearn."
+    assert job_to_api(done)["uiLanguage"] == "en"
+    assert builder.ui_languages == ["en"]
+    failing = make_service(FakeBuilder(fail="boom"))
+    failed = failing.job(failing.create_package(MS_URL, "en", origin="app", ui_language="en").id)
+    assert failed.state == "failed"
+    assert "boom" in (failed.error or "")
+    with pytest.raises(ServiceError) as info:
+        service.job("0" * 32)
+    assert info.value.to_dict("en")["message"] == "Job not found."
+    assert info.value.to_dict()["message"] == "Auftrag nicht gefunden."
+    assert service.info("en")["languages"] == {"de": "German", "en": "English"}

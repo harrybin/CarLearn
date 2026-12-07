@@ -22,9 +22,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from .i18n import DEFAULT_UI_LANGUAGE, LocalizedError
+
 RUNNER = Path(__file__).with_name("runner.py")
 COPILOT_TOKEN_ENV = "COPILOT_GITHUB_TOKEN"  # noqa: S105 - env var name, not a secret
 _BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
+UI_LANGUAGE_ENV = "CARLEARN_STUDIO_UI_LANGUAGE"
+# Errors the runner reports by key (it runs in Studio's interpreter and cannot import the catalog).
+RUNNER_ERROR_KEYS: dict[str, tuple[str, ...]] = {"build.studio_import": ("detail",), "build.studio_no_llm": ()}
 _TOKEN_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|Bearer\s+\S+)")
 
 
@@ -35,7 +40,7 @@ class ProgressUpdate:
     message: str
 
 
-class BuildError(RuntimeError):
+class BuildError(LocalizedError, RuntimeError):
     pass
 
 
@@ -54,6 +59,8 @@ class Builder(Protocol):
         out_dir: Path,
         progress: Callable[[ProgressUpdate], None],
         cancel: threading.Event,
+        *,
+        ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> Path: ...
 
 
@@ -96,9 +103,11 @@ class SubprocessBuilder:
         self.studio_home = studio_home
         self.temp_in_workdir = temp_in_workdir
 
-    def environment(self, tmp_dir: Path | None = None) -> dict[str, str]:
+    def environment(self, tmp_dir: Path | None = None, ui_language: str = DEFAULT_UI_LANGUAGE) -> dict[str, str]:
         env = {k: os.environ[k] for k in (*_BASE_ENV, *self.extra_env) if k in os.environ}
         env.update({k: v for k, v in self.secrets.items() if v})
+        # Language of Studio's progress messages (older Studio versions only read the variable).
+        env[UI_LANGUAGE_ENV] = ui_language
         if self.studio_home is not None:
             # Studio keeps its draft cache and Piper voices here, so they survive container rebuilds.
             env["CARLEARN_STUDIO_HOME"] = str(self.studio_home)
@@ -117,12 +126,13 @@ class SubprocessBuilder:
         out_dir: Path,
         progress: Callable[[ProgressUpdate], None],
         cancel: threading.Event,
+        *,
+        ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> Path:
         if not self.python:
-            raise BuildError(
-                "CarLearn Studio ist nicht installiert (studio_python nicht gefunden). Siehe docs/hermes.md."
-            )
+            raise BuildError.of("build.studio_missing")
         command = [self.python, str(self.runner), "--url", url, "--language", language, "--out", str(out_dir)]
+        command += ["--ui-language", ui_language]
         if self.llm is not None:
             command.append("--llm-bridge")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -137,7 +147,7 @@ class SubprocessBuilder:
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
-                env=self.environment(tmp_dir),
+                env=self.environment(tmp_dir, ui_language),
                 text=True,
                 encoding="utf-8",
                 errors="replace",
@@ -149,20 +159,24 @@ class SubprocessBuilder:
             result, error = self._pump(process, progress)
             process.wait()
         if cancel.is_set():
-            raise BuildCancelledError("Abgebrochen.")
+            raise BuildCancelledError.of("job.cancelled")
         if timed_out.is_set():
-            raise BuildError(f"Zeitlimit von {int(self.timeout_seconds // 60)} Minuten überschritten.")
+            raise BuildError.of("build.timeout", minutes=int(self.timeout_seconds // 60))
+        if isinstance(error, BuildError):
+            raise error
         if error or result is None or process.returncode != 0:
-            detail = error or _tail(log_path) or f"Exit-Code {process.returncode}"
+            detail = redact(error or _tail(log_path))[:1000]
+            if not detail:
+                raise BuildError.of("build.exit_code", code=process.returncode)
             if "Copilot authentication failed" in detail:
-                detail += " - Hermes-Secret CARLEARN_COPILOT_TOKEN setzen (siehe docs/hermes.md)."
-            raise BuildError(redact(detail)[:1000])
+                raise BuildError.of("build.copilot_auth", detail=detail)
+            raise BuildError.of("build.detail", detail=detail)
         package = Path(result)
         if not package.is_absolute():
             package = out_dir / package
         package = package.resolve()
         if out_dir.resolve() not in package.parents or not package.is_file():
-            raise BuildError("Pipeline lieferte keinen gültigen Paketpfad.")
+            raise BuildError.of("build.bad_result")
         return package
 
     def _watch(self, process: subprocess.Popen[str], cancel: threading.Event, timed_out: threading.Event) -> None:
@@ -181,10 +195,10 @@ class SubprocessBuilder:
 
     def _pump(
         self, process: subprocess.Popen[str], progress: Callable[[ProgressUpdate], None]
-    ) -> tuple[str | None, str | None]:
+    ) -> tuple[str | None, str | BuildError | None]:
         assert process.stdout is not None  # noqa: S101 - Popen contract
         result: str | None = None
-        error: str | None = None
+        error: str | BuildError | None = None
         for line in process.stdout:
             try:
                 message = json.loads(line)
@@ -207,17 +221,17 @@ class SubprocessBuilder:
             elif kind == "result":
                 result = str(message.get("package_path", ""))
             elif kind == "error":
-                error = str(message.get("message", "Unbekannter Fehler"))
+                error = _runner_error(message)
         return result, error
 
     def _answer_llm(self, process: subprocess.Popen[str], message: dict[str, Any]) -> None:
         reply: dict[str, Any] = {"type": "llm_result", "id": message.get("id")}
         try:
             if self.llm is None:
-                raise BuildError("Keine LLM-Bridge konfiguriert.")
+                raise BuildError("No LLM bridge configured.")
             request = message.get("request")
             if not isinstance(request, dict):
-                raise BuildError("Ungültige LLM-Anfrage.")
+                raise BuildError("Invalid LLM request.")
             reply["result"] = self.llm(request)
         except Exception as exc:
             reply["error"] = redact(str(exc))[:500]
@@ -225,6 +239,17 @@ class SubprocessBuilder:
             with contextlib.suppress(OSError):
                 process.stdin.write(json.dumps(reply) + "\n")
                 process.stdin.flush()
+
+
+def _runner_error(message: dict[str, Any]) -> str | BuildError:
+    key = message.get("key")
+    names = RUNNER_ERROR_KEYS.get(key) if isinstance(key, str) else None
+    if names is not None and isinstance(key, str):
+        params = message.get("params")
+        params = params if isinstance(params, dict) else {}
+        return BuildError.of(key, **{name: redact(str(params.get(name, "")))[:500] for name in names})
+    text = message.get("message")
+    return str(text) if text else BuildError.of("build.unknown")
 
 
 def _tail(path: Path, lines: int = 5) -> str:

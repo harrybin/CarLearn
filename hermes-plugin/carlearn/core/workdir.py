@@ -14,13 +14,15 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from .i18n import LocalizedError
+
 MARKER = ".carlearn-workdir"
 STUDIO_CACHE_DIRS = ("drafts", "voices")
 OWN_ENTRIES = frozenset({MARKER, "packages", "work", "studio-cache"})
 WRITE_PROBE_PREFIX = ".write-test-"
 
 
-class WorkdirError(OSError):
+class WorkdirError(LocalizedError, OSError):
     """The configured working directory is missing, unmounted, invalid or read-only."""
 
 
@@ -61,17 +63,12 @@ class WorkingDirectory:
             return self.root
         raw = str(self.root)
         if not (PurePosixPath(raw).is_absolute() or PureWindowsPath(raw).is_absolute()) or ".." in self.root.parts:
-            raise WorkdirError(f"working_directory muss ein absoluter Pfad ohne '..' sein: {raw}")
+            raise WorkdirError.of("workdir.not_absolute", path=raw)
         if not self.root.is_dir():
-            raise WorkdirError(
-                f"Arbeitsverzeichnis {raw} ist nicht verfügbar (NAS nicht eingebunden?). Auftrag abgebrochen."
-            )
+            raise WorkdirError.of("workdir.missing", path=raw)
         marker = self.root / MARKER
         if marker.is_symlink() or not marker.is_file():
-            raise WorkdirError(
-                f"Arbeitsverzeichnis {raw} enthält keine Datei {MARKER} - NAS-Freigabe nicht eingebunden "
-                f"oder noch nicht eingerichtet (einmalig: touch {raw}/{MARKER}). Auftrag abgebrochen."
-            )
+            raise WorkdirError.of("workdir.no_marker", path=raw, marker=MARKER)
         self._check_contents(raw)
         if write:
             probe = self.root / f"{WRITE_PROBE_PREFIX}{uuid.uuid4().hex}"
@@ -81,9 +78,8 @@ class WorkingDirectory:
                     handle.flush()
                     os.fsync(handle.fileno())
             except OSError as exc:
-                raise WorkdirError(
-                    f"Arbeitsverzeichnis {raw} ist nicht beschreibbar ({exc.strerror or type(exc).__name__}). "
-                    "Auftrag abgebrochen."
+                raise WorkdirError.of(
+                    "workdir.not_writable", path=raw, reason=exc.strerror or type(exc).__name__
                 ) from exc
             finally:
                 with contextlib.suppress(OSError):
@@ -95,18 +91,12 @@ class WorkingDirectory:
         try:
             names = [entry.name for entry in self.root.iterdir()]
         except OSError as exc:
-            raise WorkdirError(
-                f"Arbeitsverzeichnis {raw} ist nicht lesbar ({exc.strerror or type(exc).__name__}). "
-                "Auftrag abgebrochen."
-            ) from exc
+            raise WorkdirError.of("workdir.not_readable", path=raw, reason=exc.strerror or type(exc).__name__) from exc
         # Strict whitelist: only the marker, our own entries and a transient write probe of a concurrent check.
         foreign = sorted(n for n in names if n not in OWN_ENTRIES and not n.startswith(WRITE_PROBE_PREFIX))
         if foreign:
             shown = ", ".join(foreign[:5]) + (" …" if len(foreign) > 5 else "")
-            raise WorkdirError(
-                f"Arbeitsverzeichnis {raw} enthält fremde Inhalte ({shown}). Ist die Freigabe-Wurzel statt des "
-                "CarLearn-Unterordners eingehängt? Nur ein eigenes, leeres Verzeichnis verwenden. Auftrag abgebrochen."
-            )
+            raise WorkdirError.of("workdir.foreign", path=raw, entries=shown)
 
     def prepare_studio_home(self) -> Path:
         """Studio home in the data dir; in custom mode its caches are symlinks into the working directory."""
@@ -123,6 +113,6 @@ class WorkingDirectory:
                     continue
                 link.unlink()
             elif link.exists():
-                raise WorkdirError(f"{link} ist ein Verzeichnis statt eines Verweises ins Arbeitsverzeichnis.")
+                raise WorkdirError.of("workdir.not_symlink", path=str(link))
             link.symlink_to(target, target_is_directory=True)
         return home

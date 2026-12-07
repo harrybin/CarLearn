@@ -1,6 +1,7 @@
 """Dashboard API for the CarLearn app, mounted by Hermes at ``/api/plugins/carlearn/`` behind its auth gate.
 
 Every route is a plain ``def`` so file I/O runs in a worker thread, never on the gateway loop.
+Messages and errors follow the ``Accept-Language`` header (de/en), else the ``ui_language`` setting.
 """
 
 from __future__ import annotations
@@ -10,11 +11,11 @@ import sys
 import threading
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 _PLUGIN_DIR = Path(__file__).resolve().parent.parent
 _MODULE_NAME = "_carlearn_plugin"
@@ -45,9 +46,16 @@ router = APIRouter()
 API_VERSION = 1
 
 
+AcceptLanguage = Annotated[str | None, Header(max_length=256)]
+
+
 class CreateJobBody(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     url: str = Field(min_length=8, max_length=2048)
+    # Course (audio) language; uiLanguage only selects the language of job messages.
     language: str | None = Field(default=None, max_length=16)
+    ui_language: str | None = Field(default=None, max_length=16, alias="uiLanguage")
 
 
 def _settings_from_config() -> Any:
@@ -85,8 +93,8 @@ def service() -> Any:
         return _Holder.service
 
 
-def _error(exc: Any) -> JSONResponse:
-    return JSONResponse(status_code=exc.status, content=exc.to_dict())
+def _error(exc: Any, lang: str) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content=exc.to_dict(lang), headers={"Content-Language": lang})
 
 
 def _key_to_api(key: dict[str, str]) -> dict[str, str]:
@@ -101,12 +109,14 @@ def _usage_to_api(usage: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/info")
-def info() -> dict[str, Any]:
-    raw = service().info()
+def info(accept_language: AcceptLanguage = None) -> dict[str, Any]:
+    svc = service()
+    raw = svc.info(svc.ui_language(accept_language))
     return {
         "apiVersion": API_VERSION,
         "plugin": raw["plugin"],
         "languages": raw["languages"],
+        "uiLanguage": raw["ui_language"],
         "allowedHosts": raw["allowed_hosts"],
         "storage": _usage_to_api(raw["storage"]),
         "signingKey": _key_to_api(raw["signing_key"]),
@@ -119,32 +129,34 @@ def signing_key() -> dict[str, str]:
 
 
 @router.get("/packages", response_model=None)
-def list_packages() -> dict[str, Any] | JSONResponse:
+def list_packages(accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
     svc = service()
     try:
         packages = [core.package_to_api(p) for p in svc.packages()]
         usage = svc.store.usage()
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     return {"packages": packages, "storage": _usage_to_api(usage)}
 
 
 @router.get("/packages/{package_id}", response_model=None)
-def get_package(package_id: str) -> dict[str, Any] | JSONResponse:
+def get_package(package_id: str, accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
+    svc = service()
     try:
-        record, _path = service().package(package_id)
+        record, _path = svc.package(package_id)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     result: dict[str, Any] = core.package_to_api(record)
     return result
 
 
 @router.get("/packages/{package_id}/download", response_model=None)
-def download_package(package_id: str) -> FileResponse | JSONResponse:
+def download_package(package_id: str, accept_language: AcceptLanguage = None) -> FileResponse | JSONResponse:
+    svc = service()
     try:
-        record, path = service().package(package_id)
+        record, path = svc.package(package_id)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     return FileResponse(
         path,
         media_type="application/vnd.carlearn.package+zip",
@@ -154,20 +166,23 @@ def download_package(package_id: str) -> FileResponse | JSONResponse:
 
 
 @router.delete("/packages/{package_id}", response_model=None)
-def delete_package(package_id: str) -> dict[str, Any] | JSONResponse:
+def delete_package(package_id: str, accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
+    svc = service()
     try:
-        service().delete_package(package_id)
+        svc.delete_package(package_id)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     return {"ok": True}
 
 
 @router.post("/jobs", response_model=None)
-def create_job(body: CreateJobBody) -> dict[str, Any] | JSONResponse:
+def create_job(body: CreateJobBody, accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
+    svc = service()
+    lang = svc.ui_language(body.ui_language or accept_language)
     try:
-        job = service().create_package(body.url, body.language, origin="app")
+        job = svc.create_package(body.url, body.language, origin="app", ui_language=lang)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, lang)
     result: dict[str, Any] = core.job_to_api(job)
     return result
 
@@ -178,20 +193,22 @@ def list_jobs() -> dict[str, Any]:
 
 
 @router.get("/jobs/{job_id}", response_model=None)
-def get_job(job_id: str) -> dict[str, Any] | JSONResponse:
+def get_job(job_id: str, accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
+    svc = service()
     try:
-        job = service().job(job_id)
+        job = svc.job(job_id)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     result: dict[str, Any] = core.job_to_api(job)
     return result
 
 
 @router.delete("/jobs/{job_id}", response_model=None)
-def cancel_job(job_id: str) -> dict[str, Any] | JSONResponse:
+def cancel_job(job_id: str, accept_language: AcceptLanguage = None) -> dict[str, Any] | JSONResponse:
+    svc = service()
     try:
-        job = service().cancel_job(job_id)
+        job = svc.cancel_job(job_id)
     except plugin.ServiceError as exc:
-        return _error(exc)
+        return _error(exc, svc.ui_language(accept_language))
     result: dict[str, Any] = core.job_to_api(job)
     return result

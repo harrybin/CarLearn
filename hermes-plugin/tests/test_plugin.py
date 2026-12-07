@@ -148,4 +148,26 @@ def test_llm_bridge_only_accepts_copilot() -> None:
 def test_skill_mentions_language_question() -> None:
     text = (Path(carlearn.__file__).parent / "skills" / "carlearn" / "SKILL.md").read_text(encoding="utf-8")
     assert "Sprache" in text
+    assert "ask first" in text
+    assert "ui_language" in text
     assert "carlearn_create_package" in text
+
+
+def test_english_ui_language_setting_and_tool_argument(tmp_path: Path) -> None:
+    ctx = FakeCtx({"ui_language": "en"})
+    register(ctx)
+    schema = ctx.tools["carlearn_create_package"]["schema"]
+    assert "ask" in schema["description"].lower()
+    assert schema["parameters"]["properties"]["ui_language"]["enum"] == ["de", "en"]
+
+    plugin = _plugin(tmp_path, ctx)
+    missing = json.loads(plugin.create_package({"url": "https://learn.microsoft.com/training/x"}))
+    assert missing["message"] == carlearn.core.i18n.t("language.ask", "en")
+    result = json.loads(plugin.create_package({"url": MS_URL}, session_key="s1"))
+    assert result["ok"] is True
+    assert "available in CarLearn" in ctx.handle.edits[-1]
+    assert "packages" in plugin.command("")
+
+    german = _plugin(tmp_path / "de", FakeCtx())
+    created = json.loads(german.create_package({"url": MS_URL, "ui_language": "en"}))
+    assert json.loads(german.job_status({"job_id": created["job_id"]}))["job"]["message"] == "Available in CarLearn."

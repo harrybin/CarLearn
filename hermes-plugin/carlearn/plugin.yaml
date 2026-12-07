@@ -2,7 +2,7 @@ name: carlearn
 version: 0.1.0
 manifest_version: 2
 api_version: 1
-description: "CarLearn – erzeugt aus Microsoft-Learn-Seiten signierte Hörbuch-Lernpakete (.clpkg) und stellt sie der CarLearn-App zum Download bereit."
+description: "CarLearn – builds signed audiobook learning packages (.clpkg) from Microsoft Learn pages and serves them to the CarLearn app."
 author: harrybin
 license: MIT
 homepage: https://github.com/harrybin/CarLearn
@@ -20,57 +20,63 @@ config_schema:
   allowed_hosts:
     type: list
     default: ["learn.microsoft.com"]
-    label: "Erlaubte Quellen"
-    description: "Hostnamen, aus denen Lernpakete erzeugt werden dürfen. '.example.com' erlaubt auch Subdomains. Nur https."
+    label: "Allowed sources"
+    description: "Host names learning packages may be built from. '.example.com' also allows subdomains. https only."
+  ui_language:
+    type: str
+    choices: [de, en]
+    default: de
+    label: "Message language"
+    description: "Default language (de/en) of tool descriptions, progress messages and errors. The app selects its own via Accept-Language; the course language is chosen per job."
   model_backend:
     type: str
     choices: [copilot-sdk, hermes]
     default: copilot-sdk
-    label: "KI-Backend"
-    description: "copilot-sdk: Studio nutzt das GitHub Copilot SDK/CLI im Container (Token unten). hermes: Hermes stellt die Anfrage über seinen Copilot-Provider (auxiliary.carlearn)."
+    label: "AI backend"
+    description: "copilot-sdk: Studio uses the GitHub Copilot SDK/CLI in the container (token below). hermes: Hermes makes the request through its Copilot provider (auxiliary.carlearn)."
   copilot_token:
     type: secret
     env: CARLEARN_COPILOT_TOKEN
-    label: "GitHub-Copilot-Token"
-    description: "Fine-grained PAT mit 'Copilot Requests'-Berechtigung. Nur für model_backend=copilot-sdk."
+    label: "GitHub Copilot token"
+    description: "Fine-grained PAT with the 'Copilot Requests' permission. Only for model_backend=copilot-sdk."
   studio_python:
     type: str
     default: ""
-    label: "Studio-Python"
-    description: "Interpreter mit installiertem carlearn_studio. Leer = ~/.local/share/uv/tools/carlearn-studio/bin/python."
+    label: "Studio Python"
+    description: "Interpreter with carlearn_studio installed. Empty = ~/.local/share/uv/tools/carlearn-studio/bin/python."
   working_directory:
     type: str
     default: ""
-    label: "Arbeitsverzeichnis (z. B. NAS)"
-    description: "Absoluter Pfad für Pakete, Build-Dateien und Caches. Muss existieren, .carlearn-workdir enthalten und beschreibbar sein. Leer = Plugin-Datenverzeichnis."
+    label: "Working directory (e.g. NAS)"
+    description: "Absolute path for packages, build files and caches. Must exist, contain .carlearn-workdir, be writable and hold nothing else. Empty = plugin data directory."
   quota_mb:
     type: int
     default: 2048
-    label: "Speicherkontingent (MB)"
-    description: "Älteste Pakete werden gelöscht, wenn das Kontingent überschritten wird."
+    label: "Storage quota (MB)"
+    description: "The oldest packages are deleted when the quota is exceeded."
   max_package_mb:
     type: int
     default: 500
-    label: "Maximale Paketgröße (MB)"
+    label: "Maximum package size (MB)"
   max_packages:
     type: int
     default: 50
-    label: "Maximale Anzahl Pakete"
+    label: "Maximum number of packages"
   max_concurrent_jobs:
     type: int
     default: 1
-    label: "Parallele Builds"
+    label: "Parallel builds"
   job_timeout_minutes:
     type: int
     default: 90
-    label: "Zeitlimit pro Build (Minuten)"
+    label: "Time limit per build (minutes)"
   completion_card:
     type: bool
     default: true
-    label: "Karte bei Fertigstellung"
-    description: "Zusätzlich eine Karte im Dashboard/TUI posten, wenn ein Paket fertig ist."
+    label: "Card on completion"
+    description: "Also post a card in the dashboard/TUI when a package is ready."
   extra_env:
     type: list
     default: []
-    label: "Weitere Umgebungsvariablen"
-    description: "Namen zusätzlicher Variablen, die an den Studio-Prozess weitergereicht werden (z. B. HTTPS_PROXY)."
+    label: "Additional environment variables"
+    description: "Names of extra variables passed to the Studio process (e.g. HTTPS_PROXY)."

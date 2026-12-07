@@ -136,3 +136,23 @@ def test_unavailable_working_directory_is_503(tmp_path: Path, monkeypatch: pytes
         job = test_client.post("/api/plugins/carlearn/jobs", json={"url": MS_URL, "language": "de"})
         assert job.status_code == 503
         assert job.json()["error"] == "workdir_unavailable"
+
+
+def test_accept_language_selects_english(client: tuple[TestClient, CarLearnService]) -> None:
+    http, _service = client
+    english = {"Accept-Language": "en-US,en;q=0.9"}
+    info = http.get("/api/plugins/carlearn/info", headers=english).json()
+    assert info["languages"]["de"] == "German"
+    assert info["uiLanguage"] == "en"
+    missing = http.get(f"/api/plugins/carlearn/jobs/{'0' * 32}", headers=english)
+    assert missing.status_code == 404
+    assert missing.json()["message"] == "Job not found."
+    assert missing.headers["content-language"] == "en"
+    assert http.get(f"/api/plugins/carlearn/jobs/{'0' * 32}").json()["message"] == "Auftrag nicht gefunden."
+
+    job = http.post("/api/plugins/carlearn/jobs", json={"url": MS_URL, "uiLanguage": "en"}).json()
+    assert job["uiLanguage"] == "en"
+    assert job["message"] == "Waiting for a free build slot."
+    assert http.get(f"/api/plugins/carlearn/jobs/{job['id']}").json()["message"] == "Available in CarLearn."
+    rejected = http.post("/api/plugins/carlearn/jobs", json={"url": "https://evil.example/x"}, headers=english)
+    assert "not allowed" in rejected.json()["message"]

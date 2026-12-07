@@ -5,7 +5,14 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-SUPPORTED_LANGUAGES: dict[str, str] = {"de": "Deutsch", "en": "Englisch"}
+from .i18n import DEFAULT_UI_LANGUAGE, LocalizedError, t
+
+COURSE_LANGUAGES: tuple[str, ...] = ("de", "en")
+# German defaults kept for backward compatibility.
+SUPPORTED_LANGUAGES: dict[str, str] = {
+    code: t(f"language.name.{code}", DEFAULT_UI_LANGUAGE) for code in COURSE_LANGUAGES
+}
+ASK_LANGUAGE_MESSAGE = t("language.ask", DEFAULT_UI_LANGUAGE)
 
 _ALIASES: dict[str, str] = {
     "de": "de",
@@ -22,15 +29,14 @@ _ALIASES: dict[str, str] = {
 # Mirrors carlearn_studio.language.detect_language (Studio is not importable inside Hermes' venv).
 _LOCALE = re.compile(r"^/([a-z]{2,3})-([a-z]{2}|[0-9]{3})(?:/|$)", re.IGNORECASE)
 
-ASK_LANGUAGE_MESSAGE = (
-    "Die Sprache des Lernpakets ist nicht angegeben und aus der URL nicht ersichtlich. "
-    "Frage den Nutzer, ob das Lernpaket auf Deutsch (de) oder Englisch (en) erstellt werden soll, "
-    "und rufe carlearn_create_package danach mit language erneut auf."
-)
 
-
-class LanguageError(ValueError):
+class LanguageError(LocalizedError, ValueError):
     """The language is missing or unsupported."""
+
+
+def language_names(ui_language: str = DEFAULT_UI_LANGUAGE) -> dict[str, str]:
+    """Supported course languages with display names in ``ui_language``."""
+    return {code: t(f"language.name.{code}", ui_language) for code in COURSE_LANGUAGES}
 
 
 def detect_language(url: str) -> str | None:
@@ -45,9 +51,8 @@ def detect_language(url: str) -> str | None:
 def normalize_language(value: str) -> str:
     key = value.strip().lower().replace("_", "-")
     code = _ALIASES.get(key) or _ALIASES.get(key.split("-", 1)[0])
-    if code is None or code not in SUPPORTED_LANGUAGES:
-        supported = ", ".join(f"{k} ({v})" for k, v in SUPPORTED_LANGUAGES.items())
-        raise LanguageError(f"Sprache {value!r} wird nicht unterstützt. Möglich: {supported}.")
+    if code is None or code not in COURSE_LANGUAGES:
+        raise LanguageError.of("language.unsupported", value=repr(value), supported=", ".join(COURSE_LANGUAGES))
     return code
 
 
@@ -57,10 +62,8 @@ def resolve_language(url: str, explicit: str | None) -> str:
         return normalize_language(str(explicit))
     detected = detect_language(url)
     if detected is None:
-        raise LanguageError(ASK_LANGUAGE_MESSAGE)
+        raise LanguageError.of("language.ask")
     try:
         return normalize_language(detected)
     except LanguageError as exc:
-        raise LanguageError(
-            f"Die URL ist in der Sprache {detected!r}, die CarLearn noch nicht sprechen kann. " + ASK_LANGUAGE_MESSAGE
-        ) from exc
+        raise LanguageError.of("language.url_unsupported_ask", detected=repr(detected)) from exc
