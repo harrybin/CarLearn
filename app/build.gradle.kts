@@ -7,10 +7,15 @@ plugins {
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 val ciVersionName =
     providers
-        .environmentVariable("GITHUB_REF_NAME")
+        .environmentVariable("CARLEARN_VERSION_NAME")
         .orNull
-        ?.takeIf { it.startsWith("v") }
+        ?.takeIf { it.isNotBlank() }
         ?.removePrefix("v")
+        ?: providers
+            .environmentVariable("GITHUB_REF_NAME")
+            .orNull
+            ?.takeIf { it.startsWith("v") }
+            ?.removePrefix("v")
 
 android {
     namespace = "de.harrybin.carlearn"
