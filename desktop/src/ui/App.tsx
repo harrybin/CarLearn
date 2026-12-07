@@ -52,6 +52,7 @@ export function App() {
     const [identityFor, setIdentityFor] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [previewing, setPreviewing] = useState("");
+    const [deleting, setDeleting] = useState<Job | null>(null);
     const [renaming, setRenaming] = useState<{
         id: string;
         title: string;
@@ -453,6 +454,7 @@ export function App() {
                                 </form>
                             </section>
                             <ProductionCard
+                                onDelete={setDeleting}
                                 job={current}
                                 now={now}
                                 busy={busy}
@@ -777,6 +779,15 @@ export function App() {
                                                 >
                                                     Anhören ▶
                                                 </button>
+                                                <button
+                                                    className="danger"
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        setDeleting(job)
+                                                    }
+                                                >
+                                                    Löschen
+                                                </button>
                                             </div>
                                         )}
                                     </article>
@@ -810,6 +821,13 @@ export function App() {
                                             }
                                         >
                                             Fortsetzen ↻
+                                        </button>
+                                        <button
+                                            className="danger"
+                                            disabled={busy}
+                                            onClick={() => setDeleting(job)}
+                                        >
+                                            Löschen
                                         </button>
                                     </article>
                                 ))}
@@ -1165,6 +1183,69 @@ export function App() {
                     <span>harrybin / CarLearn</span>
                 </footer>
             </main>
+            {deleting ? (
+                <div className="modal-backdrop">
+                    <div
+                        className="card modal"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-title"
+                        aria-describedby="delete-text"
+                    >
+                        <h2 id="delete-title">„{label(deleting)}“ löschen?</h2>
+                        <div id="delete-text">
+                            <p>
+                                {deleting.status === "completed"
+                                    ? "Das signierte Paket und alle Arbeitsdaten werden von diesem PC entfernt."
+                                    : "Der Auftrag und seine Arbeitsdaten werden von diesem PC entfernt; ein Fortsetzen ist danach nicht mehr möglich."}
+                            </p>
+                            {isActive(deleting) ? (
+                                <p className="warning">
+                                    Die Produktion läuft gerade und wird dabei
+                                    beendet.
+                                </p>
+                            ) : null}
+                            <p className="hint">
+                                Ein noch nicht abgeholter Versand ans Handy wird
+                                zurückgezogen. Auf dem Handy bereits
+                                gespeicherte Kurse bleiben erhalten.
+                            </p>
+                        </div>
+                        <div className="actions">
+                            <button
+                                className="danger"
+                                disabled={busy}
+                                onClick={() => {
+                                    const target = deleting;
+                                    void act(
+                                        () =>
+                                            desktopApi().delete_course(
+                                                target.id,
+                                                isActive(target),
+                                            ),
+                                        `Gelöscht: ${label(target)}`,
+                                    ).then(() => {
+                                        setDeleting(null);
+                                        if (previewing === target.id)
+                                            setPreviewing("");
+                                    });
+                                }}
+                            >
+                                {isActive(deleting)
+                                    ? "Anhalten und löschen"
+                                    : "Endgültig löschen"}
+                            </button>
+                            <button
+                                className="secondary"
+                                autoFocus
+                                onClick={() => setDeleting(null)}
+                            >
+                                Abbrechen
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 }

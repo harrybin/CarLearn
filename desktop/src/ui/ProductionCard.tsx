@@ -26,6 +26,7 @@ type Props = {
     onResume: (id: string) => void;
     onDiscard: (id: string) => void;
     onSend?: (id: string) => void;
+    onDelete?: (job: Job) => void;
     phonePaired?: boolean;
 };
 
@@ -37,6 +38,7 @@ export function ProductionCard({
     onResume,
     onDiscard,
     onSend,
+    onDelete,
     phonePaired = false,
 }: Props) {
     const state = job ? productionState(job) : undefined;
@@ -113,6 +115,15 @@ export function ProductionCard({
                     >
                         Verwerfen / neu starten
                     </button>
+                    {onDelete ? (
+                        <button
+                            className="danger"
+                            disabled={busy}
+                            onClick={() => onDelete(job)}
+                        >
+                            Löschen
+                        </button>
+                    ) : null}
                     <p className="hint">
                         Fertige Kapiteltexte und Audiodateien werden
                         wiederverwendet.
@@ -183,6 +194,15 @@ export function ProductionCard({
                             {job.status === "cancelling"
                                 ? "Wird angehalten …"
                                 : "Anhalten"}
+                        </button>
+                    ) : null}
+                    {running && onDelete ? (
+                        <button
+                            className="danger"
+                            disabled={busy}
+                            onClick={() => onDelete(job)}
+                        >
+                            Löschen
                         </button>
                     ) : null}
                 </div>

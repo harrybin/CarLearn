@@ -840,3 +840,42 @@ def test_preview_media_path_whitelist(tmp_path: Path) -> None:
         for name in ("../x.png", "manifest.json", "a/b.svg", "/abs.png"):
             with pytest.raises(PreviewError):
                 package.data_url(name)
+
+
+def test_delete_removes_finished_failed_and_confirmed_running_jobs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    offered: list[list[str]] = []
+
+    class Server:
+        def update(self, jobs: list[dict[str, Any]], root: Path) -> None:
+            offered.append([job["id"] for job in jobs])
+
+    finished = _completed_job(tmp_path)
+    failed = _completed_job(tmp_path, "f" * 32)
+    status = tmp_path / "desktop-jobs" / failed / "status.json"
+    status.write_text(json.dumps({**json.loads(status.read_text()), "status": "failed"}))
+    process = Process([], block=True)
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("carlearn_desktop.controller.terminate_worker", lambda worker: worker.terminate())
+    controller = Controller(tmp_path)
+    controller._pairing = Server()  # type: ignore[assignment]
+    controller.send_to_phone(finished)
+    Bridge(controller).delete_course(finished)
+    assert offered[-1] == [failed]
+    assert not (controller.jobs_root / finished).exists()
+    controller.delete(failed)
+    assert not (controller.jobs_root / failed).exists()
+
+    running = controller.start(URL, "en")
+    with pytest.raises(ValueError, match="läuft noch"):
+        controller.delete(running["id"])
+    assert (controller.jobs_root / running["id"]).is_dir()
+    controller.delete(running["id"], stop_running=True)
+    assert process.done.is_set()
+    controller._pairing = None
+    assert controller.snapshot()["jobs"] == []
+    assert not (controller.jobs_root / running["id"]).exists()
+    assert Controller(tmp_path).snapshot()["jobs"] == []
+    with pytest.raises(ValueError, match="nicht gefunden"):
+        controller.delete(finished)

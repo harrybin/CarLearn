@@ -66,6 +66,7 @@ function installBridge(snapshot = state) {
         }),
         rename_course: vi.fn().mockResolvedValue({}),
         open_source: vi.fn().mockResolvedValue(""),
+        delete_course: vi.fn().mockResolvedValue(undefined),
         preview_course: vi.fn().mockResolvedValue({
             jobId: "a".repeat(32),
             title: "GitHub Actions",
@@ -677,5 +678,93 @@ describe("preview player", () => {
             "Signatur ungültig",
         );
         expect(document.querySelector("audio")).toBeNull();
+    });
+});
+
+describe("delete", () => {
+    it("asks with title and exam code before deleting a library course", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    status: "completed",
+                    stage: "completed",
+                    progress: 100,
+                    title: "GitHub Actions",
+                    examCode: "GH-200",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog.textContent).toContain(
+            "„GH-200 · GitHub Actions“ löschen?",
+        );
+        expect(dialog.textContent).toContain("Handy");
+        fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(api.delete_course).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+        fireEvent.click(
+            screen.getByRole("button", { name: "Endgültig löschen" }),
+        );
+        await waitFor(() =>
+            expect(api.delete_course).toHaveBeenCalledWith(
+                "a".repeat(32),
+                false,
+            ),
+        );
+        await waitFor(() =>
+            expect(screen.queryByRole("alertdialog")).toBeNull(),
+        );
+    });
+
+    it("warns that a running production is stopped and deletes failed drafts", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    status: "running",
+                    stage: "crawl",
+                    progress: 1,
+                    courseTitle: "Azure",
+                }),
+                job({
+                    id: "f".repeat(32),
+                    status: "failed",
+                    title: "Alt",
+                    url: "https://learn.microsoft.com/x",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+        expect(screen.getByRole("alertdialog").textContent).toContain(
+            "wird dabei beendet",
+        );
+        fireEvent.click(
+            screen.getByRole("button", { name: "Anhalten und löschen" }),
+        );
+        await waitFor(() =>
+            expect(api.delete_course).toHaveBeenCalledWith(
+                "a".repeat(32),
+                true,
+            ),
+        );
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+        fireEvent.click(
+            screen.getByRole("button", { name: "Endgültig löschen" }),
+        );
+        await waitFor(() =>
+            expect(api.delete_course).toHaveBeenCalledWith(
+                "f".repeat(32),
+                false,
+            ),
+        );
     });
 });
