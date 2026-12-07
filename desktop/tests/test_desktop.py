@@ -15,7 +15,15 @@ import pytest
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
 
 from carlearn_desktop import credentials, worker
-from carlearn_desktop.controller import Bridge, Controller, terminate_worker, validate_request
+from carlearn_desktop.controller import (
+    Bridge,
+    Controller,
+    close_allowed,
+    terminate_worker,
+    validate_exam_code,
+    validate_request,
+    validate_title,
+)
 from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer, validate_host
 
@@ -75,7 +83,7 @@ def test_pairing_without_address_uses_best_detected_host(monkeypatch: pytest.Mon
     class Server:
         address = "192.168.178.162:8765"
 
-        def __init__(self, root: Path, host: str) -> None:
+        def __init__(self, root: Path, host: str, **kwargs: Any) -> None:
             started.append(host)
 
         def update(self, jobs: list[dict[str, Any]], root: Path) -> None:
@@ -398,3 +406,204 @@ def test_https_library_auth_pair_once_and_download(monkeypatch: pytest.MonkeyPat
             assert client.post("/jobs", json={"url": URL}, headers=headers).status_code == 405
     finally:
         server.close()
+
+
+def _completed_job(root: Path, job_id: str = "c" * 32) -> str:
+    directory = root / "desktop-jobs" / job_id
+    directory.mkdir(parents=True)
+    (directory / "course.clpkg").write_bytes(b"x" * 200_000)
+    job = {
+        "id": job_id,
+        "status": "completed",
+        "created": "",
+        "title": "GitHub Actions",
+        "examCode": "GH-200",
+        "language": "de",
+        "chapterCount": 2,
+        "durationMs": 1000,
+        "sha256": "a" * 64,
+    }
+    (directory / "status.json").write_text(json.dumps(job))
+    return job_id
+
+
+def test_send_to_phone_outbox_transfer_and_pairing_survive_restart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import functools
+
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    monkeypatch.setattr("carlearn_desktop.controller.candidate_hosts", lambda: [{"address": "127.0.0.1"}])
+    monkeypatch.setattr("carlearn_desktop.controller.PairingServer", functools.partial(PairingServer, port=port))
+    job_id = _completed_job(tmp_path)
+    controller = Controller(tmp_path)
+    assert controller.send_to_phone(job_id) == {"phonePaired": False}
+    assert controller.snapshot()["pairing"]["active"] is True
+    pin = (tmp_path / "tls.pem").read_bytes()
+    context = ssl.create_default_context(cafile=str(tmp_path / "tls.pem"))
+    base = f"https://127.0.0.1:{port}"
+    try:
+        with httpx.Client(base_url=base, verify=context, trust_env=False) as phone:
+            assert phone.get("/outbox").status_code == 401
+            pair_token = controller._pairing._service.pair_token  # type: ignore[union-attr]
+            token = phone.get("/pair", headers={"Authorization": "Bearer " + pair_token}).json()["token"]
+            headers = {"Authorization": "Bearer " + token}
+            assert controller.snapshot()["pairing"]["phonePaired"] is True
+            outbox = phone.get("/outbox", headers=headers).json()["packages"]
+            assert [(item["id"], item["examCode"], item["sizeBytes"]) for item in outbox] == [
+                (job_id, "GH-200", 200_000)
+            ]
+            assert len(phone.get(f"/jobs/{job_id}/package", headers=headers).content) == 200_000
+            assert controller.snapshot()["jobs"][0]["delivery"]["state"] == "sent"
+            assert phone.post(f"/outbox/{'d' * 32}/received", json={}, headers=headers).status_code == 404
+            assert phone.post(f"/outbox/{job_id}/received", json={}, headers=headers).status_code == 204
+            assert controller.snapshot()["jobs"][0]["delivery"]["state"] == "received"
+            assert phone.get("/outbox", headers=headers).json()["packages"] == []
+    finally:
+        controller.close()
+    restarted = Controller(tmp_path)
+    assert restarted.snapshot()["pairing"] == {"active": False, "phonePaired": True, "phoneSeen": ANY_TEXT}
+    restarted.send_to_phone(job_id)
+    try:
+        # Same certificate pin and lasting token: the phone does not need to scan again.
+        assert (tmp_path / "tls.pem").read_bytes() == pin
+        with httpx.Client(base_url=base, verify=context, trust_env=False) as phone:
+            assert [item["id"] for item in phone.get("/outbox", headers=headers).json()["packages"]] == [job_id]
+    finally:
+        restarted.close()
+    restarted.forget_phone()
+    assert not (tmp_path / "access.token").exists()
+    assert Controller(tmp_path).snapshot()["pairing"]["phonePaired"] is False
+
+
+class _AnyText(str):
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, str) and bool(other)
+
+    __hash__ = str.__hash__
+
+
+ANY_TEXT = _AnyText()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="SO_EXCLUSIVEADDRUSE is Windows-specific")
+def test_second_server_cannot_share_the_port(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    first = PairingServer(tmp_path, "127.0.0.1", port)
+    try:
+        with pytest.raises(OSError):
+            PairingServer(tmp_path, "127.0.0.1", port)
+    finally:
+        first.close()
+
+
+def test_closing_needs_confirmation_only_while_producing() -> None:
+    asked: list[str] = []
+    assert close_allowed(None, lambda message: asked.append(message) or False)
+    assert not close_allowed("GH-200 Actions", lambda message: asked.append(message) or False)
+    assert len(asked) == 1 and "GH-200 Actions" in asked[0]
+
+
+@pytest.mark.parametrize("code", ["GH200", "gh-2000x", "TOOLONG-200", "G-200"])
+def test_invalid_exam_codes_are_rejected(code: str) -> None:
+    with pytest.raises(ValueError, match="GH-200"):
+        validate_exam_code(code)
+
+
+def test_identity_validation_normalizes_input() -> None:
+    assert validate_exam_code(" ab-730 ") == "AB-730"
+    assert validate_exam_code("") == ""
+    assert validate_exam_code(None) is None
+    assert validate_title("  GitHub \t Actions ") == "GitHub Actions"
+    assert validate_title("   ") is None
+    for title in ("x" * 201, "Bad\x00Title"):
+        with pytest.raises(ValueError):
+            validate_title(title)
+
+
+def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "de", title=" Meine Actions ", exam_code="gh-200")
+    controller._reader.join(timeout=3)
+    request_path = controller.jobs_root / job["id"] / "request.json"
+    assert json.loads(request_path.read_text()) == {
+        "url": URL,
+        "language": "de",
+        "title": "Meine Actions",
+        "examCode": "GH-200",
+    }
+    request_path.unlink()
+    resumed = Controller(tmp_path)
+    resumed.resume(job["id"])
+    resumed._reader.join(timeout=3)
+    assert json.loads(request_path.read_text())["examCode"] == "GH-200"
+    plain = Controller(tmp_path)
+    plain._jobs.clear()
+    plain_job = plain.start(URL, "de")
+    assert json.loads((plain.jobs_root / plain_job["id"] / "request.json").read_text()) == {
+        "url": URL,
+        "language": "de",
+    }
+
+
+def test_worker_passes_overrides_and_reports_identity(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(worker, "read_token", lambda: None)
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "de", "title": "T", "examCode": ""}))
+    seen: dict[str, Any] = {}
+
+    def build(url: str, language: str, out: Path, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return SimpleNamespace(
+            title="T",
+            exam_code=None,
+            official_title="Official",
+            language="de",
+            sha256="a" * 64,
+            duration_ms=1,
+            chapter_count=1,
+        )
+
+    monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
+    assert worker.run_worker(tmp_path) == 0
+    result = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert (seen["title"], seen["exam_code"]) == ("T", "")
+    assert (result["examCode"], result["officialTitle"]) == ("", "Official")
+
+
+def test_rename_rewrites_finished_package_without_production(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    job_id = _completed_job(tmp_path)
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        calls.append((command, json.loads(kwargs["input"])))
+        event = {
+            "kind": "result",
+            "title": "Neu",
+            "examCode": "AB-730",
+            "officialTitle": "Original",
+            "sha256": "b" * 64,
+        }
+        return SimpleNamespace(returncode=0, stdout=json.dumps(event) + "\n")
+
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.run", run)
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", None)
+    controller = Controller(tmp_path)
+    with pytest.raises(ValueError):
+        controller.rename_course(job_id, "Neu", "nope")
+    renamed = controller.rename_course(job_id, " Neu ", "ab-730")
+    command, payload = calls[0]
+    assert command[-4:] == ["--identity", "retitle", "--job", str(controller.jobs_root / job_id)]
+    assert payload == {"title": "Neu", "examCode": "AB-730"}
+    assert (renamed["title"], renamed["examCode"], renamed["sha256"]) == ("Neu", "AB-730", "b" * 64)
+    assert Controller(tmp_path).snapshot()["jobs"][0]["officialTitle"] == "Original"

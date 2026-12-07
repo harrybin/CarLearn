@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -9,7 +10,7 @@ import sys
 import threading
 from dataclasses import asdict
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 from carlearn_desktop.credentials import read_token
 
@@ -20,6 +21,57 @@ def safe_message(message: str, secret: str | None = None) -> str:
     message = re.sub(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+", "[redacted]", message)
     message = re.sub(r"(?i)(?:bearer\s+|token[=:]\s*)[^\s&,\"']+", "[redacted]", message)
     return message[:1000]
+
+
+def result_event(result: Any) -> dict[str, object]:
+    return {
+        "kind": "result",
+        "title": result.title,
+        "examCode": getattr(result, "exam_code", None) or "",
+        "officialTitle": getattr(result, "official_title", None) or "",
+        "language": result.language,
+        "sha256": result.sha256,
+        "durationMs": result.duration_ms,
+        "chapterCount": result.chapter_count,
+    }
+
+
+def emit_line(output: TextIO, event: dict[str, object]) -> None:
+    output.write(json.dumps(event, ensure_ascii=True) + "\n")
+    output.flush()
+
+
+def studio_pipeline() -> Any:
+    """Bound dynamically so the desktop stays importable against Studio builds without identity support."""
+    return importlib.import_module("carlearn_studio.pipeline")
+
+
+def run_identity_task(task: str, directory: Path | None) -> int:
+    """Detect or rewrite a course's official title and exam code. Input is one JSON object on stdin."""
+    output: TextIO = sys.stdout
+    try:
+        request = json.loads(sys.stdin.readline() or "{}")
+        with contextlib.redirect_stdout(sys.stderr):
+            if task == "detect":
+                identity = studio_pipeline().detect_course_identity(request["url"], request["language"])
+                event: dict[str, object] = {
+                    "kind": "identity",
+                    "examCode": identity.exam_code or "",
+                    "officialTitle": identity.official_title,
+                }
+            elif task == "retitle" and directory is not None:
+                event = result_event(
+                    studio_pipeline().retitle_package(
+                        directory / "course.clpkg", title=request.get("title"), exam_code=request.get("examCode")
+                    )
+                )
+            else:
+                raise ValueError("Unknown identity task")
+        emit_line(output, event)
+        return 0
+    except Exception as error:
+        emit_line(output, {"kind": "error", "message": safe_message(f"{type(error).__name__}: {error}")})
+        return 1
 
 
 def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
@@ -79,19 +131,20 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                 data["message"] = safe_message(event.message, secret)
                 emit({"kind": "progress", **data})
 
+            # Overrides are passed only when set; absent means "use the detected identity".
+            overrides = {
+                key: request[name] for name, key in (("title", "title"), ("examCode", "exam_code")) if name in request
+            }
             result = build_package(
-                request["url"], request["language"], directory, progress=progress, cancel=cancel, ui_language="de"
+                request["url"],
+                request["language"],
+                directory,
+                progress=progress,
+                cancel=cancel,
+                ui_language="de",
+                **overrides,
             )
-            emit(
-                {
-                    "kind": "result",
-                    "title": result.title,
-                    "language": result.language,
-                    "sha256": result.sha256,
-                    "durationMs": result.duration_ms,
-                    "chapterCount": result.chapter_count,
-                }
-            )
+            emit(result_event(result))
         return 0
     except Exception as error:
         # This is the worker boundary. Errors become explicit failed jobs, never empty success results.

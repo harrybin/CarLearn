@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,11 +24,47 @@ from carlearn_desktop.pairing import PairingServer
 from carlearn_desktop.worker import safe_message
 
 ACTIVE = {"running", "cancelling"}
+EXAM_CODE = re.compile(r"[A-Z]{2,5}-\d{2,4}")
+OUTBOX = {"waiting", "transferring", "sent"}
 
 
 def display_title(value: str) -> str:
     """Titles come from crawled web content; keep them single-line and short for the UI."""
     return " ".join(safe_message(value).split())[:200]
+
+
+def validate_title(value: str | None) -> str | None:
+    """None or blank means "use the detected official title"."""
+    if value is None:
+        return None
+    if any(ord(char) < 32 or ord(char) == 127 for char in value.replace("\t", " ")):
+        raise ValueError("Der Kurstitel darf keine Steuerzeichen enthalten")
+    value = " ".join(value.split())
+    if len(value) > 200:
+        raise ValueError("Der Kurstitel darf höchstens 200 Zeichen lang sein")
+    return value or None
+
+
+def validate_exam_code(value: str | None) -> str | None:
+    """None keeps the detected code, an empty string removes it."""
+    if value is None:
+        return None
+    value = value.strip().upper()
+    if value and not EXAM_CODE.fullmatch(value):
+        raise ValueError("Prüfungscode im Format GH-200 oder AB-730 angeben (oder leer lassen)")
+    return value
+
+
+def close_allowed(active_title: str | None, ask: Callable[[str], bool]) -> bool:
+    """Closing stops a running production, so it needs an explicit yes."""
+    if active_title is None:
+        return True
+    return ask(
+        f"„{active_title}“ wird gerade erzeugt.\n\n"
+        "Beim Schließen wird die Produktion angehalten. Fertige Kapitel bleiben erhalten; "
+        "mit „Produktion fortsetzen“ geht es später weiter.\n\n"
+        "CarLearn Studio trotzdem schließen?"
+    )
 
 
 def desktop_home() -> Path:
@@ -86,6 +123,7 @@ class Controller:
         self._closing = False
         self._jobs: dict[str, dict[str, Any]] = {}
         self._logs: list[str] = []
+        self._phone: dict[str, Any] = self._load_phone()
         for path in sorted(self.jobs_root.glob("*/status.json")):
             job = json.loads(path.read_text(encoding="utf-8"))
             if job["id"] != path.parent.name or not re.fullmatch(r"[a-f0-9]{32}", job["id"]):
@@ -99,7 +137,35 @@ class Controller:
             if job["status"] == "completed" and not (path.parent / "course.clpkg").is_file():
                 job.update(status="failed", message="Paketdatei fehlt. Bitte erneut erzeugen.")
                 self._save(job)
+            delivery = job.get("delivery")
+            if isinstance(delivery, dict) and delivery.get("state") == "transferring":
+                # Sharing is off after a restart; the course stays offered for the next send.
+                job["delivery"] = {**delivery, "state": "waiting", "progress": 0}
+                self._save(job)
             self._jobs[job["id"]] = job
+
+    def _load_phone(self) -> dict[str, Any]:
+        """Non-secret record of the paired phone; the access token itself stays in Studio's protected file."""
+        path = self.root / "phone.json"
+        try:
+            phone = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return phone if isinstance(phone, dict) and isinstance(phone.get("pairedAt"), str) else {}
+
+    def _store_phone(self) -> None:
+        path = self.root / "phone.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._phone, ensure_ascii=True), encoding="utf-8")
+        temporary.replace(path)
+
+    def has_active_job(self) -> str | None:
+        """Title of the running production, used to confirm closing the app."""
+        with self._lock:
+            for job in self._jobs.values():
+                if job["status"] in ACTIVE:
+                    return str(job.get("courseTitle") or job.get("title") or "Lernkurs")
+            return None
 
     def _save(self, job: dict[str, Any]) -> None:
         path = self.jobs_root / job["id"] / "status.json"
@@ -129,15 +195,26 @@ class Controller:
             jobs = sorted(self._jobs.values(), key=lambda job: job["created"], reverse=True)
             if self._pairing:
                 self._pairing.update(jobs, self.jobs_root)
+            pairing: dict[str, Any] = self._pairing.snapshot() if self._pairing else {"active": False}
+            pairing.update(phonePaired=bool(self._phone), phoneSeen=self._phone.get("lastSeen", ""))
             return {
                 "jobs": [job.copy() for job in jobs],
                 "logs": self._logs.copy(),
-                "pairing": self._pairing.snapshot() if self._pairing else {"active": False},
+                "pairing": pairing,
                 "libraryPath": str(self.jobs_root),
             }
 
-    def start(self, url: str, language: str, *, resume_id: str | None = None) -> dict[str, Any]:
+    def start(
+        self,
+        url: str,
+        language: str,
+        *,
+        title: str | None = None,
+        exam_code: str | None = None,
+        resume_id: str | None = None,
+    ) -> dict[str, Any]:
         url, language = validate_request(url, language)
+        title, exam_code = validate_title(title), validate_exam_code(exam_code)
         with self._lock:
             if self._closing:
                 raise RuntimeError("App is closing")
@@ -159,10 +236,21 @@ class Controller:
                     "sha256": "",
                 }
                 self._jobs[job["id"]] = job
+            if not resume_id:
+                job["titleOverride"], job["examCodeOverride"] = title, exam_code
+                if title:
+                    job["title"] = title
+                if exam_code is not None:
+                    job["examCode"] = exam_code
+            request: dict[str, str] = {"url": url, "language": language}
+            if job.get("titleOverride"):
+                request["title"] = job["titleOverride"]
+            if job.get("examCodeOverride") is not None:
+                request["examCode"] = job["examCodeOverride"]
             directory = self.jobs_root / job["id"]
             directory.mkdir(exist_ok=True)
             (directory / "cancel.request").unlink(missing_ok=True)
-            (directory / "request.json").write_text(json.dumps({"url": url, "language": language}), encoding="utf-8")
+            (directory / "request.json").write_text(json.dumps(request), encoding="utf-8")
             now = datetime.now(UTC).isoformat()
             job.update(
                 status="running",
@@ -219,6 +307,9 @@ class Controller:
                             params = event.get("params") or {}
                             if isinstance(params.get("course"), str):
                                 job["courseTitle"] = display_title(params["course"])
+                            code = params.get("examCode")
+                            if isinstance(code, str) and (not code or EXAM_CODE.fullmatch(code)):
+                                job["examCode"] = code
                             title = params.get("title")
                             job["currentTitle"] = (
                                 display_title(title) if isinstance(title, str) and event["stage"] != "completed" else ""
@@ -284,16 +375,136 @@ class Controller:
                 raise ValueError("Kopplung läuft bereits. Für neuen QR-Code zuerst stoppen.")
             host = host.strip()
             if not host:
-                hosts = candidate_hosts()
+                hosts = [item["address"] for item in candidate_hosts()]
                 if not hosts:
                     raise ValueError(
                         "Keine private WLAN- oder LAN-Adresse gefunden. PC mit dem Heimnetz verbinden "
                         "oder unter „Erweitert“ eine Adresse eingeben."
                     )
-                host = hosts[0]["address"]
-            self._pairing = PairingServer(self.root, host)
+                # A paired phone remembers the address from its QR code; keep it while it is still ours.
+                remembered = self._phone.get("host")
+                host = remembered if isinstance(remembered, str) and remembered in hosts else hosts[0]
+            self._pairing = PairingServer(self.root, host, on_event=self._pairing_event)
             self._pairing.update(list(self._jobs.values()), self.jobs_root)
             self._log(f"HTTPS-Freigabe gestartet ({self._pairing.address}).")
+
+    def _pairing_event(self, kind: str, job_id: str = "", sent: int = 0, size: int = 0) -> None:
+        """Called from HTTPS handler threads without holding server locks."""
+        with self._lock:
+            now = datetime.now(UTC).isoformat()
+            if kind == "paired" and self._pairing:
+                self._phone = {"host": self._pairing.host, "pairedAt": now, "lastSeen": now}
+                self._store_phone()
+                self._log("Handy gekoppelt.")
+                return
+            if kind == "seen":
+                if self._phone:
+                    self._phone["lastSeen"] = now
+                return
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "completed":
+                return
+            delivery = job.get("delivery") or {}
+            if kind == "transfer":
+                if delivery.get("state") == "received":
+                    return
+                done = size > 0 and sent >= size
+                delivery = {
+                    **delivery,
+                    "state": "sent" if done else "transferring",
+                    "progress": 100 if done else min(99, sent * 100 // max(size, 1)),
+                }
+            elif kind == "transfer-failed":
+                delivery = {**delivery, "state": "waiting", "progress": 0}
+            elif kind == "received":
+                delivery = {**delivery, "state": "received", "progress": 100, "receivedAt": now}
+                self._log(f"Auf dem Handy: {job['title']}")
+            else:
+                return
+            job["delivery"] = delivery
+            with suppress(OSError):
+                self._save(job)
+            if self._pairing and kind in {"received", "transfer-failed"}:
+                self._pairing.update(list(self._jobs.values()), self.jobs_root)
+
+    def send_to_phone(self, job_id: str) -> dict[str, Any]:
+        """Offer a finished course in the outbox; start sharing if needed. The phone pulls it while open."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "completed" or not (self.jobs_root / job_id / "course.clpkg").is_file():
+                raise ValueError("Nur fertige Hörkurse können gesendet werden")
+            job["delivery"] = {"state": "waiting", "progress": 0, "requestedAt": datetime.now(UTC).isoformat()}
+            self._save(job)
+            if not self._pairing:
+                self.start_pairing()
+            elif self._pairing:
+                self._pairing.update(list(self._jobs.values()), self.jobs_root)
+            self._log(f"An Handy senden: {job['title']}")
+            return {"phonePaired": bool(self._phone)}
+
+    def forget_phone(self) -> None:
+        """Revoke the phone's lasting access; a new QR scan is required afterwards."""
+        with self._lock:
+            self.stop_pairing()
+            (self.root / "phone.json").unlink(missing_ok=True)
+            (self.root / "access.token").unlink(missing_ok=True)
+            self._phone = {}
+            self._log("Kopplung aufgehoben; Zugangstoken widerrufen.")
+
+    def _identity_task(self, task: str, payload: dict[str, Any], job: Path | None = None) -> dict[str, Any]:
+        args = ["--identity", task] + (["--job", str(job)] if job else [])
+        result = subprocess.run(  # noqa: S603
+            worker_command(*args),
+            input=json.dumps(payload) + "\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=180,
+            env=self._environment(),
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+        events = [json.loads(line) for line in result.stdout.splitlines() if line.strip().startswith("{")]
+        if result.returncode or not events or events[-1]["kind"] == "error":
+            raise RuntimeError(
+                events[-1].get("message", "Studio-Aufgabe fehlgeschlagen") if events else "Worker fehlgeschlagen"
+            )
+        return dict(events[-1])
+
+    def detect_course(self, url: str, language: str) -> dict[str, str]:
+        url, language = validate_request(url, language)
+        event = self._identity_task("detect", {"url": url, "language": language})
+        code = event.get("examCode") or ""
+        return {
+            "examCode": code if isinstance(code, str) and EXAM_CODE.fullmatch(code) else "",
+            "officialTitle": display_title(str(event.get("officialTitle") or "")),
+        }
+
+    def rename_course(self, job_id: str, title: str | None, exam_code: str | None) -> dict[str, Any]:
+        """Rewrite manifest and cover of a finished package in place; nothing is produced again."""
+        title, exam_code = validate_title(title), validate_exam_code(exam_code)
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "completed":
+                raise ValueError("Nur fertige Hörkurse können umbenannt werden")
+            if (job.get("delivery") or {}).get("state") == "transferring":
+                raise ValueError("Der Kurs wird gerade übertragen. Bitte danach umbenennen.")
+        payload: dict[str, Any] = {"title": title, "examCode": exam_code}
+        event = self._identity_task("retitle", payload, self.jobs_root / job_id)
+        with self._lock:
+            job = self._jobs[job_id]
+            job.update(
+                title=display_title(str(event["title"])),
+                examCode=str(event.get("examCode") or ""),
+                sha256=str(event["sha256"]),
+            )
+            if event.get("officialTitle"):
+                job["officialTitle"] = display_title(str(event["officialTitle"]))
+            if (job.get("delivery") or {}).get("state") == "received":
+                # The phone holds the old file; it replaces it (keeping progress) after a new send.
+                job["delivery"] = {**job["delivery"], "state": "outdated"}
+            self._save(job)
+            self._log(f"Umbenannt: {job['title']}")
+            return job.copy()
 
     def stop_pairing(self) -> None:
         with self._lock:
@@ -327,8 +538,22 @@ class Bridge:
     def get_snapshot(self) -> dict[str, Any]:
         return self._controller.snapshot()
 
-    def start_build(self, url: str, language: str) -> dict[str, Any]:
-        return self._controller.start(url, language)
+    def start_build(
+        self, url: str, language: str, title: str | None = None, exam_code: str | None = None
+    ) -> dict[str, Any]:
+        return self._controller.start(url, language, title=title, exam_code=exam_code)
+
+    def detect_course(self, url: str, language: str) -> dict[str, str]:
+        return self._controller.detect_course(url, language)
+
+    def rename_course(self, job_id: str, title: str | None, exam_code: str | None) -> dict[str, Any]:
+        return self._controller.rename_course(job_id, title, exam_code)
+
+    def send_to_phone(self, job_id: str) -> dict[str, Any]:
+        return self._controller.send_to_phone(job_id)
+
+    def forget_phone(self) -> None:
+        self._controller.forget_phone()
 
     def cancel_build(self, job_id: str) -> None:
         self._controller.cancel(job_id)
