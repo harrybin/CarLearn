@@ -82,9 +82,18 @@ Pixel mit importiertem AB-730-Kurs `learn-9c30bdc91d3c53d1ceb34812` (55 Kapitel,
 - [x] Kapitel starten, „Weiter“ springt über Kapitelgrenzen (Kapitel 1 → 19).
 - [x] Die Cue-Artworks wechseln im Blau-Anthrazit-Design: Hintergrund #06080E, blauer Balken #27BBED, weiße Schrift, höchstens etwa 6 Wörter. Kapitel 19 zeigt nacheinander „Geschäftskonto zuerst“, „Kontext beachten“ und „Sicher starten“.
 - [x] „Weiterhören“ aktualisiert sich beim Kapitelwechsel und setzt an der gespeicherten Position fort.
-- **Fehler, behoben in `9aac0a5`:** Beim Fortsetzen über „Weiterhören“ mitten in einem Cue blieb das Artwork leer. `CarLearnPlaybackService` merkte sich den letzten Cue-Schlüssel. Das neu gesetzte MediaItem desselben Kapitels hat kein Artwork, der Schlüssel war aber unverändert. Der Dienst vergleicht jetzt das gewünschte Artwork direkt mit dem aktuellen MediaItem. Auf dem Gerät noch nicht nachgeprüft, weil keine Neuinstallation erfolgte.
+- **Fehler, behoben in `9aac0a5`:** Beim Fortsetzen über „Weiterhören“ mitten in einem Cue blieb das Artwork leer. `CarLearnPlaybackService` merkte sich den letzten Cue-Schlüssel. Das neu gesetzte MediaItem desselben Kapitels hat kein Artwork, der Schlüssel war aber unverändert. Der Dienst vergleicht jetzt das gewünschte Artwork direkt mit dem aktuellen MediaItem. Auf dem Gerät nachgeprüft (siehe unten).
 - **Befund, behoben:** Vor dem ersten Cue blieb das Artwork leer, weil der Kurs kein `cover` hat. Studio erzeugt jetzt `visuals/cover.png`. Für Pakete ohne Cover zeigt die App das Driving Visual des frühesten Cues im Kapitel bzw. das erste Kurs-Visual (siehe `docs/package-format.md`).
 - **Befund, behoben:** Im installierten Studio-Build zeigten Rail-Icon und Akzent noch das alte Logo und Mint. Das Rebranding (`e687147`) ist per Merge `223ee0b` im Studio-Branch enthalten.
+
+### Nachprüfung mit zusammengeführtem Build
+
+Getestet auf einem Pixel 9 Pro mit DHU 2.0 (800 × 480). Die App wurde per `adb install -r` aktualisiert; App-ID, Signatur-SHA-256 und versionCode waren gleich. Kurse und `listening.json` blieben unverändert erhalten.
+
+- **Fortsetzen:** Bestätigt. Beim Verbinden setzte die DHU Kapitel c19 („Zugriff auf Microsoft Copilot Chat“) bei 2:19 fort. Sofort erschien das Artwork des aktiven Cues c19-v3 („Sicher starten“).
+- **Cover-Fallback:** Bestätigt. In Kapitel c20 liegt der erste Cue erst bei 0:57. Bei 0:16 zeigt der Player trotzdem das Driving Visual „Fragen, prüfen, fortsetzen“ und kein leeres Artwork. Die Bibliothek auf dem Handy zeigt für den echten Kurs ebenfalls das Fallback-Cover.
+- **Branding:** Bestätigt. Rail- und Player-Icon zeigen das neue Logo; die App nutzt den blauen Akzent.
+- **Grenzen:** Der vorhandene echte Kurs enthält noch kein `cover`; das Studio-Cover greift erst bei neu erzeugten Paketen. Sprachsuche, Audiofokus (z. B. Navigationsansagen) und die Custom Actions wurden in diesem Lauf nicht geprüft. Da die DHU-Sitzung die Wiedergabe fortsetzte, hat sich die gespeicherte Hörposition regulär verschoben (c20, 0:34).
 
 ## Player-Layout
 
