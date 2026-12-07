@@ -21,7 +21,7 @@ Invoke-Checked uv (@(
     '--paths', 'src', '--paths', '..\studio\src',
     '--collect-all', 'webview', '--collect-all', 'copilot',
     '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
-    '--collect-all', 'espeakng_loader',
+    '--collect-all', 'espeakng_loader', '--collect-all', 'language_tags',
     '--collect-all', 'keyring', '--hidden-import', 'keyring.backends.Windows',
     '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
     '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
