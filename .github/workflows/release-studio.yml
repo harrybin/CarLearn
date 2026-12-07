@@ -23,7 +23,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv build
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: studio-dist
           path: studio/dist/*
@@ -40,7 +40,7 @@ jobs:
         run: uv run --with pyinstaller pyinstaller --onefile --name carlearn-studio --paths src --add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio" --add-data "src/carlearn_studio/lexicon.en.yaml:carlearn_studio" src/carlearn_studio/cli.py
       - name: Smoke-check bundled resources in the built EXE
         run: ./dist/carlearn-studio.exe selfcheck
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: studio-exe
           path: studio/dist/carlearn-studio.exe

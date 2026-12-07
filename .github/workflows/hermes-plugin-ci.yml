@@ -48,7 +48,7 @@ jobs:
           mkdir -p dist
           tar --exclude='__pycache__' -czf dist/carlearn-hermes-plugin.tar.gz -C . carlearn
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: carlearn-hermes-plugin
           path: hermes-plugin/dist/carlearn-hermes-plugin.tar.gz
