@@ -81,5 +81,5 @@ flowchart TD
 - [ADR 003](adr/003-visuals-in-car.md): visuals in the car only as session artwork.
 - [ADR 004](adr/004-offline-tts-mp3.md): offline TTS with Piper, MP3 with LAME.
 - [ADR 005](adr/005-windows-desktop.md): Windows PC app with React and pywebview.
-- compileSdk 37 is required because Compose BOM 2026.09 / Compose 1.12 requires it. targetSdk stays at 36.
+- compileSdk 37.1 is required by Compose BOM 2026.12 / Compose 1.13. targetSdk stays at 36 and minSdk at 26.
 - DI is manual (`CarLearnGraph`) instead of Hilt, to keep the build lean with few dependencies.
