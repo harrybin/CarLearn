@@ -6,6 +6,7 @@ Piper voice de_DE-thorsten-high (CC0); MP3 encoding uses LAME (lameenc). Cue tim
 because every segment is synthesized separately and timed by its sample count.
 
 Run:  uv run generate.py [--model-dir DIR] [--out PATH]
+      uv run generate.py --restyle   # re-render images only; keeps audio, segments and cues
 """
 
 from __future__ import annotations
@@ -35,12 +36,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FONT_DIR = ROOT / "core/designsystem/src/main/res/font"
-NIGHT = (14, 26, 43)
-NIGHT_2 = (24, 40, 62)
-TEAL = (25, 195, 177)
-YELLOW = (255, 200, 69)
-WHITE = (240, 244, 248)
-MUTED = (160, 176, 196)
+# Brand palette from the harrybin logo (docs/design/README.md): ink/graphite surfaces, one blue accent.
+INK = (12, 14, 22)
+GRAPHITE = (26, 27, 36)
+BLUE = (39, 187, 237)
+WHITE = (232, 234, 240)
+MUTED = (164, 167, 181)
 SOURCE_URL = "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/"
 PAUSE_MS = 450
 OUT_RATE = 24_000
@@ -169,9 +170,9 @@ def centered(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int], text: st
 
 def render_phone(v: VisualSpec) -> bytes:
     w, h = 1600, 1000
-    img = Image.new("RGB", (w, h), NIGHT)
+    img = Image.new("RGB", (w, h), INK)
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, w, 14), fill=TEAL)
+    d.rectangle((0, 0, w, 14), fill=BLUE)
     d.text((80, 70), v.title, font=font(64, True), fill=WHITE)
     if v.kind == "diagram":
         n = len(v.body)
@@ -180,16 +181,16 @@ def render_phone(v: VisualSpec) -> bytes:
         y0, y1 = 400, 640
         for i, label in enumerate(v.body):
             x0 = 80 + i * (bw + gap)
-            d.rounded_rectangle((x0, y0, x0 + bw, y1), 36, fill=NIGHT_2, outline=TEAL, width=6)
+            d.rounded_rectangle((x0, y0, x0 + bw, y1), 36, fill=GRAPHITE, outline=BLUE, width=6)
             centered(d, (x0, y0, x0 + bw, y1), label, font(52, True), WHITE)
             if i < n - 1:
                 ax = x0 + bw + 14
                 ym = (y0 + y1) // 2
-                d.line((ax, ym, ax + gap - 34, ym), fill=YELLOW, width=10)
-                d.polygon([(ax + gap - 28, ym), (ax + gap - 52, ym - 22), (ax + gap - 52, ym + 22)], fill=YELLOW)
+                d.line((ax, ym, ax + gap - 34, ym), fill=WHITE, width=10)
+                d.polygon([(ax + gap - 28, ym), (ax + gap - 52, ym - 22), (ax + gap - 52, ym + 22)], fill=WHITE)
     elif v.kind == "termCard":
-        d.rounded_rectangle((80, 230, w - 80, h - 120), 40, fill=NIGHT_2, outline=TEAL, width=6)
-        d.text((140, 290), v.body[0], font=font(96, True), fill=YELLOW)
+        d.rounded_rectangle((80, 230, w - 80, h - 120), 40, fill=GRAPHITE, outline=BLUE, width=6)
+        d.text((140, 290), v.body[0], font=font(96, True), fill=BLUE)
         y = 450
         for ln in wrap(d, v.body[1], font(52), w - 300):
             d.text((140, y), ln, font=font(52), fill=WHITE)
@@ -200,8 +201,8 @@ def render_phone(v: VisualSpec) -> bytes:
         y = 240
         for r, (left, right) in enumerate(rows):
             head = r == 0
-            fill = TEAL if head else NIGHT_2
-            color = NIGHT if head else WHITE
+            fill = BLUE if head else GRAPHITE
+            color = INK if head else WHITE
             fnt = font(52 if head else 46, head)
             d.rounded_rectangle((80, y, 80 + col - 12, y + 150), 24, fill=fill)
             d.rounded_rectangle((80 + col + 12, y, w - 80, y + 150), 24, fill=fill)
@@ -211,7 +212,7 @@ def render_phone(v: VisualSpec) -> bytes:
     else:  # takeaway
         y = 260
         for item in v.body:
-            d.ellipse((100, y + 10, 150, y + 60), fill=YELLOW)
+            d.ellipse((100, y + 10, 150, y + 60), fill=BLUE)
             d.text((190, y), item, font=font(60, True), fill=WHITE)
             y += 130
     d.text((80, h - 70), v.caption, font=font(34), fill=MUTED)
@@ -221,10 +222,10 @@ def render_phone(v: VisualSpec) -> bytes:
 def render_drive(v: VisualSpec) -> bytes:
     """High-contrast 'Driving Visual' for Android Auto artwork: one short phrase, huge type."""
     size = 800
-    img = Image.new("RGB", (size, size), NIGHT)
+    img = Image.new("RGB", (size, size), INK)
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, size, 24), fill=TEAL)
-    accent = YELLOW if v.kind == "takeaway" else TEAL
+    d.rectangle((0, 0, size, 24), fill=BLUE)
+    accent = WHITE if v.kind == "takeaway" else BLUE
     d.rounded_rectangle((60, 90, 220, 110), 10, fill=accent)
     centered(d, (40, 140, size - 40, size - 80), v.drive, font(92, True), WHITE)
     return png(img)
@@ -326,13 +327,37 @@ def build(model_dir: Path, out: Path) -> None:
     print(f"Wrote {out} ({out.stat().st_size // 1024} KiB), total {sum(c['durationMs'] for c in chapters) / 1000:.0f} s audio")
 
 
+def restyle(out: Path) -> None:
+    """Re-renders cover and visuals into an existing package without touching audio or timing."""
+    with zipfile.ZipFile(out) as z:
+        entries = {name: z.read(name) for name in z.namelist()}
+    manifest = json.loads(entries["manifest.json"])
+    specs = {v.id: v for ch in CHAPTERS for v in ch.visuals}
+    entries["cover.png"] = png(Image.open(ROOT / "docs/design/play-icon-512.png").convert("RGB"))
+    for v in manifest["visuals"]:
+        spec = specs[v["id"]]
+        entries[v["image"]] = render_phone(spec)
+        entries[v["drivingImage"]] = render_drive(spec)
+    manifest["files"] = {path: hashlib.sha256(entries[path]).hexdigest() for path in sorted(manifest["files"])}
+    entries["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
+    rest = sorted(n for n in entries if n not in ("manifest.json", "cues.json"))
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in ["manifest.json", "cues.json", *rest]:
+            z.writestr(name, entries[name], compress_type=zipfile.ZIP_STORED if name.endswith((".mp3", ".png")) else zipfile.ZIP_DEFLATED)
+    print(f"Restyled {out} ({out.stat().st_size // 1024} KiB)")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     default_model = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "carlearn/models/vits-piper-de_DE-thorsten-high"
     parser.add_argument("--model-dir", type=Path, default=default_model)
     parser.add_argument("--out", type=Path, default=ROOT / "app/src/main/assets/packages/ab730.clpkg")
+    parser.add_argument("--restyle", action="store_true", help="only re-render cover and visuals of an existing package")
     args = parser.parse_args()
-    build(args.model_dir, args.out)
+    if args.restyle:
+        restyle(args.out)
+    else:
+        build(args.model_dir, args.out)
 
 
 if __name__ == "__main__":

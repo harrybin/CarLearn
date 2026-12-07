@@ -10,7 +10,7 @@ Android Auto erlaubt Media-Apps keine frei gestalteten Bildschirme. Die Oberflä
 ## Entscheidung
 
 - Jede Visualisierung hat zwei Darstellungen:
-  - **Driving Visual** (`drivingImage`): quadratisch, kontrastreich (Nachtblau/Türkis/Warmgelb), große Schrift, **höchstens ~6 Wörter**, keine Diagrammdetails.
+  - **Driving Visual** (`drivingImage`): quadratisch, kontrastreich (Ink `#0C0E16`, helle Schrift, blauer Akzent `#27BBED`), große Schrift, **höchstens ~6 Wörter**, keine Diagrammdetails.
   - **Vollbild** (`image`): vollständiges Diagramm, Tabelle oder Begriffskarte – nur auf dem Handy bzw. beim Parken.
 - Im Auto wird das **Artwork der Media3-Session** beim Wechsel des aktiven Cues ausgetauscht (`MediaMetadata.artworkUri` über einen schreibgeschützten `ContentProvider`). Titel/Untertitel zeigen Kapitel und Kurs.
 - Ohne aktiven Cue zeigt das Artwork das Kurs-Cover.

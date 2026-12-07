@@ -42,7 +42,7 @@ flowchart TD
 | `core:data` | Android-Lib | `PackageImporter` (staging → atomar), `CourseRepository` (Disk-Scan, `StateFlow`), `ListeningStore` (Fortschritt + Lesezeichen) |
 | `core:playback` | Android-Lib | `CueEngine` (rein, 100 % getestet), `BrowseTree` (Auto-Browse-IDs, Suche), `CarLearnPlaybackService` (Media3), `ArtworkProvider`, `CarLearnGraph` (manuelle DI) |
 | `core:studio` | Android-Lib | `PairingPayload` (QR-URI `carlearn://pair?host=&port=&fp=&token=`). Der Netz-Client folgt in M3 |
-| `core:designsystem` | Android-Lib | Farbschema Nachtblau, Türkis und Warmgelb; Atkinson Hyperlegible; gemeinsame Komponenten |
+| `core:designsystem` | Android-Lib | Farbschema Blau auf Schwarz/Anthrazit/Grau (harrybin-Logo); Atkinson Hyperlegible; gemeinsame Komponenten |
 | `feature:library` | Android-Lib | Bibliothek, „Weiterhören“, Import-FAB |
 | `feature:player` | Android-Lib | `PlayerViewModel` (MediaController + Cue-Polling) und `PlayerScreen` |
 | `app` | App | `MainActivity`, Manifest (Service, Auto-Metadaten, Media-Suche), Signierung, R8 |

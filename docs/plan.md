@@ -69,8 +69,8 @@ Offline-first: Nach dem Download ist im Auto kein Netz nötig.
 - DHU-Test (Desktop Head Unit) ist Teil der Definition of Done.
 
 ## 5. Design und Branding
-- **Logo:** Stilisiertes Lenkrad, Speichen als Schallwellen/Kopfhörerbügel, Doktorhut-Akzent. Adaptive Icon (Vorder-/Hintergrund) + monochromes Icon (Themed Icons).
-- **Farben:** Nachtblau `#0E1A2B` (Dark Mode Standard), Türkis `#19C3B1` Akzent, Warmgelb `#FFC845` für Merksätze/Highlights. Material 3 mit eigenem Schema statt Dynamic Color.
+- **Logo:** Original-Logo von harrybin (https://harrybin.de/assets/logo-ai.svg, Roboterkopf mit blauem Unendlichkeits-Visier); Quelle `docs/design/logo-ai-original.svg`. Adaptive Icon (Verlaufshintergrund + Logo in der Safe-Zone) + monochromes Icon (Themed Icons).
+- **Farben:** Blau `#27BBED` als einziger Akzent; Schwarz/Anthrazit/Grau (`#06080E`, `#0C0E16`, `#1A1B24`, `#30313D`) als Flächen, helle Texte (`#E8EAF0`), Weiß optional. Dark Mode Standard, passendes Light-Schema; Fehler bleiben rot. Material 3 mit eigenem Schema statt Dynamic Color.
 - **Typografie:** Atkinson Hyperlegible oder Inter.
 - **Artefakte:** `docs/design/` mit Konzept-Screens, Logo-SVGs, Feature Graphic 1024×500, Screenshots Handy + Auto, Style-Prompt.
 
