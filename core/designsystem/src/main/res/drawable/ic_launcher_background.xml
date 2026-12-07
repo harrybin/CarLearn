@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Derived from docs/design/logo-ai-original.svg (harrybin.de logo); 1280-unit source scaled into the 66dp safe zone. -->
+<!-- CarLearn icon background: dark gradient #1A1B24 to #06080E (harrybin colour style). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"

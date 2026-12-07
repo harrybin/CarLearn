@@ -69,7 +69,7 @@ Offline-first: Nach dem Download ist im Auto kein Netz nötig.
 - DHU-Test (Desktop Head Unit) ist Teil der Definition of Done.
 
 ## 5. Design und Branding
-- **Logo:** Original-Logo von harrybin (https://harrybin.de/assets/logo-ai.svg, Roboterkopf mit blauem Unendlichkeits-Visier); Quelle `docs/design/logo-ai-original.svg`. Adaptive Icon (Verlaufshintergrund + Logo in der Safe-Zone) + monochromes Icon (Themed Icons).
+- **Logo:** Eigenes CarLearn-Logo im Stil des harrybin-Logos: Lenkrad mit blauer Audiowelle in der Nabe (Auto + Hörbuch), dunkle Verläufe, Schiefer-Flächen, Akzent `#27BBED`; erzeugt von `tools/brand/icons.py`. Das harrybin-Logo dient nur als Stilreferenz (`docs/design/reference-harrybin-logo.svg`). Adaptive Icon (Verlaufshintergrund + Motiv in der Safe-Zone) + monochromes Icon (Themed Icons, Android Auto) + Windows-ICO.
 - **Farben:** Blau `#27BBED` als einziger Akzent; Schwarz/Anthrazit/Grau (`#06080E`, `#0C0E16`, `#1A1B24`, `#30313D`) als Flächen, helle Texte (`#E8EAF0`), Weiß optional. Dark Mode Standard, passendes Light-Schema; Fehler bleiben rot. Material 3 mit eigenem Schema statt Dynamic Color.
 - **Typografie:** Atkinson Hyperlegible oder Inter.
 - **Artefakte:** `docs/design/` mit Konzept-Screens, Logo-SVGs, Feature Graphic 1024×500, Screenshots Handy + Auto, Style-Prompt.
