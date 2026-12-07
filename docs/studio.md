@@ -41,6 +41,17 @@ Fremde Domains sind weiterhin durch die Allowlist gesperrt. `SourceAdapter`
 in `carlearn_studio.crawler` ist der Erweiterungspunkt für weitere geprüfte
 Quellenadapter; derzeit ist ausschließlich Microsoft Learn freigegeben.
 
+### Umfang einer Learn-URL
+
+Eine Unit-URL (`/training/modules/<modul>/<unit>/`) verarbeitet ausschließlich
+diese Unit als ein Kapitel, auch wenn sie auf andere Units oder Zertifikate
+verlinkt. Eine Modul-URL (`/training/modules/<modul>/`) verarbeitet dessen direkt
+verlinkte Units in ihrer Reihenfolge. Beide Varianten benötigen keine
+Catalog-Abfrage und weiten den Auftrag nicht auf eine Zertifikatsseite aus.
+Zertifikats-URLs verwenden weiterhin Catalog-/HTML-Erfassung für den vollständigen
+Lernumfang. Ungültige, leere oder nicht erreichbare Quellen schlagen ausdrücklich
+fehl; es gibt keinen Rückfall auf einen kompletten Zertifikatskurs.
+
 ## Entwicklung
 
 ```powershell

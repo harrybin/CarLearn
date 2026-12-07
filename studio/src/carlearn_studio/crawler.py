@@ -176,9 +176,25 @@ class LearnCrawler:
         if path == parts.path and not re.match(r"^/[a-z]{2,3}-[a-z]{2}/", parts.path, re.IGNORECASE):
             path = "/" + self.locale + parts.path
         url = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+        training = re.fullmatch(r"/[a-z]{2,3}-[a-z]{2}/training/modules/[^/]+/(?:([^/]+)/)?", path)
+        if "/training/modules/" in path and training is None:
+            raise ValueError("Invalid Learn module or unit URL")
         html = self.fetch(url)
         soup = BeautifulSoup(html, "html.parser")
         title = (soup.h1 or soup.title or soup).get_text(" ", strip=True)
+        if training is not None:
+            training_unit_urls = (
+                [url]
+                if training[1] is not None
+                else [
+                    link
+                    for link in self._links(html, url, path)
+                    if re.fullmatch(re.escape(path) + r"[^/]+/", urlsplit(link).path)
+                ]
+            )
+            if not training_unit_urls:
+                raise ValueError("No Learn units found in module")
+            return CourseSource(url, title, "", [self._unit(unit_url) for unit_url in training_unit_urls])
         catalog = self.catalog()
         seeds = [item.uid for item in catalog.values() if item.url and canonical_url(item.url) == url]
         seeds.extend(str(tag["data-learn-uid"]) for tag in soup.select("[data-learn-uid]"))
@@ -210,25 +226,12 @@ class LearnCrawler:
                     module_urls.append(link)
                 else:
                     queue_urls.extend(self._links(self.fetch(link), link, "/training/"))
-        if "/training/modules/" in url:
-            module_urls.append(url)
         unit_urls: list[str] = []
         for module_url in dict.fromkeys(module_urls):
             module_html = self.fetch(module_url)
             links = self._links(module_html, module_url, urlsplit(module_url).path.rstrip("/") + "/")
             unit_urls.extend(link for link in links if link != module_url)
-        units: list[UnitSource] = []
-        for unit_url in dict.fromkeys(unit_urls):
-            unit_html = self.fetch(unit_url)
-            unit_soup = BeautifulSoup(unit_html, "html.parser")
-            text = clean_html(unit_html)
-            if not text:
-                raise ValueError(f"Empty Learn unit: {unit_url}")
-            if len(text) > MAX_SOURCE:
-                raise ValueError(f"Learn unit exceeds {MAX_SOURCE} characters: {unit_url}")
-            units.append(
-                UnitSource(unit_url, (unit_soup.h1 or unit_soup.title or unit_soup).get_text(strip=True), text)
-            )
+        units = [self._unit(unit_url) for unit_url in dict.fromkeys(unit_urls)]
         if not units:
             raise ValueError("No Learn units found; certification page cannot be treated as a complete course")
         skills = ""
@@ -251,6 +254,16 @@ class LearnCrawler:
         if len(skills) > MAX_SOURCE:
             raise ValueError("Skills measured exceed source limit")
         return CourseSource(url, title, skills, prioritize_units(units, domains))
+
+    def _unit(self, url: str) -> UnitSource:
+        html = self.fetch(url)
+        soup = BeautifulSoup(html, "html.parser")
+        text = clean_html(html)
+        if not text:
+            raise ValueError(f"Empty Learn unit: {url}")
+        if len(text) > MAX_SOURCE:
+            raise ValueError(f"Learn unit exceeds {MAX_SOURCE} characters: {url}")
+        return UnitSource(url, (soup.h1 or soup.title or soup).get_text(strip=True), text)
 
     @staticmethod
     def _links(html: str, base: str, path: str) -> list[str]:
