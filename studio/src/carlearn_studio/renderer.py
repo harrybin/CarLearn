@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import math
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -20,10 +21,16 @@ _LOG = logging.getLogger(__name__)
 
 def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     name = "atkinson_hyperlegible_bold.ttf" if bold else "atkinson_hyperlegible_regular.ttf"
+    candidates: list[Path] = []
+    configured = os.environ.get("CARLEARN_STUDIO_FONT_DIR")
+    if configured:
+        candidates.append(Path(configured) / name)
     root = Path(__file__).resolve().parents[3]
-    bundled = root / "core" / "designsystem" / "src" / "main" / "res" / "font" / name
-    if bundled.is_file():
-        return ImageFont.truetype(str(bundled), size)
+    candidates.append(root / "core" / "designsystem" / "src" / "main" / "res" / "font" / name)
+    for candidate in candidates:
+        if candidate.is_file():
+            return ImageFont.truetype(str(candidate), size)
+    _LOG.warning("Atkinson Hyperlegible not found; using Pillow's default font")
     return ImageFont.load_default(size=size)
 
 

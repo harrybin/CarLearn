@@ -118,6 +118,17 @@ Neue Studio-Visuals verwenden Logo-Blau `#27BBED`, Anthrazit `#06080E` /
 `#1A1B24` und Weiß. Bestehende Pakete und ihr Audio bleiben unverändert;
 die Palette wird beim nächsten Rendern angewendet.
 
+Schrift: Atkinson Hyperlegible (`atkinson_hyperlegible_regular.ttf`,
+`atkinson_hyperlegible_bold.ttf`). Ist `CARLEARN_STUDIO_FONT_DIR` gesetzt und
+liegt die Datei dort, hat dieses Verzeichnis Vorrang (z. B. für ein
+PyInstaller-Paket). Sonst sucht der Renderer in
+`core/designsystem/src/main/res/font/` im Repo. Fehlt beides, nutzt er
+Pillows Standardschrift und schreibt eine Warnung ins Log.
+
+Jedes Studio-Paket enthält ein Kurscover `visuals/cover.png` (512×512,
+„CarLearn“ plus Kurstitel mit höchstens 6 Wörtern). Android Auto zeigt es vor
+dem ersten Cue.
+
 ## Windows-TTS
 
 Unter Windows lädt Studio vor Sherpa gezielt die ONNX-Runtime-DLL aus dem

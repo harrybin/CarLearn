@@ -1,9 +1,12 @@
 import io
 import logging
+import shutil
+from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageFont
 
+from carlearn_studio import renderer
 from carlearn_studio.models import VisualDraft
 from carlearn_studio.renderer import driving_text, render_drive, render_phone
 
@@ -65,3 +68,22 @@ def test_long_words_do_not_shrink_or_crash(caplog: pytest.LogCaptureFixture) -> 
         assert Image.open(io.BytesIO(render_drive(visual))).size == (512, 512)
         assert Image.open(io.BytesIO(render_phone(visual))).size == (1600, 1000)
     assert "truncating display" in caplog.text
+
+
+def test_font_dir_env_takes_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo_font = renderer._font(20)
+    assert isinstance(repo_font, ImageFont.FreeTypeFont)
+    copied = tmp_path / "atkinson_hyperlegible_regular.ttf"
+    shutil.copyfile(str(repo_font.path), copied)
+    monkeypatch.setenv("CARLEARN_STUDIO_FONT_DIR", str(tmp_path))
+    font = renderer._font(20)
+    assert isinstance(font, ImageFont.FreeTypeFont)
+    assert Path(str(font.path)) == copied
+
+
+def test_font_dir_env_without_file_falls_back_to_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CARLEARN_STUDIO_FONT_DIR", str(tmp_path))
+    font = renderer._font(20, bold=True)
+    assert isinstance(font, ImageFont.FreeTypeFont)
+    assert Path(str(font.path)).name == "atkinson_hyperlegible_bold.ttf"
+    assert Path(str(font.path)).parent != tmp_path
