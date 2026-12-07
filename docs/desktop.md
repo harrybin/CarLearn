@@ -43,6 +43,8 @@ Set-Location desktop
 
 Das Ergebnis liegt in `desktop\dist\CarLearn-Studio-windows-x64.zip`.
 Der Build bündelt Python, Studio, native TTS-/MP3-Bibliotheken und die UI.
+Beide Atkinson-Schriften für Kursvisuals werden mitgeliefert und dem Worker
+über `CARLEARN_STUDIO_FONT_DIR` zugänglich gemacht; der Smoke-Test lädt sie wirklich.
 Die Copilot-Laufzeit und verifizierte Piper-Stimmen werden bei Bedarf wie im
 Studio heruntergeladen. Für den ersten Lauf also Internet und ausreichend
 freien Speicher einplanen; Stimmen/Runtime sind nicht im ZIP enthalten.

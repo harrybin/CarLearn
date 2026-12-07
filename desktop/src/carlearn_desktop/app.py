@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -13,6 +14,9 @@ def main() -> None:
     parser.add_argument("--auth", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--smoke", action="store_true", help="Check bundled pipeline and UI imports, then exit")
     args = parser.parse_args()
+    font_dir = Path(str(files("carlearn_desktop").joinpath("fonts")))
+    if font_dir.is_dir():
+        os.environ.setdefault("CARLEARN_STUDIO_FONT_DIR", str(font_dir))
     if args.worker or args.auth:
         from carlearn_desktop.worker import run_worker
 
@@ -30,8 +34,16 @@ def main() -> None:
         import onnxruntime  # noqa: F401
         import sherpa_onnx
         from carlearn_studio.builder import run_build
+        from carlearn_studio.renderer import _font
         from copilot import CopilotClient
+        from PIL import ImageFont
 
+        families = []
+        for bold in (False, True):
+            font = _font(24, bold=bold)
+            families.append(font.getname()[0] if isinstance(font, ImageFont.FreeTypeFont) else "fallback")
+        if any(name is None or "Atkinson" not in name for name in families):
+            raise RuntimeError("Bundled Atkinson fonts could not be loaded")
         print(
             json.dumps(
                 {
@@ -40,6 +52,7 @@ def main() -> None:
                     "sdk": callable(CopilotClient),
                     "tts": bool(sherpa_onnx.__version__),
                     "mp3": callable(lameenc.Encoder),
+                    "fonts": families,
                 }
             )
         )
