@@ -81,6 +81,7 @@ def fake_media(
     model_cache: Path,
     progress: Callable[[int, int], None] | None,
     cancel: threading.Event | None,
+    audio_cache: Path | None = None,
     exam_code: str | None = None,
     official_title: str | None = None,
     original_url: str | None = None,
@@ -96,6 +97,7 @@ def fake_media(
         language=language,
         progress=progress,
         cancel=cancel,
+        audio_cache=audio_cache,
         exam_code=exam_code,
         official_title=official_title,
         original_url=original_url,
@@ -280,6 +282,8 @@ def test_progress_texts_default_to_german_with_stable_keys(monkeypatch: pytest.M
         "course": "Einführung",
         "examCode": "",
     }
+    assert "course" not in events[0].params
+    assert events[4].params["title"] == events[5].params["title"] == "Grundlagen"
     assert events[-1].message == "Fertig: Einführung"
 
 

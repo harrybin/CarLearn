@@ -54,6 +54,18 @@ def chapter() -> ChapterDraft:
     )
 
 
+def test_cached_chapter_audio_is_reused_and_rebuilt_when_corrupt(tmp_path: Path) -> None:
+    voice = FakeVoice()
+    first = media.cached_synthesize_chapter(voice, chapter(), tmp_path)
+    second = media.cached_synthesize_chapter(voice, chapter(), tmp_path)
+    assert len(voice.texts) == 2
+    assert second == first
+    next(tmp_path.glob("*.mp3")).write_bytes(b"broken")
+    third = media.cached_synthesize_chapter(voice, chapter(), tmp_path)
+    assert len(voice.texts) == 4
+    assert third.mp3 == first.mp3
+
+
 def test_local_mp3_sample_timing_and_chapter_tags() -> None:
     voice = FakeVoice()
     result = synthesize_chapter(voice, chapter())

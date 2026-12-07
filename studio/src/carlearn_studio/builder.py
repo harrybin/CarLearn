@@ -178,10 +178,12 @@ def run_build(
 
     source, drafts = asyncio.run(create_drafts())
     course_title, course_code = resolve_identity(source, title, exam_code)
-    report("media", 50, "media.start", total=len(drafts))
+    report("media", 50, "media.start", total=len(drafts), title=drafts[0].title)
 
     def media_progress(completed: int, total: int) -> None:
-        report("media", 50 + completed * 49 // total, "media.chapter", completed, total)
+        # `title` names the chapter being worked on next, or the last one once all are done.
+        current = drafts[min(completed, total - 1)].title
+        report("media", 50 + completed * 49 // total, "media.chapter", completed, total, title=current)
 
     path = package_media(
         source.url,
@@ -191,6 +193,7 @@ def run_build(
         signing_key(root),
         language=language,
         model_cache=root / "voices",
+        audio_cache=root / "audio",
         progress=media_progress,
         cancel=cancel,
         exam_code=course_code,

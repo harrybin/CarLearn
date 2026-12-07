@@ -51,7 +51,11 @@ der UI-Sprache erzeugt: Keyword `ui_language="de"|"en"`, CLI `--ui-language`,
 sonst Umgebungsvariable `CARLEARN_STUDIO_UI_LANGUAGE` (z. B. `en-US`),
 Standard und Rückfall Deutsch. `params` enthält die Platzhalter (`completed`,
 `total`, ggf. `count`, `title`), damit Clients eigene Übersetzungen bilden
-können. Schlüssel und Texte stehen in `carlearn_studio/messages.py`; neue
+können. Ab dem Ende des Crawls enthält `params` zusätzlich `course` (Kurstitel)
+und `examCode`; `media.start` und `media.chapter` tragen in `title` das Kapitel,
+das gerade vertont wird. Fertig vertonte Kapitel werden inhaltsadressiert unter
+`audio/` zwischengespeichert, damit ein Fortsetzen keine TTS-Arbeit wiederholt.
+Schlüssel und Texte stehen in `carlearn_studio/messages.py`; neue
 Sprachen ergänzen dort einen vollständigen Katalog.
 
 | `message_key` | Deutsch |

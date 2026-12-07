@@ -1,0 +1,33 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+function Invoke-Checked {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
+}
+
+Invoke-Checked npm @('ci', '--no-audit', '--no-fund')
+Invoke-Checked npm @('run', 'build')
+Invoke-Checked uv @('sync', '--locked')
+Invoke-Checked uv @(
+    'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
+    '--hide-console', 'hide-early', '--name', 'CarLearn-Studio',
+    '--icon', 'assets\carlearn.ico',
+    '--paths', 'src', '--paths', '..\studio\src',
+    '--collect-all', 'webview', '--collect-all', 'copilot',
+    '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
+    '--collect-all', 'keyring', '--hidden-import', 'keyring.backends.Windows',
+    '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
+    '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
+    '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
+    '--add-data', '..\studio\src\carlearn_studio\lexicon.de.yaml;carlearn_studio',
+    '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
+    'src\carlearn_desktop\app.py'
+)
+Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
+Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
+Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
+Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\CarLearn-Studio'
+Compress-Archive -Path 'dist\CarLearn-Studio' -DestinationPath 'dist\CarLearn-Studio-windows-x64.zip' -Force
+Get-FileHash 'dist\CarLearn-Studio-windows-x64.zip' -Algorithm SHA256

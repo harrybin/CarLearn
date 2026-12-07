@@ -1,5 +1,25 @@
 # Architektur
 
+## Drei Produkte, eine Paket-Pipeline
+
+| Produkt | Wann verwenden? | Verantwortung |
+|---|---|---|
+| Android-App (`de.harrybin.carlearn`) | Lernen auf dem Handy und in Android Auto | Pakete importieren, offline abspielen, Visuals und Hörfortschritt |
+| Hermes-Agent-Plugin (Raspberry Pi) | Agent-gesteuerte Automatisierung | Aufträge orchestrieren; keine stundenlange lokale TTS auf dem Pi |
+| [Windows-PC-App CarLearn Studio](desktop.md) | Kurse benutzerfreundlich erzeugen und ans Handy übertragen | React-UI, sichere Copilot-Anmeldung, lokaler Python-Worker, Bibliothek, QR/HTTPS |
+
+Die PC-App liegt unter `desktop/` und verwendet die öffentliche Bibliotheksfunktion
+`studio/carlearn_studio.pipeline.build_package` (Quellcode unter `studio/src/`).
+CLI, Hermes-Integration und Desktop verwenden dieselbe Pipeline, keine duplizierte
+TTS-/Crawler-Implementierung. Das Hermes-Plugin wird separat integriert; die
+Desktop-App setzt es nicht voraus. Ein Pi-Test mit erst 64 % nach 90 Minuten
+begründet die Verlagerung der CPU-intensiven Produktion auf den Windows-PC.
+
+Die lokale React-Oberfläche spricht über eine schmale pywebview-Bridge mit Python.
+Ein isolierter Worker erzeugt den Kurs; nur fertige Pakete werden angeboten.
+Die WLAN-Freigabe ist optional und standardmäßig aus. Es gibt weiterhin keinen
+Backend- oder TTS-Cloud-Dienst ([ADR 005](adr/005-windows-desktop.md)).
+
 ```mermaid
 flowchart LR
   subgraph PC["PC im WLAN: CarLearn Studio (Python)"]
@@ -60,5 +80,6 @@ flowchart TD
 - [ADR 002](adr/002-local-python-studio.md): lokales Python-Studio, kein Server außer Copilot.
 - [ADR 003](adr/003-visuals-in-car.md): Visuals im Auto nur als Session-Artwork.
 - [ADR 004](adr/004-offline-tts-mp3.md): Offline-TTS mit Piper, MP3 mit LAME.
+- [ADR 005](adr/005-windows-desktop.md): Windows-PC-App mit React und pywebview.
 - compileSdk 37 ist nötig, weil Compose BOM 2026.09 / Compose 1.12 das voraussetzt. targetSdk bleibt 36.
 - DI erfolgt manuell (`CarLearnGraph`) statt mit Hilt, um den Build bei wenigen Abhängigkeiten schlank zu halten.
