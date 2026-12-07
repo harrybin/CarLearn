@@ -141,6 +141,21 @@ installierten Python-Paket. Ein älteres `onnxruntime.dll` auf `PATH` darf diese
 nicht ersetzen, da sonst die native TTS-Phase abstürzt. Die zusätzliche
 Python-Runtime-Abhängigkeit ist auf Windows begrenzt.
 
+## Gepackte EXE (PyInstaller)
+
+PyInstaller sammelt keine Datendateien automatisch. `release-studio.yml` bündelt
+deshalb `lexicon.de.yaml` ausdrücklich per
+`--add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio"`. Ohne das
+Lexikon bricht jeder deutsche Kurs in der TTS-Phase ab. Wer Studio selbst
+einbettet (z. B. die PC-App), muss dieselbe Datei unter `carlearn_studio/`
+mitliefern.
+
+`carlearn-studio selfcheck` prüft die gebündelten Ressourcen und gibt
+`{"version": …, "lexiconEntries": …}` aus; fehlt das Lexikon, endet es mit
+Exit-Code 1. Der Release-Workflow führt den Check gegen die gebaute EXE aus.
+Lokal nachgewiesen: ohne `--add-data` Exit 1 (`_MEI…\carlearn_studio\lexicon.de.yaml`
+fehlt), mit `--add-data` Exit 0 mit 13 Einträgen.
+
 ## Expliziter ADB-Integrationstest
 
 `LiveStudioInstrumentation` ist ein manueller, nicht interaktiver Test auf dem

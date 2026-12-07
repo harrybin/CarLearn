@@ -1,6 +1,7 @@
 """Command-line entry points for the shared local content pipeline."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -32,7 +33,25 @@ def build_parser() -> argparse.ArgumentParser:
     server = sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
     server.add_argument("--host", default="127.0.0.1", help="specific private LAN IPv4 address")
     server.add_argument("--port", type=int, default=8765)
+
+    sub.add_parser("selfcheck", help="Verify bundled resources (for example in the packaged EXE)")
     return parser
+
+
+def selfcheck() -> int:
+    from carlearn_studio.media import lexicon_entries, normalize_german
+
+    try:
+        entries = lexicon_entries()
+        sample = normalize_german("50 %")
+    except (OSError, ValueError) as error:
+        print(f"error: German pronunciation lexicon unavailable: {error}", file=sys.stderr)
+        return EXIT_FAILURE
+    if entries == 0 or sample != "50 Prozent":
+        print("error: German pronunciation lexicon is empty or not applied", file=sys.stderr)
+        return EXIT_FAILURE
+    print(json.dumps({"version": __version__, "lexiconEntries": entries}))
+    return EXIT_OK
 
 
 def report_progress(event: ProgressEvent) -> None:
@@ -62,6 +81,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (ValueError, RuntimeError, OSError) as error:
             print(f"error: {error}", file=sys.stderr)
             return EXIT_FAILURE
+    if args.command == "selfcheck":
+        return selfcheck()
     try:
         serve(args.host, args.port)
     except (ValueError, OSError) as error:

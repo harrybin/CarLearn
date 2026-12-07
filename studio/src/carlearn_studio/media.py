@@ -123,6 +123,10 @@ def _lexicon() -> dict[str, str]:
     return dict(data)
 
 
+def lexicon_entries() -> int:
+    return len(_lexicon())
+
+
 def normalize_german(text: str) -> str:
     for term, pronunciation in sorted(_lexicon().items(), key=lambda item: -len(item[0])):
         text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", pronunciation, text)
