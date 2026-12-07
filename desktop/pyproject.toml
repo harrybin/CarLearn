@@ -1,0 +1,48 @@
+[project]
+name = "carlearn-desktop"
+version = "0.1.0"
+description = "CarLearn Studio for Windows"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "carlearn-studio",
+    "pywebview>=6.1,<7",
+    "keyring>=25.6,<26",
+]
+
+[project.scripts]
+carlearn-desktop = "carlearn_desktop.app:main"
+
+[tool.uv.sources]
+carlearn-studio = { path = "../studio", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13", "pyinstaller>=6.17", "types-qrcode"]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/carlearn_desktop"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM", "PTH"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+[[tool.mypy.overrides]]
+module = ["webview", "webview.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
