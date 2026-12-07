@@ -122,7 +122,8 @@ Fingerprint-Pinning, Android-Keystore-Persistenz, Vorschau, einen echten
 idempotenten Erstellungsauftrag, Download, signierten Import und zwei wechselnde
 Media-Session-Artworks während echter Wiedergabe. Er ist kein Ersatz für einen
 visuellen Handy-/DHU-Test oder eine Prüfung der WorkManager-Benachrichtigung.
-Der echte Auftrag kann deutlich länger als eine Stunde dauern.
+Der echte Auftrag kann auf dieser CPU länger als zwei Stunden dauern; der
+explizite Live-Test wartet bis zu vier Stunden.
 
 Nach dem Start von Studio auf `127.0.0.1:8765` (separates Terminal) und dem
 APK-/Test-APK-Bau:

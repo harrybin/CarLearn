@@ -67,11 +67,11 @@ class LiveStudioInstrumentation : Instrumentation() {
                 val jobId = resumeJob ?: client.submit(url, language, "auto", submission)
                 if (resumeJob == null) check(client.submit(url, language, "auto", submission) == jobId)
                 result.putString("jobId", jobId)
-                val deadline = System.nanoTime() + TimeUnit.HOURS.toNanos(2)
+                val deadline = System.nanoTime() + TimeUnit.HOURS.toNanos(4)
                 while (true) {
                     val job = client.job(jobId)
                     check(job.status != "failed") { job.message }
-                    check(System.nanoTime() < deadline) { "Studio build exceeded two hours" }
+                    check(System.nanoTime() < deadline) { "Studio build exceeded four hours" }
                     if (job.status == "completed") {
                         check(job.packageReady)
                         break
