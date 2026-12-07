@@ -1,24 +1,24 @@
 # Security Policy
 
-## Melden von Schwachstellen
+## Reporting vulnerabilities
 
-Bitte **keine öffentlichen Issues** für Sicherheitslücken. Nutze stattdessen [GitHub Private Vulnerability Reporting](https://github.com/harrybin/CarLearn/security/advisories/new). Wir antworten innerhalb von 7 Tagen.
+Please **do not open public issues** for security vulnerabilities. Use [GitHub Private Vulnerability Reporting](https://github.com/harrybin/CarLearn/security/advisories/new) instead. We respond within 7 days.
 
-Unterstützt wird jeweils die neueste veröffentlichte Version (App und Studio).
+Only the latest released version (app and Studio) is supported.
 
-## Bedrohungsmodell (Kurzfassung)
+## Threat model (summary)
 
-| Angriffsfläche | Risiko | Gegenmaßnahme |
+| Attack surface | Risk | Mitigation |
 |---|---|---|
-| Lernpaket `.clpkg` (Datei-Import, Download von Studio) | Zip-Slip, Zip-Bomb, manipulierte Medien, Markup-Injection, Path Traversal | Pfad-Whitelist und Prüfung des kanonischen Pfads, Größen- und Anzahl-Limits beim Entpacken, SHA-256 je Datei, strenges Schema, Markup-Verbot, Staging und atomares Verschieben ([package-format.md](docs/package-format.md)); Ed25519-Signatur ab M2/M3 |
-| Gecrawlte Inhalte → KI | Prompt Injection | Inhalte als Daten abgegrenzt, Ausgabeschema strikt, Visuals nur als JSON ohne HTML/JS/SVG, erneute Validierung in der App |
-| Studio-Crawler | SSRF | Allowlist `https://learn.microsoft.com:443`, keine Credentials in URLs, Redirects erneut prüfen |
-| App ↔ Studio (LAN) | MITM, fremde Clients | TLS mit selbst-signiertem Zertifikat und **Fingerprint-Pinning** aus dem QR-Code, Pairing-Token im Android Keystore, Firewall nur für das private Profil |
-| `ArtworkProvider` (exported) | Auslesen fremder Dateien | Nur lesend; liefert ausschließlich in Manifesten gelistete Bilder eines installierten Kurses; Pfade validiert |
-| `MediaLibraryService` (exported) | Fremde Controller | Media3-Standard; Custom Commands nur Wiedergabe-bezogen, keine Datei- oder Netzwerkoperationen |
-| Netzwerk | Cleartext | `network_security_config`: kein Cleartext, nur System-CAs |
-| Backups | Datenabfluss | `allowBackup=false`, Data-Extraction-Rules schließen alles aus |
-| Supply Chain | kompromittierte Abhängigkeiten | Dependabot (Gradle, uv, Actions), CodeQL (Kotlin + Python, `security-extended`), Secret Scanning + Push Protection, uv-Lockfile, R8 |
-| Signierschlüssel | Diebstahl | Play App Signing; Upload-Key nur als Secret im Environment `play-internal`, im Workflow nach dem Build gelöscht |
+| Learning package `.clpkg` (file import, download from Studio) | Zip slip, zip bomb, tampered media, markup injection, path traversal | Path whitelist and canonical path check, size and count limits when extracting, SHA-256 per file, strict schema, markup ban, staging and atomic move ([package-format.md](docs/package-format.md)); Ed25519 signature from M2/M3 |
+| Crawled content → AI | Prompt injection | Content delimited as data, strict output schema, visuals only as JSON without HTML/JS/SVG, re-validation in the app |
+| Studio crawler | SSRF | Allowlist `https://learn.microsoft.com:443`, no credentials in URLs, redirects re-checked |
+| App ↔ Studio (LAN) | MITM, foreign clients | TLS with self-signed certificate and **fingerprint pinning** from the QR code, pairing token in the Android Keystore, firewall only for the private profile |
+| `ArtworkProvider` (exported) | Reading foreign files | Read-only; serves only images listed in the manifests of an installed course; paths validated |
+| `MediaLibraryService` (exported) | Foreign controllers | Media3 default; custom commands only playback-related, no file or network operations |
+| Network | Cleartext | `network_security_config`: no cleartext, system CAs only |
+| Backups | Data exfiltration | `allowBackup=false`, data extraction rules exclude everything |
+| Supply chain | Compromised dependencies | Dependabot (Gradle, uv, Actions), CodeQL (Kotlin + Python, `security-extended`), secret scanning + push protection, uv lockfile, R8 |
+| Signing key | Theft | Play App Signing; upload key only as a secret in the `play-internal` environment, deleted in the workflow after the build |
 
-Secrets gehören nie ins Repository oder in Logs. `.gitignore` schließt `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore.properties`, `.env` und `play-service-account.json` aus.
+Secrets never belong in the repository or in logs. `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore.properties`, `.env` and `play-service-account.json`.

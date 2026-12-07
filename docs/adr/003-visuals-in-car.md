@@ -1,22 +1,22 @@
-# ADR 003 – Visuals im Auto als wechselndes Media-Session-Artwork
+# ADR 003 – Visuals in the car as changing media session artwork
 
-- Status: Akzeptiert
-- Datum: 2026-12-06
+- Status: Accepted
+- Date: 2026-12-06
 
-## Kontext
+## Context
 
-Android Auto erlaubt Media-Apps keine frei gestalteten Bildschirme. Die Oberfläche (Browse-Liste, Now Playing) rendert Android Auto selbst. Gleichzeitig sollen Lernende passend zur gesprochenen Passage eine Visualisierung sehen. Die Fahrerablenkungsregeln (Driver Distraction Guidelines) verbieten lange Texte und komplexe Grafiken während der Fahrt.
+Android Auto does not allow media apps to have freely designed screens. Android Auto renders the UI (browse list, Now Playing) itself. At the same time, learners should see a visualization matching the spoken passage. The Driver Distraction Guidelines prohibit long texts and complex graphics while driving.
 
-## Entscheidung
+## Decision
 
-- Jede Visualisierung hat zwei Darstellungen:
-  - **Driving Visual** (`drivingImage`): quadratisch, kontrastreich (Ink `#0C0E16`, helle Schrift, blauer Akzent `#27BBED`), große Schrift, **höchstens ~6 Wörter**, keine Diagrammdetails.
-  - **Vollbild** (`image`): vollständiges Diagramm, Tabelle oder Begriffskarte – nur auf dem Handy bzw. beim Parken.
-- Im Auto wird das **Artwork der Media3-Session** beim Wechsel des aktiven Cues ausgetauscht (`MediaMetadata.artworkUri` über einen schreibgeschützten `ContentProvider`). Titel/Untertitel zeigen Kapitel und Kurs.
-- Ohne aktiven Cue zeigt das Artwork das Kurs-Cover.
+- Every visualization has two representations:
+  - **Driving visual** (`drivingImage`): square, high contrast (ink `#0C0E16`, light text, blue accent `#27BBED`), large font, **at most ~6 words**, no diagram details.
+  - **Full screen** (`image`): complete diagram, table or term card – only on the phone or when parked.
+- In the car, the **artwork of the Media3 session** is replaced when the active cue changes (`MediaMetadata.artworkUri` via a read-only `ContentProvider`). Title/subtitle show chapter and course.
+- Without an active cue, the artwork shows the course cover.
 
-## Konsequenzen
+## Consequences
 
-- Der Cue-Wechsel löst ein `replaceMediaItem` mit neuen Metadaten aus; die Audiowiedergabe wird dabei nicht unterbrochen.
-- Studio muss pro Visual beide PNGs erzeugen; das Paketformat enthält beide Pfade.
-- Volle Diagramme im Auto wären ein Review-Risiko und werden bewusst nicht angeboten.
+- The cue change triggers a `replaceMediaItem` with new metadata; audio playback is not interrupted.
+- Studio has to generate both PNGs per visual; the package format contains both paths.
+- Full diagrams in the car would be a review risk and are deliberately not offered.

@@ -1,42 +1,42 @@
-# ADR 001 – Tech-Stack für CarLearn (Android-Auto-App)
+# ADR 001 – Tech stack for CarLearn (Android Auto app)
 
-- Status: Akzeptiert
-- Datum: 2026-12-06
+- Status: Accepted
+- Date: 2026-12-06
 
-## Kontext
+## Context
 
-CarLearn ist eine Lern-App, die im Auto über Android Auto genutzt wird: Audio-Lektionen mit synchronisierten Visuals (Cues/Artwork). Präferenz des Nutzers: React oder .NET, sofern für Android Auto tragfähig; sonst entscheidet das Team.
+CarLearn is a learning app used in the car via Android Auto: audio lessons with synchronized visuals (cues/artwork). User preference: React or .NET, if viable for Android Auto; otherwise the team decides.
 
-Android Auto erlaubt Drittanbieter-Apps nur in festen Kategorien. Für CarLearn passt **Media**: Die App stellt einen `MediaLibraryService` bereit, Android Auto rendert die Oberfläche selbst. Die Car App Library (Templates) ist nur für zugelassene Kategorien (Navigation, POI, IoT, Messaging …) offen – Lern-/Quiz-Apps gehören nicht dazu.
+Android Auto only allows third-party apps in fixed categories. **Media** fits CarLearn: the app provides a `MediaLibraryService`, and Android Auto renders the UI itself. The Car App Library (templates) is only open to approved categories (navigation, POI, IoT, messaging …) – learning/quiz apps are not among them.
 
-## Optionen
+## Options
 
-1. **Natives Kotlin** + Jetpack Compose + AndroidX Media3
-2. **React Native** + nativer Kotlin-Modul für MediaBrowserService/Media3 bzw. Car App Library
-3. **.NET MAUI** + Android-Bindings für Media3/Car App Library
+1. **Native Kotlin** + Jetpack Compose + AndroidX Media3
+2. **React Native** + native Kotlin module for MediaBrowserService/Media3 or Car App Library
+3. **.NET MAUI** + Android bindings for Media3/Car App Library
 
-## Bewertung
+## Evaluation
 
-| Kriterium | Kotlin + Media3 | React Native + Kotlin-Modul | .NET MAUI + Bindings |
+| Criterion | Kotlin + Media3 | React Native + Kotlin module | .NET MAUI + bindings |
 |---|---|---|---|
-| Android-Auto-Support | Erstklassig, Media3 ist Googles Referenz | Kein offizieller Support; Auto-Kern (Service, Session, Browse-Tree, Player) muss ohnehin in Kotlin entstehen und läuft ohne JS-Runtime im Hintergrund | Keine gepflegten offiziellen Media3-/Car-App-Bindings; Eigenbindings über AndroidX-Versionen fehleranfällig |
-| Architektur | Ein Stack, eine Sprache | Zwei Runtimes + Bridge, Playback-/Cue-Zustand über Bridge synchronisieren | C# + Java/Kotlin-Interop, Debugging über Interop-Grenze |
-| CI | Gradle + GitHub Actions, schnell, Standard | Node + Metro + Gradle, mehr Toolchain | `maui-android`-Workload + Android SDK, langsame Builds |
-| Testbarkeit | JUnit für Cue-Engine, Robolectric, Media3-Test-Utils, Compose-UI-Tests, Desktop Head Unit | JS-Tests nur für UI; Auto-Kern braucht trotzdem Kotlin-Tests → doppelte Infrastruktur | xUnit für C#-Logik; Media/Auto-Teil durch Bindings kaum isoliert testbar |
-| Play-Release / Auto-Review | AAB via Gradle, `automotive_app_desc.xml`, Media-Kategorie – Googles Review-Checkliste bezieht sich genau auf diese APIs | Möglich, aber Review prüft das native Service-Verhalten im Kotlin-Modul; RN bringt nur Bundle-Größe und Startzeit | Möglich (AAB via `dotnet publish`), aber Auto-Konformität hängt an selbstgepflegten Bindings → hohes Risiko bei Review-Ablehnungen und AndroidX-Updates |
+| Android Auto support | First-class, Media3 is Google's reference | No official support; the Auto core (service, session, browse tree, player) has to be written in Kotlin anyway and runs in the background without a JS runtime | No maintained official Media3/Car App bindings; custom bindings across AndroidX versions are error-prone |
+| Architecture | One stack, one language | Two runtimes + bridge, playback/cue state synchronized over the bridge | C# + Java/Kotlin interop, debugging across the interop boundary |
+| CI | Gradle + GitHub Actions, fast, standard | Node + Metro + Gradle, more toolchain | `maui-android` workload + Android SDK, slow builds |
+| Testability | JUnit for the cue engine, Robolectric, Media3 test utils, Compose UI tests, Desktop Head Unit | JS tests only for UI; the Auto core still needs Kotlin tests → duplicate infrastructure | xUnit for C# logic; media/Auto part hardly testable in isolation because of bindings |
+| Play release / Auto review | AAB via Gradle, `automotive_app_desc.xml`, media category – Google's review checklist refers to exactly these APIs | Possible, but the review checks the native service behavior in the Kotlin module; RN only adds bundle size and startup time | Possible (AAB via `dotnet publish`), but Auto conformance depends on self-maintained bindings → high risk of review rejections and with AndroidX updates |
 
-## Entscheidung
+## Decision
 
-**React Native: verworfen. .NET MAUI: verworfen. Die App wird nativ in Kotlin mit Jetpack Compose und AndroidX Media3 entwickelt (Android-Auto-Media-App).**
+**React Native: rejected. .NET MAUI: rejected. The app is developed natively in Kotlin with Jetpack Compose and AndroidX Media3 (Android Auto media app).**
 
-In beiden Cross-Platform-Varianten müsste der Auto-relevante Kern trotzdem nativ in Kotlin entstehen; der Cross-Platform-Anteil brächte nur zusätzliche Runtime, Bridge, Toolchain und Test-Infrastruktur.
+In both cross-platform variants, the Auto-relevant core would still have to be written natively in Kotlin; the cross-platform part would only add an extra runtime, bridge, toolchain and test infrastructure.
 
-Die Content-Pipeline läuft **lokal in Python (CarLearn Studio) mit dem GitHub Copilot SDK**, siehe ADR 002. Sie erzeugt Lektionen und Cue-Pakete.
+The content pipeline runs **locally in Python (CarLearn Studio) with the GitHub Copilot SDK**, see ADR 002. It generates lessons and cue packages.
 
-## Konsequenzen
+## Consequences
 
-- Gradle-Multimodul-Projekt (App, Playback, Cue-Engine, Design-System).
-- Pipeline lokal in Python (Studio), siehe ADR 002; kein .NET-Backend, keine Server-Dienste außer dem KI-Modell über GitHub Copilot.
+- Gradle multi-module project (app, playback, cue engine, design system).
+- Pipeline runs locally in Python (Studio), see ADR 002; no .NET backend, no server services except the AI model via GitHub Copilot.
 - CI: `android-ci`, `studio-ci`, `codeql`.
-- **`.clpkg`** ist die versionierte Schnittstelle zwischen Studio und Kotlin-App.
-- iOS/CarPlay ist nicht Teil dieser Entscheidung und wird bei Bedarf in einer eigenen ADR behandelt.
+- **`.clpkg`** is the versioned interface between Studio and the Kotlin app.
+- iOS/CarPlay is not part of this decision and will be covered in a separate ADR if needed.

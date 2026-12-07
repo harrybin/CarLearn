@@ -1,62 +1,62 @@
-# ADR 005 – Lernpakete über ein Hermes-Agent-Plugin erzeugen und ausliefern
+# ADR 005 – Generate and deliver learning packages via a Hermes agent plugin
 
-- Status: Akzeptiert
-- Datum: 2026-12-07
+- Status: Accepted
+- Date: 2026-12-07
 
-## Kontext
+## Context
 
-Der Nutzer betreibt [Hermes Agent](https://github.com/NousResearch/hermes-agent) selbst (Docker auf einem Raspberry Pi, ARM64) und spricht unterwegs mit ihm (z. B. über die App AllFather). Er möchte Hermes eine Microsoft-Learn-URL schicken. Hermes soll daraus ein `.clpkg` erzeugen, das die CarLearn-App direkt herunterlädt. Es gelten weiter ADR 002 (keine fremden Server-Dienste außer dem KI-Modell über GitHub Copilot) und ADR 004 (TTS und MP3 im eigenen Code). Hermes läuft beim Nutzer und ist ausdrücklich gewünscht. Es gilt deshalb nicht als fremder Dienst.
+The user runs [Hermes Agent](https://github.com/NousResearch/hermes-agent) himself (Docker on a Raspberry Pi, ARM64) and talks to it on the go (e.g. via the AllFather app). He wants to send Hermes a Microsoft Learn URL. Hermes should generate a `.clpkg` from it that the CarLearn app downloads directly. ADR 002 (no third-party server services except the AI model via GitHub Copilot) and ADR 004 (TTS and MP3 in our own code) continue to apply. Hermes runs on the user's own hardware and is explicitly wanted. It therefore does not count as a third-party service.
 
-## Recherche (Hermes-Quellcode, `NousResearch/hermes-agent`)
+## Research (Hermes source code, `NousResearch/hermes-agent`)
 
-| Frage | Ergebnis |
+| Question | Result |
 |---|---|
-| Tools | `register(ctx)` in `__init__.py`; `ctx.register_tool(name, toolset, schema, handler, …)`. Handler sind synchron und laufen im Agent-Thread. |
-| Hintergrundjobs | Keine Job-API. Plugins starten eigene Threads. Rückmeldungen gibt es per `ctx.post_message(text)` (nur innerhalb eines Handler-Threads, an die aktuelle Unterhaltung gebunden) oder per `ctx.post_card(...)` (Capability `conversation.cards`). |
-| Skills | `ctx.register_skill(...)` bzw. ein Ordner `skills/<name>/SKILL.md` im Plugin. |
-| Modell-Anfragen | `ctx.llm.complete_structured(...)` über die Hilfsaufgabe `auxiliary.<task>`. Der Provider ist konfigurierbar (`copilot`, `copilot-acp`). |
-| Eigene HTTP-Routen | Ja. `dashboard/manifest.json` mit `api: plugin_api.py` exportiert einen FastAPI-`router`, eingehängt unter `/api/plugins/<name>/`. Die Routen liegen **hinter dem Auth-Gate des Dashboards** (gated mode, sobald nicht an Loopback gebunden wird). |
-| Auth für native Clients | Gated REST akzeptiert `Authorization: Bearer <access token>` aus `POST /auth/password-login` (Cookies) und `POST /auth/native/refresh`. AllFather nutzt denselben Weg. |
-| Datenablage | `plugins.plugin_storage.plugin_data_dir(name)` unter `$HERMES_HOME`, also im Docker-Volume `/opt/data`. Optional legt `working_directory` große Dateien (Pakete, Build-Dateien, Caches) auf ein NAS; Schlüssel und Auftragsstatus bleiben im Volume. Ein nicht verfügbares Verzeichnis führt zu `503 workdir_unavailable`, nie zu einem stillen Ausweichen. |
-| Isolation | `plugins.isolation: host` puffert Antworten (60-s-Limit). Für Downloads mehrerer hundert MB braucht das Plugin `in_process`. |
-| Installation im Docker | Plugin-Ordner nach `/opt/data/plugins/<name>/`, dann `hermes plugins enable <name>`. Das Image ist versiegelt (eigene Python-3.14-venv ohne pip), läuft als UID 10000 und verwendet `HOME=/opt/data`. |
+| Tools | `register(ctx)` in `__init__.py`; `ctx.register_tool(name, toolset, schema, handler, …)`. Handlers are synchronous and run in the agent thread. |
+| Background jobs | No job API. Plugins start their own threads. Feedback is posted via `ctx.post_message(text)` (only within a handler thread, bound to the current conversation) or via `ctx.post_card(...)` (capability `conversation.cards`). |
+| Skills | `ctx.register_skill(...)` or a folder `skills/<name>/SKILL.md` in the plugin. |
+| Model requests | `ctx.llm.complete_structured(...)` via the auxiliary task `auxiliary.<task>`. The provider is configurable (`copilot`, `copilot-acp`). |
+| Custom HTTP routes | Yes. `dashboard/manifest.json` with `api: plugin_api.py` exports a FastAPI `router`, mounted under `/api/plugins/<name>/`. The routes sit **behind the dashboard's auth gate** (gated mode as soon as it is not bound to loopback). |
+| Auth for native clients | Gated REST accepts `Authorization: Bearer <access token>` from `POST /auth/password-login` (cookies) and `POST /auth/native/refresh`. AllFather uses the same path. |
+| Data storage | `plugins.plugin_storage.plugin_data_dir(name)` under `$HERMES_HOME`, i.e. in the Docker volume `/opt/data`. Optionally, `working_directory` puts large files (packages, build files, caches) on a NAS; keys and job status stay in the volume. An unavailable directory leads to `503 workdir_unavailable`, never to a silent fallback. |
+| Isolation | `plugins.isolation: host` buffers responses (60 s limit). For downloads of several hundred MB, the plugin needs `in_process`. |
+| Installation in Docker | Plugin folder to `/opt/data/plugins/<name>/`, then `hermes plugins enable <name>`. The image is sealed (its own Python 3.14 venv without pip), runs as UID 10000 and uses `HOME=/opt/data`. |
 
-## Entscheidung
+## Decision
 
 1. **Plugin `carlearn`** (`hermes-plugin/`):
-   - Tools `carlearn_create_package`, `carlearn_job_status`, `carlearn_list_packages` und `carlearn_delete_package`.
-   - Ein Skill, der dem Modell die Sprachrückfrage vorschreibt.
-   - Builds laufen in einem Hintergrund-Thread. Fortschritt und Abschluss meldet das Plugin per `post_message` bzw. `post_card`.
-2. **Pipeline bleibt CarLearn Studio.** Das Plugin enthält keine eigene Pipeline-Logik. Es startet `carlearn_studio.pipeline.build_package` als **Subprozess** in einer eigenen uv-venv mit Python 3.12 auf dem Volume. Die Hermes-venv ist versiegelt und nutzt Python 3.14; sherpa-onnx ist auf 1.12.40 gepinnt, lameenc liefert ARM64-Wheels. Der Subprozess erhält nur eine minimale Umgebung und nicht alle Hermes-Secrets. Das Protokoll ist JSON-Lines über stdout/stdin (`core/runner.py`).
-3. **Signatur:** Das Plugin signiert jedes Paket neu mit einem eigenen Ed25519-Schlüssel (`keys/signing-ed25519.pem` im Plugin-Datenordner). Die App pinnt dessen Fingerprint beim ersten Verbinden (TOFU) und prüft jedes Paket vor dem Import. Ändert sich der Schlüssel, warnt die App und fragt nach.
-4. **Auslieferung:** Authentifizierte Dashboard-Routen unter `/api/plugins/carlearn/`:
+   - Tools `carlearn_create_package`, `carlearn_job_status`, `carlearn_list_packages` and `carlearn_delete_package`.
+   - A skill that requires the model to ask about the language.
+   - Builds run in a background thread. The plugin reports progress and completion via `post_message` or `post_card`.
+2. **The pipeline remains CarLearn Studio.** The plugin contains no pipeline logic of its own. It starts `carlearn_studio.pipeline.build_package` as a **subprocess** in its own uv venv with Python 3.12 on the volume. The Hermes venv is sealed and uses Python 3.14; sherpa-onnx is pinned to 1.12.40, lameenc provides ARM64 wheels. The subprocess only gets a minimal environment and not all Hermes secrets. The protocol is JSON Lines over stdout/stdin (`core/runner.py`).
+3. **Signature:** the plugin re-signs every package with its own Ed25519 key (`keys/signing-ed25519.pem` in the plugin data folder). The app pins its fingerprint on first connect (TOFU) and verifies every package before import. If the key changes, the app warns and asks.
+4. **Delivery:** authenticated dashboard routes under `/api/plugins/carlearn/`:
    - `info`, `signing-key`;
-   - `packages`, `packages/{id}`, `packages/{id}/download` (Stream, Header `X-Content-SHA256`);
+   - `packages`, `packages/{id}`, `packages/{id}/download` (stream, header `X-Content-SHA256`);
    - `jobs` (GET/POST), `jobs/{id}` (GET/DELETE).
 
-   Die App meldet sich wie AllFather an: Passwort-Login, danach Bearer und Native Refresh. Tokens und Passwort liegen AES-GCM-verschlüsselt mit einem Android-Keystore-Schlüssel. Es gibt keinen eigenen Port und keinen zweiten Login-Mechanismus.
-5. **Transport:** Die App erlaubt nur HTTPS. Klartext ist app-weit gesperrt. Empfohlen ist `tailscale serve` vor dem Dashboard. Das funktioniert unterwegs und im LAN, sofern Tailscale auf dem Handy aktiv ist.
-6. **KI-Modell, konfigurierbar über `model_backend`:**
-   - `copilot-sdk` (Standard): Studio nutzt das GitHub Copilot SDK. Das SDK lädt die passende Copilot-CLI-Runtime (`linux-arm64`) von den GitHub-Releases, prüft die SHA-256 und legt sie unter `/opt/data/.cache` ab. Das Token ist das Hermes-Secret `CARLEARN_COPILOT_TOKEN` und gehört **nicht** ins Image. Das Plugin reicht es als `COPILOT_GITHUB_TOKEN` nur an den Studio-Prozess weiter.
-   - `hermes`: Studio stellt Modell-Anfragen über eine stdin/stdout-Bridge an `ctx.llm`. Das Plugin verwirft jede Antwort, deren Provider nicht `copilot`/`copilot-acp` ist. **Offen:** `build_package` hat noch keinen `llm=`-Parameter. Bis Studio ihn anbietet, meldet der Runner eine klare Fehlermeldung.
-7. **Sicherheit:**
-   - Quell-Allowlist mit Standard `learn.microsoft.com`: nur https, Port 443, keine Credentials, keine IP-Literale. Das schützt gegen SSRF.
-   - Paket-IDs sind 32 Hex-Zeichen, das verhindert Pfad-Traversal.
-   - Größen-, Anzahl- und Quota-Limits; die ältesten Pakete werden zuerst gelöscht.
-   - Zeitlimit pro Build.
-   - Tokens werden in Logs und Fehlermeldungen maskiert.
+   The app signs in like AllFather: password login, then bearer and native refresh. Tokens and password are stored AES-GCM-encrypted with an Android Keystore key. There is no separate port and no second login mechanism.
+5. **Transport:** the app only allows HTTPS. Cleartext is blocked app-wide. `tailscale serve` in front of the dashboard is recommended. This works on the go and on the LAN, as long as Tailscale is active on the phone.
+6. **AI model, configurable via `model_backend`:**
+   - `copilot-sdk` (default): Studio uses the GitHub Copilot SDK. The SDK downloads the matching Copilot CLI runtime (`linux-arm64`) from the GitHub releases, verifies the SHA-256 and stores it under `/opt/data/.cache`. The token is the Hermes secret `CARLEARN_COPILOT_TOKEN` and does **not** belong in the image. The plugin passes it as `COPILOT_GITHUB_TOKEN` only to the Studio process.
+   - `hermes`: Studio makes model requests via a stdin/stdout bridge to `ctx.llm`. The plugin discards every response whose provider is not `copilot`/`copilot-acp`. **Open:** `build_package` does not yet have an `llm=` parameter. Until Studio offers it, the runner reports a clear error message.
+7. **Security:**
+   - Source allowlist with default `learn.microsoft.com`: https only, port 443, no credentials, no IP literals. This protects against SSRF.
+   - Package IDs are 32 hex characters, which prevents path traversal.
+   - Size, count and quota limits; the oldest packages are deleted first.
+   - Time limit per build.
+   - Tokens are masked in logs and error messages.
 
-## Alternativen
+## Alternatives
 
-| Option | Warum nicht |
+| Option | Why not |
 |---|---|
-| Eigener HTTP-Server im Plugin (zweiter Port) | Eigene Auth nötig, zusätzlich exponierter Port, umgeht das Auth-Gate von Hermes |
-| Pakete per Messenger/Datei-Anhang schicken | Größenlimits; ein `.clpkg` gelangt nicht in den sicheren Import der App |
-| Pipeline in die Hermes-venv installieren | Die venv ist versiegelt (Python 3.14, kein pip); sherpa-onnx 1.12.40 hat dafür keine Wheels |
-| Copilot CLI per npm ins Image | Das Image ist schreibgeschützt; das SDK bringt einen geprüften Runtime-Download mit |
+| Separate HTTP server in the plugin (second port) | Requires its own auth, an additional exposed port, bypasses Hermes's auth gate |
+| Send packages via messenger/file attachment | Size limits; a `.clpkg` does not reach the app's secure import |
+| Install the pipeline into the Hermes venv | The venv is sealed (Python 3.14, no pip); sherpa-onnx 1.12.40 has no wheels for it |
+| Copilot CLI via npm into the image | The image is read-only; the SDK includes a verified runtime download |
 
-## Konsequenzen
+## Consequences
 
-- Das Dashboard muss mit Auth-Provider (Basic Auth) auf einer Nicht-Loopback-Adresse laufen. Die App erreicht es nur über HTTPS (Tailscale).
-- Neue Hermes-Versionen können die Plugin-API ändern. Die Hermes-Aufrufe sind deshalb in `carlearn/__init__.py` und `dashboard/plugin_api.py` gekapselt. Der Kern (`carlearn/core`) ist Hermes-frei und vollständig getestet.
-- Der erste Build dauert länger: Er lädt Copilot-Runtime und Piper-Stimme (je ca. 100 MB) auf das Volume.
+- The dashboard must run with an auth provider (Basic Auth) on a non-loopback address. The app reaches it only via HTTPS (Tailscale).
+- New Hermes versions may change the plugin API. The Hermes calls are therefore encapsulated in `carlearn/__init__.py` and `dashboard/plugin_api.py`. The core (`carlearn/core`) is Hermes-free and fully tested.
+- The first build takes longer: it downloads the Copilot runtime and the Piper voice (approx. 100 MB each) to the volume.

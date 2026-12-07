@@ -1,57 +1,57 @@
-# ADR 005 - CarLearn Studio als Windows-PC-App
+# ADR 005 - CarLearn Studio as a Windows PC app
 
-- Status: Akzeptiert
-- Datum: 2026-12-07
+- Status: Accepted
+- Date: 2026-12-07
 
-## Kontext
+## Context
 
-Android ist der Offline-Player, das Hermes-Plugin die Agent-Integration auf dem
-Raspberry Pi. Die CPU-intensive Kurserzeugung braucht eine bedienbare PC-App:
-Ein Pi-Test erreichte nach 90 Minuten erst 64 Prozent. Die bestehende Python-Pipeline
-muss unverändert wiederverwendbar bleiben. React ist ein bevorzugter UI-Stack.
+Android is the offline player, the Hermes plugin the agent integration on the
+Raspberry Pi. The CPU-intensive course generation needs a usable PC app:
+a Pi test reached only 64 percent after 90 minutes. The existing Python pipeline
+must remain reusable unchanged. React is a preferred UI stack.
 
-## Entscheidung
+## Decision
 
-`desktop/` enthält React/TypeScript in **pywebview mit Windows WebView2**.
-Die gebündelten, vertrauenswürdigen UI-Dateien sprechen über die pywebview-Bridge
-direkt mit Python. Keine UI-HTTP-API, kein zusätzlicher Backend-Dienst, kein
-.NET-Projekt und keine Node-Laufzeit in der ausgelieferten App. WebView2 nutzt
-intern die Windows-Interop von pywebview; dies ist keine .NET-Anwendungsarchitektur.
+`desktop/` contains React/TypeScript in **pywebview with Windows WebView2**.
+The bundled, trusted UI files talk to Python directly via the pywebview bridge.
+No UI HTTP API, no additional backend service, no
+.NET project and no Node runtime in the shipped app. WebView2 internally uses
+pywebview's Windows interop; this is not a .NET application architecture.
 
-Ein separater Python-Worker ruft `carlearn_studio.pipeline.build_package` auf.
-Fortschritt kommt als JSON-Zeilen, Abbruch über eine auftragsspezifische
-`cancel.request`-Datei und ein Cancellation-Event. Kein blockierender stdin-Leser:
-Dieser blockierte im Windows-Test das Laden nativer NumPy-Bibliotheken.
-Die bestehenden validierten Kapitelentwürfe bleiben im Studio-Cache. Nach einem
-Neustart können dieselbe URL und Sprache erneut gestartet werden. Ein abgebrochener
-Auftrag wird nie als fertiges Paket angeboten.
+A separate Python worker calls `carlearn_studio.pipeline.build_package`.
+Progress arrives as JSON lines; cancellation uses a job-specific
+`cancel.request` file and a cancellation event. No blocking stdin reader:
+in the Windows test, it blocked loading native NumPy libraries.
+The existing validated chapter drafts remain in the Studio cache. After a
+restart, the same URL and language can be started again. A cancelled
+job is never offered as a finished package.
 
-Ein optionaler Token liegt ausschließlich im Windows Credential Manager.
-Der Worker liest ihn selbst und setzt ihn nur in seiner Prozessumgebung für das
-Copilot SDK. Alternativ wird die vorhandene Copilot-CLI-Anmeldung verwendet.
-Die UI kann gespeicherte Secrets weder abfragen noch zurücklesen.
+An optional token is stored exclusively in the Windows Credential Manager.
+The worker reads it itself and sets it only in its own process environment for the
+Copilot SDK. Alternatively, the existing Copilot CLI sign-in is used.
+The UI can neither query nor read back stored secrets.
 
-Nur nach explizitem Start der Kopplung bindet die App die vorhandene authentifizierte
-HTTPS-API an eine konkrete private IPv4-Adresse. Zertifikat-Pinning, einmaliges
-QR-Pairing und signierte Pakete bleiben unverändert. Ein Desktop-Adapter ergänzt
-eine authentifizierte Bibliotheksliste, ohne die parallele Studio-Entwicklung zu ändern.
+Only after pairing is explicitly started does the app bind the existing authenticated
+HTTPS API to a specific private IPv4 address. Certificate pinning, one-time
+QR pairing and signed packages remain unchanged. A desktop adapter adds
+an authenticated library list without changing the parallel Studio development.
 
-## Alternativen
+## Alternatives
 
-- Tauri + Python-Sidecar: zusätzliche Rust-Toolchain und zwei Prozess-/IPC-Systeme,
-  ohne Nutzen für die bereits vollständig vorhandene Python-Pipeline.
-- Electron: unnötig zweite Chromium-/Node-Laufzeit auf Windows.
-- Native Python-Widgets: weniger passend zur gewünschten React-Oberfläche.
-- .NET: zusätzlicher Stack und Python-Interop statt direkter Bibliotheksnutzung.
+- Tauri + Python sidecar: additional Rust toolchain and two process/IPC systems,
+  with no benefit for the Python pipeline, which already exists in full.
+- Electron: an unnecessary second Chromium/Node runtime on Windows.
+- Native Python widgets: less suited to the desired React UI.
+- .NET: additional stack and Python interop instead of direct library use.
 
-## Konsequenzen
+## Consequences
 
-- PyInstaller-One-Directory als portables Windows-ZIP, mit Python und nativen
-  Bibliotheken; WebView2 Runtime ist Voraussetzung. Keine Administration nötig.
-- Frontend-Build braucht Node, der Nutzer nicht. Keine CDN-Skripte, kein Remote-UI,
-  kein HTML aus Kursen. React escaped Inhalte; CSP sperrt Netzwerk und Navigation.
-- Download der verifizierten Piper-Stimmen beim ersten Erzeugen wie im Studio.
-  Keine TTS-Cloud. CLI und Desktop teilen die Implementierung, aber standardmäßig
-  nicht die privaten Datenordner oder Signierschlüssel.
-- Der Worker kann bei erzwungenem Schließen beendet werden; unfertige Aufträge
-  bleiben fortsetzbar, bereits fertig erzeugte Pakete bleiben erhalten.
+- PyInstaller one-directory build as a portable Windows ZIP, with Python and native
+  libraries; WebView2 Runtime is a prerequisite. No admin rights required.
+- The frontend build needs Node, the user does not. No CDN scripts, no remote UI,
+  no HTML from courses. React escapes content; CSP blocks network and navigation.
+- Verified Piper voices are downloaded on first generation, as in Studio.
+  No cloud TTS. CLI and desktop share the implementation, but by default
+  not the private data folders or signing keys.
+- The worker may be terminated on forced close; unfinished jobs
+  remain resumable, packages that were already fully generated are preserved.

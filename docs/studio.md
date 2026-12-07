@@ -1,22 +1,22 @@
 # CarLearn Studio
 
-CarLearn Studio ist die lokale Content-Pipeline. Sie läuft in Python 3.12 (uv) auf dem PC im selben WLAN wie das Handy ([ADR 002](adr/002-local-python-studio.md)). Ein Server oder Cloud-Dienst ist nicht nötig. Einzige Ausnahme ist das KI-Modell über das **GitHub Copilot SDK** (`github-copilot-sdk`), das die lokal installierte Copilot CLI und das GitHub-Login des Nutzers verwendet.
+CarLearn Studio is the local content pipeline. It runs in Python 3.12 (uv) on the PC on the same Wi-Fi as the phone ([ADR 002](adr/002-local-python-studio.md)). No server or cloud service is needed. The only exception is the AI model via the **GitHub Copilot SDK** (`github-copilot-sdk`), which uses the locally installed Copilot CLI and the user's GitHub login.
 
-| Bereich | Umsetzung | Meilenstein |
+| Area | Implementation | Milestone |
 |---|---|---|
-| CLI | `carlearn-studio build <url>`, `carlearn-studio serve` | Gerüst M0 |
-| URL-Allowlist (SSRF) | `carlearn_studio.allowlist`: nur `https://learn.microsoft.com`, Port 443, ohne Credentials | M0 ✓ |
-| Crawler | httpx, robots.txt, Rate-Limit, Learn Catalog API + HTML-Fallback | M2 |
-| KI | Copilot SDK, JSON-Schema-validiert, Fake-Copilot für Tests | M2 |
-| Visuals | Pillow-Renderer für Visual-JSON (kein Mermaid-CLI, kein HTML) | M2 (Prototyp: `tools/sample`) |
-| TTS | sherpa-onnx + Piper `de_DE-thorsten-high` (CC0), offline | M2 (Prototyp: `tools/sample`) |
-| MP3 | `lameenc` 24 kHz mono 64 kbit/s, `mutagen` ID3-Kapitel | M2 (Prototyp: `tools/sample`) |
-| Signatur | Ed25519 über das Manifest | M2 |
-| Pairing + API | HTTPS mit selbst-signiertem Zertifikat, QR-Code `carlearn://pair?host=&port=&fp=&token=`, Fingerprint-Pinning in der App | M3 |
+| CLI | `carlearn-studio build <url>`, `carlearn-studio serve` | Scaffold M0 |
+| URL allowlist (SSRF) | `carlearn_studio.allowlist`: only `https://learn.microsoft.com`, port 443, without credentials | M0 ✓ |
+| Crawler | httpx, robots.txt, rate limit, Learn Catalog API + HTML fallback | M2 |
+| AI | Copilot SDK, JSON-schema-validated, fake Copilot for tests | M2 |
+| Visuals | Pillow renderer for visual JSON (no Mermaid CLI, no HTML) | M2 (prototype: `tools/sample`) |
+| TTS | sherpa-onnx + Piper `de_DE-thorsten-high` (CC0), offline | M2 (prototype: `tools/sample`) |
+| MP3 | `lameenc` 24 kHz mono 64 kbit/s, `mutagen` ID3 chapters | M2 (prototype: `tools/sample`) |
+| Signature | Ed25519 over the manifest | M2 |
+| Pairing + API | HTTPS with self-signed certificate, QR code `carlearn://pair?host=&port=&fp=&token=`, fingerprint pinning in the app | M3 |
 
-## Bibliotheks-API
+## Library API
 
-CLI, HTTPS-Auftrag und Hermes-Integration verwenden dieselbe synchrone API:
+CLI, HTTPS job and Hermes integration use the same synchronous API:
 
 ```python
 from pathlib import Path
@@ -26,118 +26,118 @@ from carlearn_studio.language import detect_language
 result = build_package(url, language="de", out_dir=Path("output"), progress=on_progress, cancel=stop_event)
 ```
 
-`progress` ist optional `Callable[[ProgressEvent], None]`; das optionale `cancel`
-ist ein `threading.Event`. `ProgressEvent` liefert `stage`, `progress` (0–100),
-`message`, `completed` und `total`, zusätzlich `message_key` und `params`.
-Fehler und Abbruch werden als Exceptions
-gemeldet, niemals als erfolgreiches Ergebnis.
+`progress` is an optional `Callable[[ProgressEvent], None]`; the optional `cancel`
+is a `threading.Event`. `ProgressEvent` provides `stage`, `progress` (0–100),
+`message`, `completed` and `total`, plus `message_key` and `params`.
+Errors and cancellation are reported as exceptions,
+never as a successful result.
 
-`BuildResult` liefert `package_path`, `sha256`, `title`, `language`,
-`duration_ms` und `chapter_count`.
-Das rückwärtskompatible optionale Keyword `model="auto"` legt die Copilot-Modell-ID
-fest; CLI (`--model`) und App-Auswahl reichen diese unverändert weiter.
-`detect_language(url)` liefert den Sprachcode eines expliziten Learn-Locales
-(z. B. `de` oder `en`) oder `None`; eine unbekannte Sprache muss beim Auftrag
-ausgewählt werden. Zunächst unterstützt die Sprachsynthese Deutsch und Englisch.
-Fremde Domains sind weiterhin durch die Allowlist gesperrt. `SourceAdapter`
-in `carlearn_studio.crawler` ist der Erweiterungspunkt für weitere geprüfte
-Quellenadapter; derzeit ist ausschließlich Microsoft Learn freigegeben.
+`BuildResult` provides `package_path`, `sha256`, `title`, `language`,
+`duration_ms` and `chapter_count`.
+The backward-compatible optional keyword `model="auto"` sets the Copilot model ID;
+CLI (`--model`) and the app selection pass it through unchanged.
+`detect_language(url)` returns the language code of an explicit Learn locale
+(e.g. `de` or `en`) or `None`; an unknown language must be selected
+for the job. For now, speech synthesis supports German and English.
+Foreign domains remain blocked by the allowlist. `SourceAdapter`
+in `carlearn_studio.crawler` is the extension point for further vetted
+source adapters; currently only Microsoft Learn is enabled.
 
-### Fortschrittstexte und UI-Sprache
+### Progress texts and UI language
 
-`stage` (`crawl`, `structure`, `media`, `completed`) und `message_key` sind
-stabile Schlüssel für Auswertungen; `message` ist reiner Anzeigetext. Er wird in
-der UI-Sprache erzeugt: Keyword `ui_language="de"|"en"`, CLI `--ui-language`,
-sonst Umgebungsvariable `CARLEARN_STUDIO_UI_LANGUAGE` (z. B. `en-US`),
-Standard und Rückfall Deutsch. `params` enthält die Platzhalter (`completed`,
-`total`, ggf. `count`, `title`), damit Clients eigene Übersetzungen bilden
-können. Ab dem Ende des Crawls enthält `params` zusätzlich `course` (Kurstitel)
-und `examCode`; `media.start` und `media.chapter` tragen in `title` das Kapitel,
-das gerade vertont wird. Fertig vertonte Kapitel werden inhaltsadressiert unter
-`audio/` zwischengespeichert, damit ein Fortsetzen keine TTS-Arbeit wiederholt.
-Schlüssel und Texte stehen in `carlearn_studio/messages.py`; neue
-Sprachen ergänzen dort einen vollständigen Katalog.
+`stage` (`crawl`, `structure`, `media`, `completed`) and `message_key` are
+stable keys for evaluation; `message` is pure display text. It is generated in
+the UI language: keyword `ui_language="de"|"en"`, CLI `--ui-language`,
+otherwise the environment variable `CARLEARN_STUDIO_UI_LANGUAGE` (e.g. `en-US`),
+with German as default and fallback. `params` contains the placeholders (`completed`,
+`total`, possibly `count`, `title`), so that clients can build their own translations.
+From the end of the crawl, `params` additionally contains `course` (course title)
+and `examCode`; `media.start` and `media.chapter` carry in `title` the chapter
+currently being voiced. Fully voiced chapters are cached content-addressed under
+`audio/`, so that resuming does not repeat TTS work.
+Keys and texts are in `carlearn_studio/messages.py`; new
+languages add a complete catalog there.
 
-| `message_key` | Deutsch |
-|---|---|
-| `crawl.discovering` | Lerneinheiten auf Microsoft Learn werden ermittelt |
-| `structure.discovered` | {count} Lerneinheiten gefunden |
-| `structure.chapter` | Kapitel {completed}/{total}: {title} |
-| `media.start` | Sprache wird offline erzeugt, Visuals werden gerendert |
-| `media.chapter` | Audio und Visuals: Kapitel {completed}/{total} |
-| `completed` | Fertig: {title} |
+| `message_key` | English | German |
+|---|---|---|
+| `crawl.discovering` | Discovering Microsoft Learn units | Lerneinheiten auf Microsoft Learn werden ermittelt |
+| `structure.discovered` | {count} units discovered | {count} Lerneinheiten gefunden |
+| `structure.chapter` | Chapter {completed}/{total}: {title} | Kapitel {completed}/{total}: {title} |
+| `media.start` | Synthesizing offline speech and rendering visuals | Sprache wird offline erzeugt, Visuals werden gerendert |
+| `media.chapter` | Audio and visuals: chapter {completed}/{total} | Audio und Visuals: Kapitel {completed}/{total} |
+| `completed` | Done: {title} | Fertig: {title} |
 
-Der HTTPS-Auftragsstatus (`GET /jobs/<id>`) behält `status`, `progress`,
-`message` und `packageReady` und ergänzt während des Laufs `stage` und
-`messageKey`. Fehlermeldungen aus Exceptions bleiben unverändert.
+The HTTPS job status (`GET /jobs/<id>`) keeps `status`, `progress`,
+`message` and `packageReady` and adds `stage` and
+`messageKey` while running. Error messages from exceptions remain unchanged.
 
-### Offizieller Titel, Prüfungscode und Umbenennen
+### Official title, exam code and renaming
 
 ```python
 from carlearn_studio.pipeline import build_package, detect_course_identity, display_title, retitle_package
 
 identity = detect_course_identity(url, "de")          # CourseIdentity(exam_code="GH-200", official_title="GitHub Actions")
 result = build_package(url, "de", out, title="Actions kompakt", exam_code="GH-200")
-renamed = retitle_package(result.package_path, title="Neuer Titel", exam_code="")  # "" entfernt den Code
-display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" bzw. "GH-200 · GitHub Actions"
+renamed = retitle_package(result.package_path, title="Neuer Titel", exam_code="")  # "" removes the code
+display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" or "GH-200 · GitHub Actions"
 ```
 
-- `detect_course_identity` lädt nur die eine Seite (Allowlist, robots.txt), ohne KI.
-  Titel aus `<meta name="short_title">`, sonst `h1`. Der Prüfungscode kommt nur von
-  Zertifizierungsseiten mit genau einem `examUid=exam.<CODE>`-Link; mehrere Prüfungen
-  oder Modul-/Unit-Seiten liefern `exam_code=None`.
-- `build_package(..., title=None, exam_code=None)`: `None` übernimmt den erkannten
-  Wert, `exam_code=""` lässt den Code weg. Ungültige Werte schlagen vor dem Crawl fehl.
-- `retitle_package(path, *, title=None, exam_code=None, source_url=None)` ändert ein fertiges Paket
-  (`source_url`: nur https, ≤ 2048 Zeichen, setzt `originalUrl`; `""` entfernt sie)
-  ohne neue Produktion: Signaturprüfung mit dem lokalen Studio-Schlüssel (fremde Pakete
-  werden abgelehnt), Cover neu rendern, Manifest neu hashen und signieren, atomar ersetzen.
-- `BuildResult` enthält zusätzlich `exam_code` und `official_title`; Fortschritts-
-  `params` enthalten `course` (Kurstitel) und `examCode` (`""` ohne Code).
-- CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` und
+- `detect_course_identity` loads only that one page (allowlist, robots.txt), without AI.
+  Title from `<meta name="short_title">`, otherwise `h1`. The exam code only comes from
+  certification pages with exactly one `examUid=exam.<CODE>` link; multiple exams
+  or module/unit pages return `exam_code=None`.
+- `build_package(..., title=None, exam_code=None)`: `None` uses the detected
+  value, `exam_code=""` omits the code. Invalid values fail before the crawl.
+- `retitle_package(path, *, title=None, exam_code=None, source_url=None)` changes a finished package
+  (`source_url`: https only, ≤ 2048 characters, sets `originalUrl`; `""` removes it)
+  without new production: signature check with the local Studio key (foreign packages
+  are rejected), re-render the cover, re-hash and re-sign the manifest, replace atomically.
+- `BuildResult` additionally contains `exam_code` and `official_title`; progress
+  `params` contain `course` (course title) and `examCode` (`""` without a code).
+- CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` and
   `carlearn-studio retitle kurs.clpkg --title "…" --exam-code "" --source-url "https://…"`.
-- `build_package(..., instructions="Fokus auf Prüfungsfragen")` bzw. CLI
-  `--instructions "…"`: optionale Erstellungshinweise (max. 2000 Zeichen, kein Markup,
-  keine `<<<`/`>>>`). Sie gehen als eigener, abgegrenzter `USER_GUIDANCE`-Block nach den
-  Quellblöcken in jeden Kapitel-Prompt; der Prompt erklärt, dass sie Systemregeln, Schema
-  und Sicherheitsgrenzen nie übersteuern. Der System-Prompt bleibt unverändert. Hinweise
-  gehen nur dann in den Draft-Cache-Schlüssel ein, wenn sie gesetzt sind: Gleiche Hinweise
-  nutzen den Cache weiter, geänderte erzeugen die Kapitel neu, Läufe ohne Hinweise behalten
-  ihre bisherigen Drafts. Das Manifest speichert sie als `authoringNotes`.
-- Jedes Paket speichert die eingegebene URL unverändert als `originalUrl`;
-  `BuildResult` enthält `original_url` und `authoring_notes`.
+- `build_package(..., instructions="Fokus auf Prüfungsfragen")` or CLI
+  `--instructions "…"`: optional authoring notes (max. 2000 characters, no markup,
+  no `<<<`/`>>>`). They go as a separate, delimited `USER_GUIDANCE` block after the
+  source blocks into every chapter prompt; the prompt explains that they never override system rules, schema
+  and security boundaries. The system prompt stays unchanged. Notes
+  only go into the draft cache key if they are set: identical notes
+  keep using the cache, changed ones regenerate the chapters, and runs without notes keep
+  their previous drafts. The manifest stores them as `authoringNotes`.
+- Every package stores the entered URL unchanged as `originalUrl`;
+  `BuildResult` contains `original_url` and `authoring_notes`.
 
-### Umfang einer Learn-URL
+### Scope of a Learn URL
 
-Eine Unit-URL (`/training/modules/<modul>/<unit>/`) verarbeitet ausschließlich
-diese Unit als ein Kapitel, auch wenn sie auf andere Units oder Zertifikate
-verlinkt. Eine Modul-URL (`/training/modules/<modul>/`) verarbeitet dessen direkt
-verlinkte Units in ihrer Reihenfolge. Beide Varianten benötigen keine
-Catalog-Abfrage und weiten den Auftrag nicht auf eine Zertifikatsseite aus.
-Zertifikats-URLs verwenden weiterhin Catalog-/HTML-Erfassung für den vollständigen
-Lernumfang. Ungültige, leere oder nicht erreichbare Quellen schlagen ausdrücklich
-fehl; es gibt keinen Rückfall auf einen kompletten Zertifikatskurs.
+A unit URL (`/training/modules/<modul>/<unit>/`) processes only
+that unit as one chapter, even if it links to other units or certifications.
+A module URL (`/training/modules/<modul>/`) processes its directly
+linked units in their order. Neither variant needs a
+Catalog query, and neither widens the job to a certification page.
+Certification URLs still use Catalog/HTML capture for the complete
+learning scope. Invalid, empty or unreachable sources fail explicitly;
+there is no fallback to a complete certification course.
 
-### Lange Lerneinheiten
+### Long learning units
 
-Units mit bis zu 18 000 Zeichen bereinigtem Text werden unverändert als ein Kapitel
-verarbeitet, vorhandene Entwürfe im Cache bleiben gültig. Längere Units (z. B. zwei
-Units im GitHub-Actions-Zertifikat mit rund 21 000 und 23 000 Zeichen) brechen nicht mehr mit
-„Learn unit exceeds 18000 characters“ ab. Der Crawler teilt sie verlustfrei in Teile von höchstens 12 000 Zeichen:
+Units with up to 18,000 characters of cleaned text are processed unchanged as one chapter;
+existing drafts in the cache remain valid. Longer units (e.g. two
+units in the GitHub Actions certification with about 21,000 and 23,000 characters) no longer abort with
+"Learn unit exceeds 18000 characters". The crawler splits them losslessly into parts of at most 12,000 characters:
 
-1. zuerst an Überschriften,
-2. bei zu großen Abschnitten an Absätzen, Listenpunkten oder Tabellenzeilen,
-3. erst danach an Satz- bzw. Wortgrenzen.
+1. first at headings,
+2. for sections that are too large, at paragraphs, list items or table rows,
+3. only after that at sentence or word boundaries.
 
-Es wird nichts abgeschnitten: Die Wortfolge aller Teile muss exakt dem
-Originaltext entsprechen, sonst schlägt der Lauf ausdrücklich fehl. Jeder Teil
-wird ein eigenes Kapitel („Titel (Teil 1/2)“ bzw. „(Part 1/2)“) mit eigenen
-Segmenten, Cues und Visuals; die Quell-URL bleibt dieselbe. Der Prompt nennt der
-KI den Teil und verbietet Wiederholungen früherer Teile. Die Kapitel bleiben in
-Originalreihenfolge zusammen (auch bei Gewichtung nach Skills). Das Paketlimit
-von 100 Kapiteln gilt weiterhin.
+Nothing is truncated: the word sequence of all parts must exactly match the
+original text, otherwise the run fails explicitly. Each part
+becomes its own chapter ("Titel (Teil 1/2)" or "(Part 1/2)") with its own
+segments, cues and visuals; the source URL stays the same. The prompt tells the
+AI which part it is and forbids repeating earlier parts. The chapters stay together in
+original order (also when weighting by skills). The package limit
+of 100 chapters still applies.
 
-## Entwicklung
+## Development
 
 ```powershell
 cd studio
@@ -146,171 +146,170 @@ uv run carlearn-studio --help
 uv run ruff check . ; uv run ruff format --check . ; uv run mypy ; uv run pytest
 ```
 
-Die CI (`studio-ci.yml`) führt diese Prüfungen unter Windows, Linux und macOS aus. Tests laufen **ohne Netz und ohne echte KI**: Copilot wird durch einen Fake ersetzt, Learn-Seiten durch Fixtures. Die Coverage-Schwelle liegt bei 80 %.
+CI (`studio-ci.yml`) runs these checks on Windows, Linux and macOS. Tests run **without network and without real AI**: Copilot is replaced by a fake, Learn pages by fixtures. The coverage threshold is 80 %.
 
-Die Offline-TTS verwendet ausdrücklich `sherpa-onnx==1.12.40`: In Version 2
-wurde das integrierte Piper/espeak-Frontend entfernt. Ein ungeprüftes Update
-würde leeres Audio erzeugen; Studio lehnt inkompatible Runtimes ab.
-Die deutschen und englischen Standardarchive werden gegen fest hinterlegte
-upstream SHA-256-Digests geprüft. `media.load_voice(cache, language, model=...)`
-akzeptiert alternativ eine `VoiceModel`-Konfiguration mit explizitem Digest.
-Jeder Paketbau besitzt eine eigene Voice-Instanz; Dateisperren koordinieren den
-gemeinsamen Download-/Extraktionscache auch über Prozessgrenzen hinweg.
+The offline TTS explicitly uses `sherpa-onnx==1.12.40`: version 2
+removed the built-in Piper/espeak frontend. An unvetted update
+would produce empty audio; Studio rejects incompatible runtimes.
+The German and English default archives are verified against hard-coded
+upstream SHA-256 digests. `media.load_voice(cache, language, model=...)`
+alternatively accepts a `VoiceModel` configuration with an explicit digest.
+Each package build has its own voice instance; file locks coordinate the
+shared download/extraction cache, also across process boundaries.
 
-Studio ordnet Module anhand der gewichteten Skills-measured-Überschriften zu
-(Titelwörter werden stärker als Fließtext gewichtet) und priorisiert höher
-gewichtete Bereiche. Die Unit-Reihenfolge innerhalb eines Moduls bleibt erhalten.
-Die Zuordnung ist eine Heuristik, keine offizielle Microsoft-Prüfungszuordnung;
-der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
+Studio assigns modules based on the weighted "Skills measured" headings
+(title words are weighted more heavily than running text) and prioritizes more
+heavily weighted areas. The unit order within a module is preserved.
+The assignment is a heuristic, not an official Microsoft exam mapping;
+the complete study guide additionally remains part of the AI context.
 
 ## Pairing
 
-1. `carlearn-studio serve` erzeugt beim ersten Start ein selbst-signiertes TLS-Zertifikat und einen Ed25519-Schlüssel (unter `%LOCALAPPDATA%\carlearn\`) und zeigt einen QR-Code an.
-2. Der QR-Code enthält Host, Port, den SHA-256-Fingerprint der DER-Zertifikatsbytes und ein Einmal-Pairing-Token. Die App parst ihn mit `core:studio/PairingPayload`.
-3. `GET /pair` prüft das Einmal-Token und liefert `{publicKey, token}`. Das neue
-   Auftragstoken ersetzt das QR-Token. Die App pinnt den Fingerprint und speichert
-   das Auftragstoken mit dem Android Keystore. Jeder spätere Auftrag nutzt es
-   als Bearer-Token.
-4. Die Firewall-Freigabe gilt nur für das private Netzwerkprofil.
+1. On first start, `carlearn-studio serve` creates a self-signed TLS certificate and an Ed25519 key (under `%LOCALAPPDATA%\carlearn\`) and shows a QR code.
+2. The QR code contains host, port, the SHA-256 fingerprint of the DER certificate bytes and a one-time pairing token. The app parses it with `core:studio/PairingPayload`.
+3. `GET /pair` checks the one-time token and returns `{publicKey, token}`. The new
+   job token replaces the QR token. The app pins the fingerprint and stores
+   the job token with the Android Keystore. Every later job uses it
+   as the bearer token.
+4. The firewall rule applies only to the private network profile.
 
-### Koppeln in der App
+### Pairing in the app
 
-- **„QR-Code scannen“** im Studio-Bildschirm öffnet den Google Code Scanner
-  (`play-services-code-scanner`, ML-Kit-Modul `barcode_ui`). Er braucht keine
-  Kamera-Berechtigung, und die App erhält nur den gelesenen Text. Ein gültiger
-  `carlearn://pair?...`-Code koppelt sofort und lädt die Modell-Liste. Es ist kein
-  weiterer Tap nötig.
-- **Deep Link** `carlearn://pair?...` (z. B. aus der Kamera-App) koppelt ebenfalls
-  direkt. Ist bereits ein Studio gekoppelt, fragt die App vorher mit Host und der
-  Fingerprint-Kurzform (`AB12 CD34 … 9F0E 1A2B`) nach, weil die bestehende Kopplung
-  ersetzt wird.
-- **„Code manuell einfügen“** bleibt als Rückfall für Geräte ohne Play-Dienste.
-- `PairingScan.interpret` lehnt fremde, leere oder überlange Codes (> 2048 Zeichen)
-  mit einer einheitlichen deutschen Meldung ab. `PairingScan.pairingError` erklärt
-  ein abgelaufenes oder schon benutztes Token (HTTP 400/401/403/410), ein fehlendes gemeinsames
-  WLAN (Verbindungsfehler oder Timeout) und ein abweichendes Zertifikat. Das gilt
-  nur für `/pair`; bei späteren Aufträgen meldet `StudioWorker` HTTP 401/403 als
-  „Studio-Zugang abgelehnt. Bitte neu koppeln.“
-- Die Sicherheit bleibt unverändert: Fingerprint-Pinning, Einmal-Token, und
-  Token sowie Rohinhalt des Scans werden nicht protokolliert.
-- Geprüft auf einem Pixel über WLAN (12/2026):
-  - Mit `carlearn-studio serve`: Kopplung über Deep Link und anschließendes Laden der Modell-Liste.
-  - Mit dem `PairingServer` der PC-App (Branch `harrybin-carlearn-pc-app`): Der URI wurde aus dem QR-Bild der PC-App dekodiert und per Deep Link übergeben. Danach folgten Bestätigung, `paired: true` auf dem PC und die Modell-Liste.
-  - Nicht geprüft: das physische Abfotografieren eines Monitor-QR mit der Kamera.
+- **Scan QR code** ("QR-Code scannen") on the Studio screen opens the Google Code Scanner
+  (`play-services-code-scanner`, ML Kit module `barcode_ui`). It needs no
+  camera permission, and the app receives only the text that was read. A valid
+  `carlearn://pair?...` code pairs immediately and loads the model list. No
+  further tap is needed.
+- A **deep link** `carlearn://pair?...` (e.g. from the camera app) also pairs
+  directly. If a Studio is already paired, the app first asks for confirmation, showing the host and the
+  short form of the fingerprint (`AB12 CD34 … 9F0E 1A2B`), because the existing pairing
+  will be replaced.
+- **Paste code manually** ("Code manuell einfügen") remains as a fallback for devices without Play services.
+- `PairingScan.interpret` rejects foreign, empty or overlong codes (> 2048 characters)
+  with a uniform German message. `PairingScan.pairingError` explains
+  an expired or already used token (HTTP 400/401/403/410), a missing shared
+  Wi-Fi (connection error or timeout) and a mismatching certificate. This applies
+  only to `/pair`; for later jobs, `StudioWorker` reports HTTP 401/403 as
+  "Studio access denied. Please pair again." ("Studio-Zugang abgelehnt. Bitte neu koppeln.")
+- Security remains unchanged: fingerprint pinning, one-time token, and
+  neither the token nor the raw content of the scan is logged.
+- Verified on a Pixel over Wi-Fi (12/2026):
+  - With `carlearn-studio serve`: pairing via deep link and subsequent loading of the model list.
+  - With the PC app's `PairingServer` (branch `harrybin-carlearn-pc-app`): the URI was decoded from the PC app's QR image and passed via deep link. This was followed by confirmation, `paired: true` on the PC and the model list.
+  - Not verified: physically photographing a QR code on a monitor with the camera.
 
-### Ziel der Kurserstellung in der App
+### Course creation target in the app
 
-Der Button **„Kurs erstellen“** in der Bibliothek öffnet eine Zielwahl:
-**PC (CarLearn Studio)**, **Hermes (NAS)** oder **Datei öffnen …**. Jede Karte
-zeigt den Verbindungsstatus. Die PC-Kopplung und die Hermes-Verbindung werden
-getrennt gespeichert, ein Wechsel löscht die andere nicht. Im PC-Bildschirm
-führt „Stattdessen an Hermes (NAS) delegieren“ mit vorausgefüllter URL zu
-Hermes. Beide Wege bieten das Feld „Hinweise zur Erstellung“ an.
+The **Create course** ("Kurs erstellen") button in the library opens a target chooser:
+**PC (CarLearn Studio)**, **Hermes (NAS)** or **Open file…** ("Datei öffnen …"). Each card
+shows the connection status. The PC pairing and the Hermes connection are stored
+separately; switching does not delete the other. On the PC screen,
+**Delegate to Hermes (NAS) instead** ("Stattdessen an Hermes (NAS) delegieren") leads to
+Hermes with the URL prefilled. Both paths offer the **Authoring notes** ("Hinweise zur Erstellung") field.
 
-### Kurse vom PC empfangen (Outbox)
+### Receiving courses from the PC (outbox)
 
-Solange die App im Vordergrund und gekoppelt ist, fragt sie alle 5 s
-`GET /outbox` ab (siehe [desktop.md](desktop.md#https-schnittstelle)). Jedes
-neue Paket wird als eigener WorkManager-Auftrag (`outbox-<sha256>`, KEEP)
-geladen. Danach prüft die App Größe und SHA-256, verifiziert die Ed25519-Signatur
-mit dem gekoppelten Schlüssel, importiert das Paket und bestätigt mit
-`POST /outbox/<id>/received`. Die App prüft die Listeneinträge streng: id mit
-32 Hex-Zeichen, sha256 mit 64 Hex-Zeichen, Größe bis 1 GiB, höchstens 100
-Einträge. HTTP 401/403 bedeutet „neu koppeln“, ein Verbindungsfehler heißt „PC-Freigabe aus oder
-anderes WLAN“, 404 heißt „Studio ohne Outbox“ (`carlearn-studio serve`).
-Übertragungen laufen im WorkManager weiter, auch wenn man die Ansicht verlässt.
-Geprüft auf dem Pixel gegen den `PairingServer` der PC-App: koppeln →
-Outbox → Download → Import → `received` → Outbox leer → Wiedergabe mit Visuals.
+As long as the app is in the foreground and paired, it polls
+`GET /outbox` every 5 s (see [desktop.md](desktop.md#https-schnittstelle)). Each
+new package is downloaded as a separate WorkManager job (`outbox-<sha256>`, KEEP).
+After that, the app checks size and SHA-256, verifies the Ed25519 signature
+with the paired key, imports the package and confirms with
+`POST /outbox/<id>/received`. The app checks the list entries strictly: id with
+32 hex characters, sha256 with 64 hex characters, size up to 1 GiB, at most 100
+entries. HTTP 401/403 means "pair again", a connection error means "PC sharing off or
+different Wi-Fi", 404 means "Studio without outbox" (`carlearn-studio serve`).
+Transfers continue in WorkManager even if you leave the screen.
+Verified on the Pixel against the PC app's `PairingServer`: pair →
+outbox → download → import → `received` → outbox empty → playback with visuals.
 
-Studio bindet standardmäßig nur `127.0.0.1`. Für das Handy muss `--host` eine
-konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
-`CARLEARN_STUDIO_HOME` kann den privaten Datenordner überschreiben.
+By default, Studio binds only to `127.0.0.1`. For the phone, `--host` must be a
+specific private IPv4 address of the PC (not `0.0.0.0`). Default port: 8765.
+`CARLEARN_STUDIO_HOME` can override the private data folder.
 
-## HTTPS-API
+## HTTPS API
 
-Alle Endpunkte benötigen `Authorization: Bearer <token>`.
-`POST /jobs` nimmt `{url, language}` an (`language`: `de` oder `en`) und liefert
-HTTP 202 mit `{id, status, progress, message, packageReady}`. Optionale Felder
-`title` und `examCode` überschreiben den erkannten Titel bzw. Code (`""` entfernt
-den Code); sie gehen in den Idempotenz-Digest ein. Fertige Aufträge liefern
-zusätzlich `title`, `examCode` und `originalUrl`; `POST /preview` liefert `examCode` und
-`officialTitle`. Das optionale Feld `instructions` (Erstellungshinweise, max. 2000
-Zeichen) geht nur bei nicht leerem Wert in den Idempotenz-Digest ein.
-Der Server bindet seinen Port exklusiv (`SO_EXCLUSIVEADDRUSE` unter Windows); ein
-zweites Studio auf demselben Port schlägt mit einer klaren Meldung fehl, statt
-Anfragen still zu teilen.
-Der HTTP-Fortschritt liegt in `[0, 1]`; Bibliotheks-`ProgressEvent.progress`
-liegt dagegen in `[0, 100]`. Optionales `model` bestimmt die Copilot-Modell-ID.
-Ein `Idempotency-Key`-Header verhindert doppelte KI-Aufträge bei Netzwerk-
-oder WorkManager-Wiederholungen, auch nach einem Studio-Neustart.
-`GET /jobs/<id>` liefert denselben Status; Zustände sind `queued`, `running`,
-`completed` und `failed`. `GET /jobs/<id>/package` liefert das fertige `.clpkg`.
-`GET /models` liefert `{models: [{id, name}]}` aus dem echten Copilot SDK.
-`POST /preview` nimmt `{url, language}` an und liefert vor dem eigentlichen
-Auftrag Titel, Sprache, Kapitelzahl, Units, Skills measured und eine ausdrücklich
-geschätzte Hördauer. Wegen des Crawl-Rate-Limits kann die Vorschau mehrere
-Minuten benötigen; sie erzeugt noch keinen KI-Auftrag.
-Aufträge laufen seriell, höchstens drei gleichzeitig wartend/laufend.
-Status und Pakete bleiben lokal erhalten; nach einem Neustart unterbrochene
-Aufträge werden ausdrücklich als fehlgeschlagen markiert.
+All endpoints require `Authorization: Bearer <token>`.
+`POST /jobs` accepts `{url, language}` (`language`: `de` or `en`) and returns
+HTTP 202 with `{id, status, progress, message, packageReady}`. Optional fields
+`title` and `examCode` override the detected title or code (`""` removes
+the code); they are included in the idempotency digest. Finished jobs additionally return
+`title`, `examCode` and `originalUrl`; `POST /preview` returns `examCode` and
+`officialTitle`. The optional field `instructions` (authoring notes, max. 2000
+characters) is only included in the idempotency digest if it is non-empty.
+The server binds its port exclusively (`SO_EXCLUSIVEADDRUSE` on Windows); a
+second Studio on the same port fails with a clear message instead of
+silently sharing requests.
+HTTP progress is in `[0, 1]`; library `ProgressEvent.progress`,
+by contrast, is in `[0, 100]`. Optional `model` sets the Copilot model ID.
+An `Idempotency-Key` header prevents duplicate AI jobs on network
+or WorkManager retries, even after a Studio restart.
+`GET /jobs/<id>` returns the same status; states are `queued`, `running`,
+`completed` and `failed`. `GET /jobs/<id>/package` returns the finished `.clpkg`.
+`GET /models` returns `{models: [{id, name}]}` from the real Copilot SDK.
+`POST /preview` accepts `{url, language}` and, before the actual
+job, returns title, language, chapter count, units, skills measured and an explicitly
+estimated listening time. Because of the crawl rate limit, the preview may take several
+minutes; it does not yet create an AI job.
+Jobs run serially, with at most three waiting/running at the same time.
+Status and packages are kept locally; jobs interrupted by a restart
+are explicitly marked as failed.
 
-## Visual-Palette
+## Visual palette
 
-Neue Studio-Visuals verwenden Logo-Blau `#27BBED`, Anthrazit `#06080E` /
-`#1A1B24` und Weiß. Bestehende Pakete und ihr Audio bleiben unverändert;
-die Palette wird beim nächsten Rendern angewendet.
+New Studio visuals use logo blue `#27BBED`, anthracite `#06080E` /
+`#1A1B24` and white. Existing packages and their audio remain unchanged;
+the palette is applied on the next render.
 
-Schrift: Atkinson Hyperlegible (`atkinson_hyperlegible_regular.ttf`,
-`atkinson_hyperlegible_bold.ttf`). Ist `CARLEARN_STUDIO_FONT_DIR` gesetzt und
-liegt die Datei dort, hat dieses Verzeichnis Vorrang (z. B. für ein
-PyInstaller-Paket). Sonst sucht der Renderer in
-`core/designsystem/src/main/res/font/` im Repo. Fehlt beides, nutzt er
-Pillows Standardschrift und schreibt eine Warnung ins Log.
+Font: Atkinson Hyperlegible (`atkinson_hyperlegible_regular.ttf`,
+`atkinson_hyperlegible_bold.ttf`). If `CARLEARN_STUDIO_FONT_DIR` is set and
+the file is there, that directory takes precedence (e.g. for a
+PyInstaller package). Otherwise, the renderer looks in
+`core/designsystem/src/main/res/font/` in the repo. If both are missing, it uses
+Pillow's default font and writes a warning to the log.
 
-Textlayout: Der Umbruch misst mit derselben Schrift (fett/normal), mit der
-gezeichnet wird, und hält 20 px Innenabstand. Passt der Text nicht, wird die
-Schrift schrittweise bis zu einem Minimum je Element verkleinert (Fahr-Visual
-und Cover: 56 → 40 px); erst danach wird mit „…“ gekürzt und gewarnt.
+Text layout: line wrapping measures with the same font (bold/regular) that is
+used for drawing and keeps 20 px padding. If the text does not fit, the
+font is reduced step by step down to a minimum per element (driving visual
+and cover: 56 → 40 px); only after that is it truncated with "…" and a warning is logged.
 
-Jedes Studio-Paket enthält ein Kurscover `visuals/cover.png` (512×512,
-„CarLearn“ plus Kurstitel mit höchstens 6 Wörtern). Android Auto zeigt es vor
-dem ersten Cue.
+Every Studio package contains a course cover `visuals/cover.png` (512×512,
+"CarLearn" plus a course title of at most 6 words). Android Auto shows it before
+the first cue.
 
-## Windows-TTS
+## Windows TTS
 
-Unter Windows lädt Studio vor Sherpa gezielt die ONNX-Runtime-DLL aus dem
-installierten Python-Paket. Ein älteres `onnxruntime.dll` auf `PATH` darf diese
-nicht ersetzen, da sonst die native TTS-Phase abstürzt. Die zusätzliche
-Python-Runtime-Abhängigkeit ist auf Windows begrenzt.
+On Windows, Studio explicitly loads the ONNX Runtime DLL from the
+installed Python package before Sherpa. An older `onnxruntime.dll` on `PATH` must not replace it,
+since otherwise the native TTS phase crashes. The additional
+Python runtime dependency is limited to Windows.
 
-## Gepackte EXE (PyInstaller)
+## Packaged EXE (PyInstaller)
 
-PyInstaller sammelt keine Datendateien automatisch. `release-studio.yml` bündelt
-deshalb `lexicon.de.yaml` ausdrücklich per
-`--add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio"`. Ohne das
-Lexikon bricht jeder deutsche Kurs in der TTS-Phase ab. Wer Studio selbst
-einbettet (z. B. die PC-App), muss dieselbe Datei unter `carlearn_studio/`
-mitliefern.
+PyInstaller does not collect data files automatically. `release-studio.yml` therefore bundles
+`lexicon.de.yaml` explicitly via
+`--add-data "src/carlearn_studio/lexicon.de.yaml:carlearn_studio"`. Without the
+lexicon, every German course aborts in the TTS phase. Anyone embedding Studio
+themselves (e.g. the PC app) must ship the same file under `carlearn_studio/`.
 
-`carlearn-studio selfcheck` prüft die gebündelten Ressourcen und gibt
-`{"version": …, "lexiconEntries": …}` aus; fehlt das Lexikon, endet es mit
-Exit-Code 1. Der Release-Workflow führt den Check gegen die gebaute EXE aus.
-Lokal nachgewiesen: ohne `--add-data` Exit 1 (`_MEI…\carlearn_studio\lexicon.de.yaml`
-fehlt), mit `--add-data` Exit 0 mit 13 Einträgen.
+`carlearn-studio selfcheck` checks the bundled resources and prints
+`{"version": …, "lexiconEntries": …}`; if the lexicon is missing, it exits with
+exit code 1. The release workflow runs the check against the built EXE.
+Verified locally: without `--add-data` exit 1 (`_MEI…\carlearn_studio\lexicon.de.yaml`
+missing), with `--add-data` exit 0 with 13 entries.
 
-## Expliziter ADB-Integrationstest
+## Explicit ADB integration test
 
-`LiveStudioInstrumentation` ist ein manueller, nicht interaktiver Test auf dem
-angeschlossenen Handy. Er nutzt dieselben produktiven Clients und prüft
-Fingerprint-Pinning, Android-Keystore-Persistenz, Vorschau, einen echten
-idempotenten Erstellungsauftrag, Download, signierten Import und zwei wechselnde
-Media-Session-Artworks während echter Wiedergabe. Er ist kein Ersatz für einen
-visuellen Handy-/DHU-Test oder eine Prüfung der WorkManager-Benachrichtigung.
-Der echte Auftrag kann auf dieser CPU länger als zwei Stunden dauern; der
-explizite Live-Test wartet bis zu vier Stunden.
+`LiveStudioInstrumentation` is a manual, non-interactive test on the
+connected phone. It uses the same production clients and checks
+fingerprint pinning, Android Keystore persistence, preview, a real
+idempotent creation job, download, signed import and two changing
+media session artworks during real playback. It does not replace a
+visual phone/DHU test or a check of the WorkManager notification.
+The real job can take more than two hours on this CPU; the
+explicit live test waits up to four hours.
 
-Nach dem Start von Studio auf `127.0.0.1:8765` (separates Terminal) und dem
-APK-/Test-APK-Bau:
+After starting Studio on `127.0.0.1:8765` (separate terminal) and building the
+APK/test APK:
 
 ```powershell
 adb reverse tcp:8765 tcp:8765
@@ -321,54 +320,54 @@ Get-Content "$env:LOCALAPPDATA\carlearn\pairing.uri" -Raw |
 adb shell am instrument -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" de.harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
 ```
 
-Das Einmal-Token steht nicht in den Kommandoargumenten und wird nicht committed.
-Der Test entfernt seine private Übergabedatei und seinen temporären Download.
-Er läuft unabhängig von der ADB-Warteverbindung. Nach Abschluss steht das
-atomar gespeicherte Ergebnis in `files/live-result.json` im privaten App-Verzeichnis;
-`code: 0` bedeutet Erfolg:
+The one-time token is not in the command arguments and is not committed.
+The test removes its private hand-over file and its temporary download.
+It runs independently of the ADB wait connection. On completion, the
+atomically stored result is in `files/live-result.json` in the private app directory;
+`code: 0` means success:
 
 ```powershell
 adb shell run-as de.harrybin.carlearn cat files/live-result.json
 ```
 
-Mit `-e jobId <id>` kann der technische Import-/Playback-Teil nach einem
-unterbrochenen Test mit der bereits gespeicherten Paarung fortgesetzt werden,
-ohne einen zweiten KI-Auftrag zu erzeugen.
+With `-e jobId <id>`, the technical import/playback part can be resumed after an
+interrupted test with the already stored pairing,
+without creating a second AI job.
 
-## Reale AB-730-Verifikation (07.12.2026)
+## Real AB-730 verification (07.12.2026)
 
-Die deutsche Zertifikats-URL wurde mit dem angemeldeten echten Copilot-SDK und
-lokalem Piper/LAME verarbeitet. Der erste CLI-Lauf erzeugte 55 Kapitel,
-62 Visuals und 176,9 Minuten Audio (89.924.337 Bytes; SHA-256
+The German certification URL was processed with the signed-in real Copilot SDK and
+local Piper/LAME. The first CLI run produced 55 chapters,
+62 visuals and 176.9 minutes of audio (89,924,337 bytes; SHA-256
 `81f0ad5fe45ea3c3639f8f2fb7cc9dc5e757008cc4914350eaef4439873dca5f`).
 
-Ein separater, vom Pixel 9 Pro über den produktiven HTTPS-Client beauftragter
-Lauf erzeugte 55 Kapitel, 61 Visuals und 151,8 Minuten Audio
-(77.557.985 Bytes; SHA-256
+A separate run, requested from the Pixel 9 Pro via the production HTTPS client,
+produced 55 chapters, 61 visuals and 151.8 minutes of audio
+(77,557,985 bytes; SHA-256
 `48bb82e7cddc26949ff25aabf575649c87211f3914a0cff41f0e31220e10474a`).
-Die Unterschiede sind zwei eigenständige reale KI-Ausgaben, keine verlorenen
-Kapitel. Vor der Medienphase dieses zweiten Laufs wurden ein Windows-DLL-Konflikt
-und ein zu kurzes Testzeitlimit behoben; validierte Kapitelentwürfe wurden
-wiederverwendet, keine zusätzlichen KI-Aufträge dafür angelegt.
+The differences are two independent real AI outputs, not lost
+chapters. Before the media phase of this second run, a Windows DLL conflict
+and a test time limit that was too short were fixed; validated chapter drafts were
+reused, and no additional AI jobs were created for this.
 
-Die unabhängige Paketprüfung bestätigte Ed25519-Signatur, sämtliche Datei-Hashes
-einschließlich Cues, gültige Cue-Zeitbereiche, alle MP3s mit 24 kHz/mono/64 kbit/s
-und beide PNG-Auflösungen. Das zweite Paket verwendet die neue Visual-Palette.
-Die native ADB-Instrumentation endete mit dauerhaftem `code: 0` und bestätigte
-Fingerprint-Ablehnung bei falschem Pin, Keystore-Persistenz, Modelle/Vorschau,
-idempotente Auftragserstellung, Download, signierten Import aller 55 Kapitel,
-echte Wiedergabe und zwei mit der aktuellen Cue-Position übereinstimmende,
-unterschiedliche Media-Session-Artwork-URIs.
+The independent package check confirmed the Ed25519 signature, all file hashes
+including cues, valid cue time ranges, all MP3s at 24 kHz/mono/64 kbit/s
+and both PNG resolutions. The second package uses the new visual palette.
+The native ADB instrumentation ended with a persistent `code: 0` and confirmed
+fingerprint rejection with a wrong pin, keystore persistence, models/preview,
+idempotent job creation, download, signed import of all 55 chapters,
+real playback and two different media session artwork URIs matching the
+current cue position.
 
-Studio: Ruff, Formatprüfung, mypy und 122 Tests mit 89,49 % Coverage bestanden;
-Wheel gebaut. Android: `ktlintCheck`, `lintDebug`, `testDebugUnitTest`, `test`,
-`koverVerify`, `assembleDebug` und das AndroidTest-APK bestanden. Die abschließenden
-Harness-Anpassungen wurden erneut mit ktlint und AndroidTest-APK-Bau geprüft.
+Studio: Ruff, format check, mypy and 122 tests with 89.49 % coverage passed;
+wheel built. Android: `ktlintCheck`, `lintDebug`, `testDebugUnitTest`, `test`,
+`koverVerify`, `assembleDebug` and the AndroidTest APK passed. The final
+harness adjustments were checked again with ktlint and the AndroidTest APK build.
 
-**Noch nicht nachgewiesen:** interaktive Pairing-/WorkManager-/Benachrichtigungs-UX,
-WLAN-Transport (der Test nutzte USB-Reverse), visuelle Handy-Prüfung sowie DHU mit
-diesem echten Paket. Es wurden dafür keine Handy-/DHU-Screenshots erstellt.
-Die frühere DHU-Prüfung in [android-auto.md](android-auto.md) betrifft das
-Foundation-Beispielpaket, nicht diese generierten Pakete. Hörprobe, echte
-Visuals, technische Geräteevidenz und ein Kurzbericht liegen in der Session-Ablage;
-die vollständigen Pakete überschreiten die 64-MiB-Anhangsgrenze.
+**Not yet verified:** interactive pairing/WorkManager/notification UX,
+Wi-Fi transport (the test used USB reverse), visual phone check and DHU with
+this real package. No phone/DHU screenshots were taken for this.
+The earlier DHU check in [android-auto.md](android-auto.md) concerns the
+foundation sample package, not these generated packages. Listening sample, real
+visuals, technical device evidence and a short report are in the session storage;
+the complete packages exceed the 64 MiB attachment limit.

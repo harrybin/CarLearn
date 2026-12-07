@@ -1,35 +1,35 @@
-# ADR 002 – Lokale Python-Pipeline ohne Server-Dienste („CarLearn Studio“)
+# ADR 002 – Local Python pipeline without server services ("CarLearn Studio")
 
-- Status: Akzeptiert
-- Datum: 2026-12-06
-- Ersetzt: frühere Planung eines .NET-10-Backends auf Azure
+- Status: Accepted
+- Date: 2026-12-06
+- Supersedes: earlier plan for a .NET 10 backend on Azure
 
-## Kontext
+## Context
 
-Nutzerentscheidung vom 06.12.2026: *„keine Serverdienste außer dem KI-Modell durch GH-Copilot verwenden. TTS und MP3-Erstellung müssen in eigenem Code erfolgen. Erwäge Python, TypeScript oder anderes, was das kann.“*
+User decision of 06.12.2026: *"Use no server services except the AI model via GH Copilot. TTS and MP3 creation must be done in our own code. Consider Python, TypeScript or anything else that can do this."*
 
-Die Pipeline muss Learn-Seiten crawlen, mit dem GitHub Copilot SDK aufbereiten, Visuals rendern, Sprache synthetisieren, MP3 kodieren und ein signiertes `.clpkg` bauen. Das Copilot SDK benötigt die Copilot CLI als Laufzeit (Node-basiert) und ist für Desktop-Betriebssysteme gedacht.
+The pipeline has to crawl Learn pages, process them with the GitHub Copilot SDK, render visuals, synthesize speech, encode MP3 and build a signed `.clpkg`. The Copilot SDK requires the Copilot CLI as its runtime (Node-based) and is intended for desktop operating systems.
 
-## Optionen
+## Options
 
-| Kriterium | Python 3.12 (uv) auf dem PC | TypeScript/Node auf dem PC | Kotlin direkt auf dem Handy |
+| Criterion | Python 3.12 (uv) on the PC | TypeScript/Node on the PC | Kotlin directly on the phone |
 |---|---|---|---|
-| GitHub Copilot SDK | Offizielles Paket `github-copilot-sdk` | Offizielles Paket | **Läuft nicht auf Android** (keine Copilot CLI) |
-| Offline-TTS | sherpa-onnx (Wheels für Win/Linux/macOS), Piper-Stimmen | sherpa-onnx-node vorhanden, weniger verbreitet | sherpa-onnx-AAR möglich, aber Akku/Wärme/Laufzeit für Stunden Audio |
-| MP3 (LAME) | `lameenc` (Wheels, kein ffmpeg nötig) | WASM/native Addons, wartungsintensiver | Android hat keinen MP3-Encoder; LAME per NDK |
-| Bilder | Pillow, ausgereift | `sharp`/canvas, native Abhängigkeiten | Android Canvas möglich |
-| Tests/Typen | pytest, mypy strict, ruff | vitest, tsc | JUnit |
-| Verteilung | Wheel, optional PyInstaller-EXE | npm/pkg | Teil der App |
+| GitHub Copilot SDK | Official package `github-copilot-sdk` | Official package | **Does not run on Android** (no Copilot CLI) |
+| Offline TTS | sherpa-onnx (wheels for Win/Linux/macOS), Piper voices | sherpa-onnx-node available, less widespread | sherpa-onnx AAR possible, but battery/heat/runtime for hours of audio |
+| MP3 (LAME) | `lameenc` (wheels, no ffmpeg needed) | WASM/native add-ons, more maintenance | Android has no MP3 encoder; LAME via NDK |
+| Images | Pillow, mature | `sharp`/canvas, native dependencies | Android Canvas possible |
+| Tests/types | pytest, mypy strict, ruff | vitest, tsc | JUnit |
+| Distribution | Wheel, optional PyInstaller EXE | npm/pkg | Part of the app |
 
-## Entscheidung
+## Decision
 
-**CarLearn Studio in Python 3.12 mit uv unter `studio/`.** Studio läuft lokal auf dem PC des Nutzers (Standard: Windows im selben WLAN) und ist der einzige Ort, an dem ein externer Dienst genutzt wird: das KI-Modell über das GitHub Copilot SDK. Crawler (`httpx`, Allowlist `learn.microsoft.com`), Visual-Renderer (Pillow, Visuals als JSON), TTS (ADR 004), MP3 und Paketbau (Ed25519-Signatur) sind eigener Code.
+**CarLearn Studio in Python 3.12 with uv under `studio/`.** Studio runs locally on the user's PC (default: Windows on the same Wi-Fi) and is the only place where an external service is used: the AI model via the GitHub Copilot SDK. Crawler (`httpx`, allowlist `learn.microsoft.com`), visual renderer (Pillow, visuals as JSON), TTS (ADR 004), MP3 and package building (Ed25519 signature) are our own code.
 
-Die App verbindet sich per QR-Pairing im lokalen WLAN (selbst-signiertes Zertifikat, Fingerprint-Pinning, Pairing-Token im Android Keystore), sendet die URL und lädt das fertige Paket. Zusätzlich gibt es Datei-Import für `.clpkg`.
+The app connects via QR pairing on the local Wi-Fi (self-signed certificate, fingerprint pinning, pairing token in the Android Keystore), sends the URL and downloads the finished package. In addition, there is file import for `.clpkg`.
 
-## Konsequenzen
+## Consequences
 
-- Kein `backend/`, kein Azure (Speech, Container Apps, Key Vault), kein BYOK-Provider in der App.
-- Gradle-Modul `core:studio` (statt `core:ai`): Pairing, Auftrag, Fortschritt, Download.
-- CI: `studio-ci.yml` (uv, ruff, mypy strict, pytest mit Fake-Copilot; Matrix Windows/Linux/macOS), CodeQL für Kotlin + Python, `release-studio.yml`.
-- Ohne laufenden PC kann kein neuer Kurs erzeugt werden; vorhandene Pakete funktionieren vollständig offline.
+- No `backend/`, no Azure (Speech, Container Apps, Key Vault), no BYOK provider in the app.
+- Gradle module `core:studio` (instead of `core:ai`): pairing, job, progress, download.
+- CI: `studio-ci.yml` (uv, ruff, mypy strict, pytest with fake Copilot; matrix Windows/Linux/macOS), CodeQL for Kotlin + Python, `release-studio.yml`.
+- Without a running PC, no new course can be generated; existing packages work fully offline.

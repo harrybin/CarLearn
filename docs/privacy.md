@@ -1,20 +1,20 @@
-# Datenschutzerklärung – CarLearn
+# Privacy policy – CarLearn
 
-Stand: Dezember 2026
+As of: December 2026
 
-**Kurz gesagt:** CarLearn erhebt keine personenbezogenen Daten, enthält kein Tracking, keine Werbung und keine Analyse-SDKs. Es werden keine Daten an den Entwickler übertragen.
+**In short:** CarLearn does not collect personal data and contains no tracking, no advertising and no analytics SDKs. No data is transmitted to the developer.
 
 ## App (Android, Android Auto)
 
-- **Lokal gespeichert:** importierte Lernpakete, Hörposition, zuletzt gehörtes Kapitel und Lesezeichen. Alles liegt im privaten App-Speicher des Geräts. Android-Backups sind deaktiviert (`allowBackup=false`).
-- **Netzwerk:** Die App lädt in der aktuellen Version nichts aus dem Internet. Ab der Verbindung mit CarLearn Studio (geplant) spricht sie nur mit **deinem eigenen PC im lokalen Netzwerk**, verschlüsselt (TLS mit gepinntem Zertifikat). Unverschlüsselter Verkehr ist gesperrt.
-- **Berechtigungen:** Wiedergabe im Vordergrunddienst (Medien), Wake-Lock. Kein Zugriff auf Standort, Kontakte, Mikrofon oder Kamera. Der Datei-Import nutzt den System-Dateiauswähler und gewährt nur Zugriff auf die gewählte Datei.
-- **Android Auto:** Die App stellt Titel, Artwork und Wiedergabestatus der Medien-Session bereit. Google verarbeitet diese Daten gemäß den eigenen Bedingungen von Android Auto.
+- **Stored locally:** imported learning packages, listening position, last played chapter and bookmarks. Everything is kept in the device's private app storage. Android backups are disabled (`allowBackup=false`).
+- **Network:** in the current version, the app downloads nothing from the internet. Once connected to CarLearn Studio (planned), it talks only to **your own PC on the local network**, encrypted (TLS with a pinned certificate). Unencrypted traffic is blocked.
+- **Permissions:** playback in a foreground service (media), wake lock. No access to location, contacts, microphone or camera. The file import uses the system file picker and grants access only to the selected file.
+- **Android Auto:** the app provides title, artwork and playback status of the media session. Google processes this data according to Android Auto's own terms.
 
 ## CarLearn Studio (PC)
 
-Studio läuft auf deinem eigenen Rechner. Es ruft öffentliche Seiten von `learn.microsoft.com` ab und sendet deren Inhalt zur Aufbereitung an das KI-Modell von **GitHub Copilot** unter deinem eigenen GitHub-Konto. Dafür gelten die Datenschutzbestimmungen von GitHub. Sprachsynthese und MP3-Erzeugung laufen offline.
+Studio runs on your own computer. It fetches public pages from `learn.microsoft.com` and sends their content for processing to the AI model of **GitHub Copilot** under your own GitHub account. GitHub's privacy policy applies to this. Speech synthesis and MP3 generation run offline.
 
-## Kontakt
+## Contact
 
-Fragen und Anliegen bitte als Issue in [github.com/harrybin/CarLearn](https://github.com/harrybin/CarLearn/issues).
+Please submit questions and concerns as an issue at [github.com/harrybin/CarLearn](https://github.com/harrybin/CarLearn/issues).

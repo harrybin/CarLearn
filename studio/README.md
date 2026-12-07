@@ -23,4 +23,4 @@ that connection. The default listener is loopback-only, port 8765.
 The first synthesis downloads and verifies the pinned voice archive; subsequent
 synthesis is offline. Copilot must be signed in locally. Tests use recorded
 responses and block external network connections. The shared Python API is
-documented in [docs/studio.md](../docs/studio.md#bibliotheks-api).
+documented in [docs/studio.md](../docs/studio.md#library-api).

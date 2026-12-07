@@ -1,31 +1,31 @@
-# ADR 004 – Offline-TTS mit sherpa-onnx/Piper und MP3 mit LAME
+# ADR 004 – Offline TTS with sherpa-onnx/Piper and MP3 with LAME
 
-- Status: Akzeptiert
-- Datum: 2026-12-06
+- Status: Accepted
+- Date: 2026-12-06
 
-## Kontext
+## Context
 
-TTS und MP3-Erzeugung müssen in eigenem Code laufen, ohne Cloud-Dienst (ADR 002). Die App braucht exakte Zeitmarken je Segment, um Visuals synchron einzublenden.
+TTS and MP3 generation must run in our own code, without a cloud service (ADR 002). The app needs exact timestamps per segment to fade in visuals in sync.
 
-## Optionen
+## Options
 
-| Option | Bewertung |
+| Option | Assessment |
 |---|---|
-| **sherpa-onnx + Piper `de_DE-thorsten-high`** | Offline, ONNX-Runtime, Wheels für Windows/Linux/macOS; Stimme CC0; gute deutsche Qualität |
-| Coqui XTTS | Hohe Qualität, aber GPU-lastig, Lizenz (CPML) nicht frei |
-| Windows SAPI | Nur Windows, Stimmenqualität gering, Lizenz an das OS gebunden |
-| eSpeak NG | Frei, aber roboterhaft |
+| **sherpa-onnx + Piper `de_DE-thorsten-high`** | Offline, ONNX runtime, wheels for Windows/Linux/macOS; voice CC0; good German quality |
+| Coqui XTTS | High quality, but GPU-heavy, license (CPML) not free |
+| Windows SAPI | Windows only, low voice quality, license tied to the OS |
+| eSpeak NG | Free, but robotic |
 
-MP3: `lameenc` (LAME als Wheel, kein ffmpeg nötig) vs. ffmpeg-Subprozess (zusätzliche Binärabhängigkeit).
+MP3: `lameenc` (LAME as a wheel, no ffmpeg needed) vs. ffmpeg subprocess (additional binary dependency).
 
-## Entscheidung
+## Decision
 
-- **TTS:** sherpa-onnx mit Piper-Stimme `de_DE-thorsten-high` (CC0). Studio synthetisiert **Segment für Segment**; `startMs/endMs` ergeben sich exakt aus der Anzahl erzeugter Samples (plus definierter Pausen). Keine Wort-Zeitmarken aus der Engine nötig.
-- **MP3:** `lameenc`, 24 kHz, mono, 64 kbit/s (CBR). ID3v2-Kapitel (CHAP/CTOC) per `mutagen`, damit auch fremde Player Kapitel anzeigen.
-- Das Stimmmodell wird beim ersten Start von Studio heruntergeladen und per SHA-256 geprüft.
+- **TTS:** sherpa-onnx with the Piper voice `de_DE-thorsten-high` (CC0). Studio synthesizes **segment by segment**; `startMs/endMs` follow exactly from the number of generated samples (plus defined pauses). No word timestamps from the engine are needed.
+- **MP3:** `lameenc`, 24 kHz, mono, 64 kbit/s (CBR). ID3v2 chapters (CHAP/CTOC) via `mutagen`, so that third-party players also show chapters.
+- The voice model is downloaded on Studio's first start and verified via SHA-256.
 
-## Konsequenzen
+## Consequences
 
-- Keine Kosten pro Zeichen, kein Netz für TTS.
-- Erzeugung läuft auf der CPU; Laufzeit ca. Echtzeitfaktor < 0,3 auf aktuellen PCs (in M2 zu messen).
-- LAME-Encoder-Delay wird beim Berechnen der Cue-Zeiten berücksichtigt (gapless-Header/Padding), Test in M2.
+- No per-character costs, no network for TTS.
+- Generation runs on the CPU; runtime approx. real-time factor < 0.3 on current PCs (to be measured in M2).
+- The LAME encoder delay is taken into account when computing cue times (gapless header/padding), test in M2.

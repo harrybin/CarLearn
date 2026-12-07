@@ -1,15 +1,15 @@
-# Paketformat `.clpkg` (Version 1)
+# Package format `.clpkg` (version 1)
 
-Ein Lernpaket ist ein ZIP-Archiv. Es ist die **einzige Schnittstelle** zwischen CarLearn Studio und der App. Die App behandelt jedes Paket als **untrusted**, weil Inhalte aus gecrawlten Webseiten und einem KI-Modell stammen.
+A learning package is a ZIP archive. It is the **only interface** between CarLearn Studio and the app. The app treats every package as **untrusted**, because the content comes from crawled web pages and an AI model.
 
 ```
 course.clpkg
-├── manifest.json          Pflicht
-├── cues.json              Pflicht
-├── signature.ed25519      optional in v1 (Pflicht ab M2-Paketen aus Studio)
+├── manifest.json          required
+├── cues.json              required
+├── signature.ed25519      optional in v1 (required from M2 packages from Studio)
 ├── chapters/c1.mp3 …      MP3, 24 kHz mono 64 kbit/s
-├── visuals/v1.png …       Handy-Visual (z. B. 1600×1000)
-├── visuals/v1_drive.png … Driving Visual (512×512, kontrastreich, ≤ ~6 Wörter)
+├── visuals/v1.png …       phone visual (e.g. 1600×1000)
+├── visuals/v1_drive.png … driving visual (512×512, high contrast, ≤ ~6 words)
 └── cover.png              optional
 ```
 
@@ -38,32 +38,32 @@ course.clpkg
 }
 ```
 
-`kind` hat einen der Werte `diagram`, `termCard`, `comparison`, `image` oder `takeaway`.
+`kind` has one of the values `diagram`, `termCard`, `comparison`, `image` or `takeaway`.
 
-`cover` ist optional. Studio-Pakete enthalten `visuals/cover.png` (512×512, Fahr-Stil: „CarLearn“ plus höchstens 6 Wörter Kurstitel). Fehlt `cover`, wie in älteren Paketen, zeigt die App vor dem ersten Cue das Driving Visual des frühesten Cues des Kapitels, ersatzweise das erste Visual des Kurses (`Course.coverArtwork`). Das Format bleibt dadurch v1-kompatibel.
+`cover` is optional. Studio packages contain `visuals/cover.png` (512×512, driving style: "CarLearn" plus at most 6 words of the course title). If `cover` is missing, as in older packages, the app shows the driving visual of the chapter's earliest cue before the first cue, or failing that the first visual of the course (`Course.coverArtwork`). This keeps the format v1-compatible.
 
-### Offizieller Titel und Prüfungscode (optional, additiv)
+### Official title and exam code (optional, additive)
 
 ```json
 { "title": "GitHub Actions", "examCode": "GH-200", "officialTitle": "GitHub Actions" }
 ```
 
-- `examCode` ist optional und muss `^[A-Z]{2,5}-\d{2,4}$` entsprechen (z. B. `GH-200`, `AB-730`). Studio übernimmt ihn ausschließlich aus der Learn-Seite (eindeutiger `examUid=exam.<CODE>`-Link), nie aus der KI.
-- `officialTitle` ist optional (max. 200 Zeichen, kein Markup) und hält den von Microsoft Learn veröffentlichten Titel fest (`<meta name="short_title">`, sonst `h1`).
-- `title` bleibt der vom Nutzer editierbare Anzeigetitel ohne Code.
-- Apps zeigen `examCode · title` (z. B. „GH-200 · GitHub Actions“), ohne Code nur `title`. Ältere Pakete ohne beide Felder bleiben gültig.
-- Ein Umbenennen (`carlearn-studio retitle`) schreibt das Manifest und das Cover neu und signiert erneut; die Kurs-`id` bleibt, daher ersetzt der erneute Import den Kurs und behält den Fortschritt.
+- `examCode` is optional and must match `^[A-Z]{2,5}-\d{2,4}$` (e.g. `GH-200`, `AB-730`). Studio takes it exclusively from the Learn page (unambiguous `examUid=exam.<CODE>` link), never from the AI.
+- `officialTitle` is optional (max. 200 characters, no markup) and records the title published by Microsoft Learn (`<meta name="short_title">`, otherwise `h1`).
+- `title` remains the user-editable display title without the code.
+- Apps show `examCode · title` (e.g. "GH-200 · GitHub Actions"), and only `title` without a code. Older packages without both fields remain valid.
+- Renaming (`carlearn-studio retitle`) rewrites the manifest and the cover and re-signs; the course `id` stays the same, so re-importing replaces the course and keeps the progress.
 
-### Original-URL und Erstellungshinweise (optional, additiv)
+### Original URL and authoring notes (optional, additive)
 
 ```json
 { "originalUrl": "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/?practice-assessment-type=certification#certification-prepare-for-the-exam",
   "authoringNotes": "Fokus auf Prüfungsfragen" }
 ```
 
-- `originalUrl` ist die vom Nutzer eingegebene URL, unverändert (inkl. Query und Fragment); `source.url` bleibt die kanonische Seite und bestimmt weiterhin die Kurs-`id`. Nur `https://`, max. 2048 Zeichen. Die App bietet „Original öffnen“ nur am Handy an, nie in Android Auto.
-- `authoringNotes` sind die optionalen Hinweise des Nutzers zur Erstellung (max. 2000 Zeichen, kein Markup, keine `<<<`/`>>>`-Begrenzer). Sie dienen der Nachvollziehbarkeit; die App zeigt sie nur an.
-- Pakete ohne beide Felder bleiben gültig.
+- `originalUrl` is the URL entered by the user, unchanged (incl. query and fragment); `source.url` remains the canonical page and still determines the course `id`. Only `https://`, max. 2048 characters. The app offers **Open original** ("Original öffnen") only on the phone, never in Android Auto.
+- `authoringNotes` are the user's optional notes for authoring (max. 2000 characters, no markup, no `<<<`/`>>>` delimiters). They serve traceability; the app only displays them.
+- Packages without both fields remain valid.
 
 ## `cues.json`
 
@@ -71,42 +71,42 @@ course.clpkg
 { "chapters": { "c1": [ { "visualId": "v1", "startMs": 0, "endMs": 14000 } ] } }
 ```
 
-Cues sind **halboffene** Intervalle `[startMs, endMs)`. Bei Überlappung gewinnt der zuletzt sortierte Cue (sortiert nach Start). Studio erzeugt Cues aus den Segment-Zeitmarken der Visuals: Ein Cue reicht vom Start des ersten bis zum Ende des letzten referenzierten Segments.
+Cues are **half-open** intervals `[startMs, endMs)`. On overlap, the last cue in sort order wins (sorted by start). Studio generates cues from the segment timestamps of the visuals: a cue spans from the start of the first to the end of the last referenced segment.
 
-## Validierungsregeln (App)
+## Validation rules (app)
 
-`ManifestParser` und `PackageImporter` lehnen ein Paket ab, wenn eine der folgenden Regeln verletzt ist:
+`ManifestParser` and `PackageImporter` reject a package if any of the following rules is violated:
 
-| Regel | Grenze |
+| Rule | Limit |
 |---|---|
-| `formatVersion` | genau `1` |
-| IDs (Kurs, Kapitel, Segment, Visual) | `[A-Za-z0-9_-]{1,64}`, eindeutig; Segment-IDs kurstweit eindeutig |
-| Pfade | relativ, `^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\.ext`, kein `.`/`..`; Audio: `mp3`, Bilder: `png`, `webp`, `jpg` |
-| Texte | max. 20 000 Zeichen, **kein Markup** (`<tag`) |
-| URLs (`source.url`, `sourceUrl`) | nur `https://` |
-| Zeitbereiche | `0 ≤ start < end ≤ durationMs` für Segmente und Cues |
-| Referenzen | Visuals → existierende Segmente; Cues → existierende Kapitel und Visuals |
-| Integrität | jede referenzierte Datei steht in `files` und ihr SHA-256 stimmt |
-| ZIP | nur Meta-Dateien und gelistete Medien; ≤ 2 000 Einträge, ≤ 200 MiB pro Eintrag, ≤ 4 MiB pro JSON, ≤ 1 GiB gesamt (beim Entpacken gezählt) |
-| Zip-Slip | Pfad-Whitelist plus Prüfung des kanonischen Pfads |
-| Atomarität | Entpacken in ein Staging-Verzeichnis; erst nach erfolgreicher Validierung wird es an den Zielort verschoben (Update ersetzt den alten Stand) |
+| `formatVersion` | exactly `1` |
+| IDs (course, chapter, segment, visual) | `[A-Za-z0-9_-]{1,64}`, unique; segment IDs unique course-wide |
+| Paths | relative, `^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)*\.ext`, no `.`/`..`; audio: `mp3`, images: `png`, `webp`, `jpg` |
+| Texts | max. 20,000 characters, **no markup** (`<tag`) |
+| URLs (`source.url`, `sourceUrl`) | only `https://` |
+| Time ranges | `0 ≤ start < end ≤ durationMs` for segments and cues |
+| References | visuals → existing segments; cues → existing chapters and visuals |
+| Integrity | every referenced file is listed in `files` and its SHA-256 matches |
+| ZIP | only meta files and listed media; ≤ 2,000 entries, ≤ 200 MiB per entry, ≤ 4 MiB per JSON, ≤ 1 GiB in total (counted while extracting) |
+| Zip slip | path whitelist plus canonical path check |
+| Atomicity | extract into a staging directory; only after successful validation is it moved to the destination (an update replaces the previous state) |
 
-## Signatur (ab M2)
+## Signature (from M2)
 
-`signature.ed25519` enthält eine Ed25519-Signatur (Base64) über den SHA-256
-der unveränderten UTF-8-Bytes von `manifest.json`. `files` enthält bei signierten
-Studio-Paketen auch den SHA-256 von `cues.json`, damit manipulierte Zeitmarken
-ebenso wie manipulierte Mediendateien erkannt werden. Der öffentliche Schlüssel
-(32 rohe Bytes, Base64) wird über den per QR-Fingerprint gepinnten
-Pairing-Endpunkt übertragen und in der App gespeichert. Benutzerimporte
-benötigen eine gültige Signatur eines gepairten Studios; nur das ausdrücklich
-vertrauenswürdige gebündelte Beispiel darf ohne Signatur geladen werden.
+`signature.ed25519` contains an Ed25519 signature (Base64) over the SHA-256
+of the unmodified UTF-8 bytes of `manifest.json`. For signed Studio packages,
+`files` also contains the SHA-256 of `cues.json`, so that tampered timestamps
+are detected just like tampered media files. The public key
+(32 raw bytes, Base64) is transferred via the pairing endpoint pinned by the
+QR fingerprint and stored in the app. User imports
+require a valid signature from a paired Studio; only the explicitly
+trusted bundled sample may be loaded without a signature.
 
-`language` ist der BCP-47-Sprachcode der Inhalte, z. B. `de-DE` oder `en-US`.
-Die Pipeline-API nimmt dafür `de` oder `en` entgegen.
+`language` is the BCP 47 language code of the content, e.g. `de-DE` or `en-US`.
+The pipeline API accepts `de` or `en` for this.
 
-## Versionierung
+## Versioning
 
-- Ändert sich das Format inkompatibel, wird `formatVersion` erhöht. Die App lehnt unbekannte Versionen ab.
-- Unbekannte JSON-Felder werden ignoriert. So sind additive Erweiterungen innerhalb von v1 möglich.
-- `version` ist die Inhaltsversion. Ein Re-Import mit gleicher `id` ersetzt den Kurs, der Fortschritt bleibt erhalten.
+- If the format changes incompatibly, `formatVersion` is incremented. The app rejects unknown versions.
+- Unknown JSON fields are ignored. This allows additive extensions within v1.
+- `version` is the content version. A re-import with the same `id` replaces the course; the progress is kept.

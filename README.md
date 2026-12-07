@@ -1,51 +1,51 @@
 <p align="center">
-  <img src="docs/design/feature-graphic-1024x500.png" alt="CarLearn – Zertifikate lernen im Auto" width="720">
+  <img src="docs/design/feature-graphic-1024x500.png" alt="CarLearn – study for certifications in the car" width="720">
 </p>
 
 # CarLearn
 
-**Lernen für Zertifikate im Auto.** CarLearn macht aus Lerninhalten (z. B. Microsoft Learn, Zertifikat AB-730) Hörbuch-Kapitel mit **zeitlich synchronisierten Visualisierungen**. Die App läuft auf dem Android-Handy und ist für **Android Auto** optimiert: Im Auto wird gehört, das passende „Driving Visual“ erscheint als Cover. Auf dem Handy erscheinen dazu die vollständigen Diagramme.
+**Study for certifications in the car.** CarLearn turns learning content (e.g. Microsoft Learn, certification AB-730) into audiobook chapters with **time-synced visuals**. The app runs on an Android phone and is optimized for **Android Auto**: in the car you listen, and the matching "driving visual" appears as the cover. On the phone, the full diagrams are shown alongside.
 
 | | |
 |---|---|
 | **App** | Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
-| **CarLearn Studio** | Python 3.12 (uv), läuft lokal auf dem PC: GitHub Copilot SDK, eigener Crawler, Pillow-Visuals, Offline-TTS (sherpa-onnx + Piper), MP3 mit LAME |
-| **PC-App** | [CarLearn Studio für Windows](docs/desktop.md): React + pywebview/WebView2, lokale Pipeline, Fortschritt, Entwürfe, Tresor-Anmeldung, Bibliothek und HTTPS-Kopplung |
-| **Hermes-Plugin** | Agent-Integration auf dem Raspberry Pi; Orchestrierung statt rechenintensiver Hörkursproduktion |
-| **Schnittstelle** | Lernpaket `.clpkg`: ZIP mit Manifest, MP3s, PNGs, Cues und Signatur ([Format](docs/package-format.md)) |
-| **Server-Dienste** | keine, außer dem KI-Modell über GitHub Copilot ([ADR 002](docs/adr/002-local-python-studio.md)) |
+| **CarLearn Studio** | Python 3.12 (uv), runs locally on the PC: GitHub Copilot SDK, custom crawler, Pillow visuals, offline TTS (sherpa-onnx + Piper), MP3 with LAME |
+| **PC app** | [CarLearn Studio for Windows](docs/desktop.md): React + pywebview/WebView2, local pipeline, progress, drafts, vault sign-in, library and HTTPS pairing |
+| **Hermes plugin** | Agent integration on the Raspberry Pi; orchestration instead of compute-heavy audio course production |
+| **Interface** | Learning package `.clpkg`: ZIP with manifest, MP3s, PNGs, cues and signature ([format](docs/package-format.md)) |
+| **Server services** | none, except the AI model via GitHub Copilot ([ADR 002](docs/adr/002-local-python-studio.md)) |
 
-## Funktionen
+## Features
 
-- **Player:** Geschwindigkeit 0,8–2×, ±15 s, Sleep-Timer, Lesezeichen, „Passage wiederholen“. Visuals blenden sich synchron ein, die Timeline zeigt Marker für jedes Visual, ein Tipp öffnet das Visual im Vollbild. Untertitel zeigen das aktuelle Segment.
-- **Android Auto:** Browse-Baum *Weiterhören → Kurse → Kapitel*. Das Cover wechselt je Cue, Sprachsuche läuft über `onPlayFromSearch`, dazu kommen Custom Actions ([Details](docs/android-auto.md)).
-- **Bibliothek:** Kurse mit Fortschritt. Die Karte „Weiterhören“ springt dorthin, wo du aufgehört hast. Ein Datei-Import nimmt `.clpkg`-Pakete entgegen.
-- **Offline-first:** Nach dem Import braucht die App kein Netz.
-- **Sicher:** Pakete gelten als untrusted. Der Import prüft auf Zip-Slip und Zip-Bombs, verlangt SHA-256 für jede Datei und validiert das Schema strikt. Markup in Texten wird abgelehnt.
+- **Player:** speed 0.8–2×, ±15 s, sleep timer, bookmarks, "repeat passage". Visuals fade in in sync, the timeline shows a marker for each visual, and a tap opens the visual full screen. Subtitles show the current segment.
+- **Android Auto:** browse tree *Continue listening → Courses → Chapters*. The cover changes per cue, voice search runs via `onPlayFromSearch`, plus custom actions ([details](docs/android-auto.md)).
+- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages.
+- **Offline-first:** after import the app needs no network.
+- **Secure:** packages are treated as untrusted. The import checks for zip slip and zip bombs, requires SHA-256 for every file and strictly validates the schema. Markup in texts is rejected.
 
-Ein Beispielkurs liegt der App bei: der **AB-730-Auszug** „KI im Arbeitsalltag“ mit 4 Kapiteln (rund 2,5 Minuten), 17 Segmenten und 13 Visuals, erzeugt mit [`tools/sample`](tools/sample/README.md).
+A sample course ships with the app: the **AB-730 excerpt** "KI im Arbeitsalltag" (AI in everyday work) with 4 chapters (about 2.5 minutes), 17 segments and 13 visuals, generated with [`tools/sample`](tools/sample/README.md).
 
-## Schnellstart
+## Quick start
 
-Voraussetzungen: JDK 21, Android SDK mit Platform 37, für Studio zusätzlich [uv](https://docs.astral.sh/uv/).
+Prerequisites: JDK 21, Android SDK with platform 37, and for Studio additionally [uv](https://docs.astral.sh/uv/).
 
 ```powershell
-# App bauen, testen, prüfen
+# Build, test and check the app
 .\gradlew.bat assembleDebug testDebugUnitTest test ktlintCheck lintDebug koverVerify
 
-# Auf Gerät/Emulator installieren
+# Install on a device/emulator
 .\gradlew.bat :app:installDebug
 
 # CarLearn Studio (CLI)
 cd studio; uv sync; uv run carlearn-studio --help; uv run pytest
 ```
 
-Für die benutzerfreundliche Kurserzeugung die [Windows-PC-App](docs/desktop.md)
-verwenden. Android spielt offline ab; Hermes automatisiert Agent-Aufgaben auf dem
-Pi. Lange TTS-Aufträge gehören auf den PC, nicht auf den Raspberry Pi.
+For user-friendly course creation, use the [Windows PC app](docs/desktop.md).
+Android plays offline; Hermes automates agent tasks on the Pi. Long TTS jobs
+belong on the PC, not on the Raspberry Pi.
 
 ```powershell
-# Vom Repository-Stamm: Windows-PC-App
+# From the repository root: Windows PC app
 Set-Location desktop
 npm ci
 npm run build
@@ -53,32 +53,38 @@ uv sync --locked
 uv run carlearn-desktop
 ```
 
-Für den Test in Android Auto siehe die [DHU-Anleitung](docs/android-auto.md#test-mit-der-desktop-head-unit-dhu).
+For testing in Android Auto, see the [DHU guide](docs/android-auto.md#testing-with-the-desktop-head-unit-dhu).
 
-## Projektstruktur
+## Project structure
 
 ```
-app/                 Handy-App: Navigation, Theme, Manifest, Android-Auto-Deklaration
-core/model           Paketformat v1: Datenmodell und strenger ManifestParser
-core/data            Sicherer .clpkg-Import, Kurs-Repository, Hörfortschritt
-core/playback        Media3-Service, Browse-Baum, Cue-Engine, Artwork-Provider
-core/studio          Pairing mit CarLearn Studio (QR-Payload, Pinning)
-core/designsystem    Farben, Typografie (Atkinson Hyperlegible), Komponenten
-feature/library      Bibliothek
-feature/player       Player mit Visual-Sync
+app/                 Phone app: navigation, theme, manifest, Android Auto declaration
+core/model           Package format v1: data model and strict ManifestParser
+core/data            Secure .clpkg import, course repository, listening progress
+core/playback        Media3 service, browse tree, cue engine, artwork provider
+core/studio          Pairing with CarLearn Studio (QR payload, pinning)
+core/designsystem    Colors, typography (Atkinson Hyperlegible), components
+feature/library      Library
+feature/player       Player with visual sync
 studio/              CarLearn Studio (Python, uv)
-desktop/             Windows-PC-App (React, pywebview; nutzt studio/ als Bibliothek)
-tools/sample/        Generator für das Beispielpaket
-docs/                Plan, Architektur, ADRs, Design-Assets
+desktop/             Windows PC app (React, pywebview; uses studio/ as a library)
+tools/sample/        Generator for the sample package
+docs/                Plan, architecture, ADRs, design assets
 ```
 
-## Dokumentation
+## Documentation
 
-[Projektplan](docs/plan.md) · [Architektur](docs/architecture.md) · [Content-Pipeline](docs/content-pipeline.md) · [Paketformat](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Datenschutz](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Mitwirken](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
+[Project plan](docs/plan.md) · [Architecture](docs/architecture.md) · [Content pipeline](docs/content-pipeline.md) · [Package format](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Privacy](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
 
-[Windows-PC-App: Installation und Bedienung](docs/desktop.md) ·
-[ADR 005: Desktop-Architektur](docs/adr/005-windows-desktop.md)
+[Windows PC app: installation and usage](docs/desktop.md) ·
+[ADR 005: desktop architecture](docs/adr/005-windows-desktop.md)
 
-## Lizenzhinweise
+## License notes
 
-Die Lerninhalte von Microsoft Learn stehen unter CC BY 4.0. CarLearn-Pakete nennen Quelle und Lizenz und sind nur für den privaten Gebrauch gedacht. Der Beispielkurs ist eine eigene Zusammenfassung in eigenen Worten. Die Stimme *Thorsten* (Piper, `de_DE-thorsten-high`) steht unter CC0. Die Schrift Atkinson Hyperlegible steht unter der SIL Open Font License.
+The learning content from Microsoft Learn is licensed under CC BY 4.0. CarLearn packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The voice *Thorsten* (Piper, `de_DE-thorsten-high`) is licensed under CC0. The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
+
+## Kurzfassung (Deutsch)
+
+CarLearn macht aus Lerninhalten Hörbuch-Kapitel mit synchronen Visuals für Android Auto.
+Kurse entstehen lokal mit CarLearn Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
+Die App spielt offline ab; einziger Online-Dienst ist das KI-Modell über GitHub Copilot.

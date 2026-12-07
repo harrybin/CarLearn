@@ -1,50 +1,50 @@
-# Architektur
+# Architecture
 
-## Drei Produkte, eine Paket-Pipeline
+## Three products, one package pipeline
 
-| Produkt | Wann verwenden? | Verantwortung |
+| Product | When to use? | Responsibility |
 |---|---|---|
-| Android-App (`de.harrybin.carlearn`) | Lernen auf dem Handy und in Android Auto | Pakete importieren, offline abspielen, Visuals und Hörfortschritt |
-| Hermes-Agent-Plugin (Raspberry Pi) | Agent-gesteuerte Automatisierung | Aufträge orchestrieren; keine stundenlange lokale TTS auf dem Pi |
-| [Windows-PC-App CarLearn Studio](desktop.md) | Kurse benutzerfreundlich erzeugen und ans Handy übertragen | React-UI, sichere Copilot-Anmeldung, lokaler Python-Worker, Bibliothek, QR/HTTPS |
+| Android app (`de.harrybin.carlearn`) | Learning on the phone and in Android Auto | Import packages, play offline, visuals and listening progress |
+| Hermes agent plugin (Raspberry Pi) | Agent-driven automation | Orchestrate jobs; no hours-long local TTS on the Pi |
+| [Windows PC app CarLearn Studio](desktop.md) | Create courses in a user-friendly way and transfer them to the phone | React UI, secure Copilot sign-in, local Python worker, library, QR/HTTPS |
 
-Die PC-App liegt unter `desktop/` und verwendet die öffentliche Bibliotheksfunktion
-`studio/carlearn_studio.pipeline.build_package` (Quellcode unter `studio/src/`).
-CLI, Hermes-Integration und Desktop verwenden dieselbe Pipeline, keine duplizierte
-TTS-/Crawler-Implementierung. Das Hermes-Plugin wird separat integriert; die
-Desktop-App setzt es nicht voraus. Ein Pi-Test mit erst 64 % nach 90 Minuten
-begründet die Verlagerung der CPU-intensiven Produktion auf den Windows-PC.
+The PC app lives in `desktop/` and uses the public library function
+`studio/carlearn_studio.pipeline.build_package` (source code under `studio/src/`).
+CLI, Hermes integration and desktop use the same pipeline; there is no duplicated
+TTS/crawler implementation. The Hermes plugin is integrated separately; the
+desktop app does not require it. A Pi test that reached only 64 % after 90 minutes
+justifies moving the CPU-intensive production to the Windows PC.
 
-Die lokale React-Oberfläche spricht über eine schmale pywebview-Bridge mit Python.
-Ein isolierter Worker erzeugt den Kurs; nur fertige Pakete werden angeboten.
-Die WLAN-Freigabe ist optional und standardmäßig aus. Es gibt weiterhin keinen
-Backend- oder TTS-Cloud-Dienst ([ADR 005](adr/005-windows-desktop.md)).
+The local React UI talks to Python through a narrow pywebview bridge.
+An isolated worker generates the course; only finished packages are offered.
+Wi-Fi sharing is optional and off by default. There is still no
+backend or cloud TTS service ([ADR 005](adr/005-windows-desktop.md)).
 
 ```mermaid
 flowchart LR
-  subgraph PC["PC im WLAN: CarLearn Studio (Python)"]
-    CR[Crawler<br/>Allowlist learn.microsoft.com] --> AI[GitHub Copilot SDK<br/>Sprechtext + Visual-JSON]
-    AI --> VIS[Pillow-Renderer<br/>Handy- + Driving-PNG]
-    AI --> TTS[sherpa-onnx + Piper<br/>segmentweise]
-    TTS --> MP3[LAME 24 kHz mono 64 kbit/s<br/>+ ID3-Kapitel]
-    VIS --> PKG[.clpkg<br/>Ed25519-signiert]
+  subgraph PC["PC on Wi-Fi: CarLearn Studio (Python)"]
+    CR[Crawler<br/>Allowlist learn.microsoft.com] --> AI[GitHub Copilot SDK<br/>narration + visual JSON]
+    AI --> VIS[Pillow renderer<br/>phone + driving PNG]
+    AI --> TTS[sherpa-onnx + Piper<br/>per segment]
+    TTS --> MP3[LAME 24 kHz mono 64 kbit/s<br/>+ ID3 chapters]
+    VIS --> PKG[.clpkg<br/>Ed25519-signed]
     MP3 --> PKG
   end
-  subgraph Phone["Android-Handy: CarLearn App (Kotlin)"]
-    ST[core:studio<br/>Pairing + Auftrag] --> IMP[core:data<br/>PackageImporter]
-    FILE[Datei-Import SAF] --> IMP
-    IMP --> REPO[(Kurse auf Disk<br/>+ Fortschritt)]
+  subgraph Phone["Android phone: CarLearn app (Kotlin)"]
+    ST[core:studio<br/>pairing + job] --> IMP[core:data<br/>PackageImporter]
+    FILE[File import SAF] --> IMP
+    IMP --> REPO[(Courses on disk<br/>+ progress)]
     REPO --> SVC[core:playback<br/>MediaLibraryService]
     SVC --> CUE[CueEngine]
     SVC --> ART[ArtworkProvider<br/>content://…artwork]
     SVC --> UI[feature:player / library<br/>Compose]
   end
-  PKG -- "HTTPS im LAN, Zertifikat gepinnt" --> ST
-  SVC --> AA[Android Auto<br/>Media-Vorlage]
+  PKG -- "HTTPS on the LAN, certificate pinned" --> ST
+  SVC --> AA[Android Auto<br/>media template]
   ART --> AA
 ```
 
-## Module und Abhängigkeiten
+## Modules and dependencies
 
 ```mermaid
 flowchart TD
@@ -56,30 +56,30 @@ flowchart TD
   st --> model
 ```
 
-| Modul | Typ | Verantwortung |
+| Module | Type | Responsibility |
 |---|---|---|
-| `core:model` | JVM | Paketformat v1 (`CourseManifest`, `Chapter`, `Segment`, `Visual`, `Cue`) und `ManifestParser`, der Paketinhalte als untrusted behandelt |
-| `core:data` | Android-Lib | `PackageImporter` (staging → atomar), `CourseRepository` (Disk-Scan, `StateFlow`), `ListeningStore` (Fortschritt + Lesezeichen) |
-| `core:playback` | Android-Lib | `CueEngine` (rein, 100 % getestet), `BrowseTree` (Auto-Browse-IDs, Suche), `CarLearnPlaybackService` (Media3), `ArtworkProvider`, `CarLearnGraph` (manuelle DI) |
-| `core:studio` | Android-Lib | `PairingPayload` (QR-URI `carlearn://pair?host=&port=&fp=&token=`). Der Netz-Client folgt in M3 |
-| `core:designsystem` | Android-Lib | Farbschema Blau auf Schwarz/Anthrazit/Grau (harrybin-Logo); Atkinson Hyperlegible; gemeinsame Komponenten |
-| `feature:library` | Android-Lib | Bibliothek, „Weiterhören“, Import-FAB |
-| `feature:player` | Android-Lib | `PlayerViewModel` (MediaController + Cue-Polling) und `PlayerScreen` |
-| `app` | App | `MainActivity`, Manifest (Service, Auto-Metadaten, Media-Suche), Signierung, R8 |
+| `core:model` | JVM | Package format v1 (`CourseManifest`, `Chapter`, `Segment`, `Visual`, `Cue`) and `ManifestParser`, which treats package content as untrusted |
+| `core:data` | Android lib | `PackageImporter` (staging → atomic), `CourseRepository` (disk scan, `StateFlow`), `ListeningStore` (progress + bookmarks) |
+| `core:playback` | Android lib | `CueEngine` (pure, 100 % tested), `BrowseTree` (Auto browse IDs, search), `CarLearnPlaybackService` (Media3), `ArtworkProvider`, `CarLearnGraph` (manual DI) |
+| `core:studio` | Android lib | `PairingPayload` (QR URI `carlearn://pair?host=&port=&fp=&token=`). The network client follows in M3 |
+| `core:designsystem` | Android lib | Color scheme blue on black/anthracite/gray (harrybin logo); Atkinson Hyperlegible; shared components |
+| `feature:library` | Android lib | Library, **Continue listening** ("Weiterhören"), import FAB |
+| `feature:player` | Android lib | `PlayerViewModel` (MediaController + cue polling) and `PlayerScreen` |
+| `app` | App | `MainActivity`, manifest (service, Auto metadata, media search), signing, R8 |
 
-## Laufzeit
+## Runtime
 
-1. Beim ersten Start legt `CarLearnGraph` das beiliegende `assets/packages/ab730.clpkg` an und importiert es. Danach liest das `CourseRepository` alle Kurse aus `filesDir/courses/<id>/`.
-2. Der `CarLearnPlaybackService` stellt die `MediaLibrarySession` bereit. Handy-UI und Android Auto sind **Controller derselben Session** und teilen sich Zustand und Position.
-3. Ein Ticker (250 ms) fragt die Position ab. `CueEngine.activeCue(position)` liefert das aktive Visual. Wenn es wechselt, setzt der Service das Artwork der Session auf `drivingImage` (Auto) neu. Der Handy-Player zeigt dazu das vollständige `image`.
-4. Alle 5 s und beim Pausieren speichert der `ListeningStore` die Position. Daraus speist sich „Weiterhören“.
+1. On first start, `CarLearnGraph` creates the bundled `assets/packages/ab730.clpkg` and imports it. After that, the `CourseRepository` reads all courses from `filesDir/courses/<id>/`.
+2. The `CarLearnPlaybackService` provides the `MediaLibrarySession`. Phone UI and Android Auto are **controllers of the same session** and share state and position.
+3. A ticker (250 ms) polls the position. `CueEngine.activeCue(position)` returns the active visual. When it changes, the service resets the session artwork to `drivingImage` (Auto). The phone player additionally shows the full `image`.
+4. Every 5 s and on pause, the `ListeningStore` saves the position. "Continue listening" is fed from it.
 
-## Wichtige Entscheidungen
+## Key decisions
 
-- [ADR 001](adr/001-tech-stack.md): natives Kotlin mit Media3 statt React Native oder MAUI.
-- [ADR 002](adr/002-local-python-studio.md): lokales Python-Studio, kein Server außer Copilot.
-- [ADR 003](adr/003-visuals-in-car.md): Visuals im Auto nur als Session-Artwork.
-- [ADR 004](adr/004-offline-tts-mp3.md): Offline-TTS mit Piper, MP3 mit LAME.
-- [ADR 005](adr/005-windows-desktop.md): Windows-PC-App mit React und pywebview.
-- compileSdk 37 ist nötig, weil Compose BOM 2026.09 / Compose 1.12 das voraussetzt. targetSdk bleibt 36.
-- DI erfolgt manuell (`CarLearnGraph`) statt mit Hilt, um den Build bei wenigen Abhängigkeiten schlank zu halten.
+- [ADR 001](adr/001-tech-stack.md): native Kotlin with Media3 instead of React Native or MAUI.
+- [ADR 002](adr/002-local-python-studio.md): local Python studio, no server except Copilot.
+- [ADR 003](adr/003-visuals-in-car.md): visuals in the car only as session artwork.
+- [ADR 004](adr/004-offline-tts-mp3.md): offline TTS with Piper, MP3 with LAME.
+- [ADR 005](adr/005-windows-desktop.md): Windows PC app with React and pywebview.
+- compileSdk 37 is required because Compose BOM 2026.09 / Compose 1.12 requires it. targetSdk stays at 36.
+- DI is manual (`CarLearnGraph`) instead of Hilt, to keep the build lean with few dependencies.
