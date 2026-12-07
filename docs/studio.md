@@ -128,10 +128,14 @@ der vollständige Studienleitfaden bleibt zusätzlich Teil des KI-Kontexts.
 - **„Code manuell einfügen“** bleibt als Rückfall für Geräte ohne Play-Dienste.
 - `PairingScan.interpret` lehnt fremde, leere oder überlange Codes (> 2048 Zeichen)
   mit einer einheitlichen deutschen Meldung ab. `PairingScan.pairingError` erklärt
-  ein abgelaufenes oder schon benutztes Token (HTTP 401/403), ein fehlendes gemeinsames
+  ein abgelaufenes oder schon benutztes Token (HTTP 400/401/403/410), ein fehlendes gemeinsames
   WLAN (Verbindungsfehler oder Timeout) und ein abweichendes Zertifikat.
 - Die Sicherheit bleibt unverändert: Fingerprint-Pinning, Einmal-Token, und
   Token sowie Rohinhalt des Scans werden nicht protokolliert.
+- Geprüft auf einem Pixel über WLAN (12/2026):
+  - Mit `carlearn-studio serve`: Kopplung über Deep Link und anschließendes Laden der Modell-Liste.
+  - Mit dem `PairingServer` der PC-App (Branch `harrybin-carlearn-pc-app`): Der URI wurde aus dem QR-Bild der PC-App dekodiert und per Deep Link übergeben. Danach folgten Bestätigung, `paired: true` auf dem PC und die Modell-Liste.
+  - Nicht geprüft: das physische Abfotografieren eines Monitor-QR mit der Kamera.
 
 Studio bindet standardmäßig nur `127.0.0.1`. Für das Handy muss `--host` eine
 konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
