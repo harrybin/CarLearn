@@ -35,18 +35,18 @@ object PackageSignatureVerifier {
                     read(zip, MANIFEST, MAX_MANIFEST_BYTES) to read(zip, SIGNATURE, MAX_SIGNATURE_BYTES)
                 }
             } catch (e: java.io.IOException) {
-                throw HermesIntegrityException("Paket ist kein gültiges Archiv")
+                throw HermesIntegrityException(R.string.hermes_not_archive)
             }
         val signature =
             runCatching { Base64.getDecoder().decode(signatureText.toString(Charsets.US_ASCII).trim()) }
                 .getOrNull()
                 ?.takeIf { it.size == Ed25519PublicKeyParameters.KEY_SIZE * 2 }
-                ?: throw HermesIntegrityException("Signatur ist ungültig formatiert")
+                ?: throw HermesIntegrityException(R.string.hermes_signature_format)
         val signer = Ed25519Signer()
         signer.init(false, key)
         val digest = MessageDigest.getInstance("SHA-256").digest(manifest)
         signer.update(digest, 0, digest.size)
-        if (!signer.verifySignature(signature)) throw HermesIntegrityException("Signatur passt nicht zum vertrauten Hermes-Schlüssel")
+        if (!signer.verifySignature(signature)) throw HermesIntegrityException(R.string.hermes_signature_mismatch)
     }
 
     private fun read(
@@ -54,10 +54,10 @@ object PackageSignatureVerifier {
         name: String,
         limit: Long,
     ): ByteArray {
-        val entry = zip.getEntry(name) ?: throw HermesIntegrityException("$name fehlt im Paket")
+        val entry = zip.getEntry(name) ?: throw HermesIntegrityException(R.string.hermes_entry_missing, name)
         zip.getInputStream(entry).use { input ->
             val bytes = input.readNBytesCompat(limit + 1)
-            if (bytes.size > limit) throw HermesIntegrityException("$name ist zu groß")
+            if (bytes.size > limit) throw HermesIntegrityException(R.string.hermes_entry_too_large, name)
             return bytes
         }
     }
@@ -79,5 +79,5 @@ object PackageSignatureVerifier {
         runCatching { Base64.getDecoder().decode(publicKeyBase64.trim()) }
             .getOrNull()
             ?.takeIf { it.size == Ed25519PublicKeyParameters.KEY_SIZE }
-            ?: throw HermesIntegrityException("Ungültiger Ed25519-Schlüssel")
+            ?: throw HermesIntegrityException(R.string.hermes_invalid_key)
 }

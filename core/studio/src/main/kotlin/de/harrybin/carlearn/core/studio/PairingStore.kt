@@ -3,6 +3,9 @@ package de.harrybin.carlearn.core.studio
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import de.harrybin.carlearn.core.model.checkUser
+import de.harrybin.carlearn.core.model.requireUser
+import de.harrybin.carlearn.core.model.userError
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -69,9 +72,10 @@ class PairingStore(
         synchronized(LOCK) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
             val blob = cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
-            check(preferences.edit().putString("pairing", Base64.getEncoder().encodeToString(blob)).commit()) {
-                "Pairing konnte nicht gespeichert werden"
-            }
+            checkUser(
+                preferences.edit().putString("pairing", Base64.getEncoder().encodeToString(blob)).commit(),
+                R.string.studio_error_pairing_save,
+            )
         }
     }
 
@@ -79,7 +83,7 @@ class PairingStore(
         synchronized(LOCK) {
             val encoded = preferences.getString("pairing", null) ?: return@synchronized null
             val blob = Base64.getDecoder().decode(encoded)
-            require(blob.size > 28) { "Gespeichertes Pairing ungültig; bitte neu koppeln" }
+            requireUser(blob.size > 28, R.string.studio_error_stored_pairing_invalid)
             val cipher =
                 Cipher.getInstance("AES/GCM/NoPadding").apply {
                     init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob.copyOfRange(0, 12)))
@@ -99,7 +103,7 @@ class PairingStore(
         workId: String,
         jobId: String,
     ) {
-        check(preferences.edit().putString("job-$workId", jobId).commit()) { "Auftrag konnte nicht gespeichert werden" }
+        checkUser(preferences.edit().putString("job-$workId", jobId).commit(), R.string.studio_error_job_save)
     }
 
     fun saveRequest(
@@ -119,7 +123,7 @@ class PairingStore(
                 put("submissionId", request.submissionId)
                 put("createdAt", request.createdAt)
             }.toString()
-        check(preferences.edit().putString("request-$id", text).commit()) { "Auftrag konnte nicht gespeichert werden" }
+        checkUser(preferences.edit().putString("request-$id", text).commit(), R.string.studio_error_job_save)
     }
 
     fun request(id: String): StudioRequest? {
@@ -132,9 +136,9 @@ class PairingStore(
             field("file"),
             field("model"),
             field("language"),
-            field("fingerprint") ?: error("Auftragsdaten fehlen"),
-            field("publicKey") ?: error("Auftragsdaten fehlen"),
-            field("submissionId") ?: error("Auftragsdaten fehlen"),
+            field("fingerprint") ?: userError(R.string.studio_error_job_data_missing),
+            field("publicKey") ?: userError(R.string.studio_error_job_data_missing),
+            field("submissionId") ?: userError(R.string.studio_error_job_data_missing),
             field("createdAt")?.toLong() ?: 0,
             field("jobId"),
             field("instructions"),

@@ -13,7 +13,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import de.harrybin.carlearn.core.designsystem.toUiText
 import de.harrybin.carlearn.core.model.AuthoringNotes
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.requireUser
+import de.harrybin.carlearn.core.model.userError
 import de.harrybin.carlearn.core.studio.PairingPayload
 import de.harrybin.carlearn.core.studio.PairingScan
 import de.harrybin.carlearn.core.studio.PairingStore
@@ -45,13 +49,19 @@ data class StudioUiState(
     val language: String? = null,
     val instructions: String = "",
     val busy: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val routeRequest: Int = 0,
     val preview: StudioPreview? = null,
-    val busyMessage: String = "",
+    val busyMessage: UiText? = null,
     val pendingPairing: PairingPayload? = null,
-    val pairingError: String? = null,
-    val outboxStatus: String? = null,
+    val pairingError: UiText? = null,
+    val outboxStatus: OutboxStatus? = null,
+)
+
+/** Status of the PC outbox; [showInLibrary] marks news worth a banner (transfers, rejected access). */
+data class OutboxStatus(
+    val text: UiText,
+    val showInLibrary: Boolean = false,
 )
 
 data class StudioWork(
@@ -76,14 +86,14 @@ class StudioViewModel(
                         } catch (error: IllegalArgumentException) {
                             mutableState.update { state ->
                                 state.copy(
-                                    error = "Gespeicherte Auftragsdaten sind ungültig. Bitte den Auftrag erneut eingeben.",
+                                    error = UiText.Res(R.string.studio_stored_job_invalid),
                                 )
                             }
                             null
                         } catch (error: IOException) {
                             mutableState.update { state ->
                                 state.copy(
-                                    error = "Gespeicherte Auftragsdaten können nicht gelesen werden. Bitte Speicher prüfen.",
+                                    error = UiText.Res(R.string.studio_stored_job_unreadable),
                                 )
                             }
                             null
@@ -151,7 +161,7 @@ class StudioViewModel(
         PairingScan
             .interpret(raw)
             .onSuccess { pairWith(it) }
-            .onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
+            .onFailure { mutableState.update { state -> state.copy(pairingError = it.toUiText(INVALID_INPUT)) } }
     }
 
     fun scanFailed(cancelledByUser: Boolean = false) {
@@ -173,7 +183,7 @@ class StudioViewModel(
                         mutableState.update { it.copy(pendingPairing = payload, pairingError = null) }
                     }
                 }
-            }.onFailure { mutableState.update { state -> state.copy(pairingError = it.message) } }
+            }.onFailure { mutableState.update { state -> state.copy(pairingError = it.toUiText(INVALID_INPUT)) } }
     }
 
     fun confirmPairing() {
@@ -191,14 +201,14 @@ class StudioViewModel(
             try {
                 PairingPayload.parse(mutableState.value.pairingCode)
             } catch (error: IllegalArgumentException) {
-                mutableState.update { it.copy(pairingError = error.message) }
+                mutableState.update { it.copy(pairingError = error.toUiText(INVALID_INPUT)) }
                 return
             }
         pairWith(payload)
     }
 
     private fun pairWith(payload: PairingPayload) =
-        action("Studio wird gekoppelt …", { state, error ->
+        action(UiText.Res(R.string.studio_busy_pairing), { state, error ->
             state.copy(
                 pairingError =
                     PairingScan.pairingError(error) ?: StudioWorker.safeError(error),
@@ -214,7 +224,7 @@ class StudioViewModel(
 
     fun reloadModels() =
         action {
-            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: userError(R.string.studio_pair_first)
             mutableState.value = mutableState.value.copy(models = PinnedStudioClient(trusted.pairing).models())
         }
 
@@ -222,17 +232,17 @@ class StudioViewModel(
         action {
             val url = mutableState.value.url.trim()
             PinnedStudioClient.validateSourceUrl(url)
-            require(mutableState.value.language in setOf("de", "en")) { "Bitte eine Hörbuchsprache wählen" }
-            val preview = mutableState.value.preview ?: error("Bitte zuerst die Kursvorschau laden")
-            require(preview.sourceUrl == url && preview.language == mutableState.value.language) { "Bitte die aktuelle Kursvorschau laden" }
+            requireUser(mutableState.value.language in setOf("de", "en"), R.string.studio_choose_language)
+            val preview = mutableState.value.preview ?: userError(R.string.studio_load_preview_first)
+            requireUser(preview.sourceUrl == url && preview.language == mutableState.value.language, R.string.studio_load_current_preview)
             enqueue(url = url, instructions = AuthoringNotes.normalize(mutableState.value.instructions))
         }
 
     fun preview() =
-        action("Kursvorschau wird geladen. Große Kurse können mehrere Minuten dauern.") {
+        action(UiText.Res(R.string.studio_busy_preview)) {
             val url = mutableState.value.url.trim()
-            val language = mutableState.value.language ?: error("Bitte eine Hörbuchsprache wählen")
-            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            val language = mutableState.value.language ?: userError(R.string.studio_choose_language)
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: userError(R.string.studio_pair_first)
             val preview = PinnedStudioClient(trusted.pairing).preview(url, language)
             if (mutableState.value.url.trim() == url && mutableState.value.language == language) {
                 mutableState.value = mutableState.value.copy(preview = preview)
@@ -241,7 +251,7 @@ class StudioViewModel(
 
     fun importFile(uri: Uri) =
         action {
-            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Für signierte Dateien bitte zuerst mit dem Studio koppeln")
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: userError(R.string.studio_pair_for_signed_files)
             val file = File(getApplication<Application>().filesDir, "incoming-${UUID.randomUUID()}.clpkg")
             try {
                 withContext(Dispatchers.IO) {
@@ -253,11 +263,11 @@ class StudioViewModel(
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 total += count
-                                require(total <= 1024L * 1024 * 1024) { "Lernpaket zu groß" }
+                                requireUser(total <= 1024L * 1024 * 1024, R.string.studio_package_too_large)
                                 output.write(buffer, 0, count)
                             }
                         }
-                    } ?: error("Datei nicht lesbar")
+                    } ?: userError(R.string.studio_file_unreadable)
                 }
                 enqueue(file = file.name, fingerprint = trusted.pairing.certSha256)
             } catch (error: Exception) {
@@ -276,7 +286,7 @@ class StudioViewModel(
         submissionId: String? = null,
         instructions: String? = null,
     ) {
-        val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+        val trusted = withContext(Dispatchers.IO) { store.load() } ?: userError(R.string.studio_pair_first)
         val networkType = if (file == null) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
         val metadata =
             StudioRequest(
@@ -376,19 +386,25 @@ class StudioViewModel(
                     }
                 }
                 val pending = packages.count { it.sha256 !in failedOutbox }
-                if (pending == 0) null else "$pending Kurs(e) vom PC werden übertragen"
+                if (pending ==
+                    0
+                ) {
+                    null
+                } else {
+                    OutboxStatus(UiText.Plural(R.plurals.studio_outbox_transferring, pending, listOf(pending)), true)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: de.harrybin.carlearn.core.studio.StudioHttpException) {
                 when (error.status) {
-                    401, 403 -> "PC-Zugang abgelehnt. Bitte im Studio den QR-Code neu scannen."
+                    401, 403 -> OutboxStatus(UiText.Res(R.string.studio_outbox_rejected), true)
                     404 -> null // Studio CLI without outbox
-                    else -> "PC-Freigabe meldet HTTP ${error.status}"
+                    else -> OutboxStatus(UiText.res(R.string.studio_outbox_http, error.status))
                 }
             } catch (error: IOException) {
-                "PC nicht erreichbar: PC-Freigabe aus oder anderes WLAN"
+                OutboxStatus(UiText.Res(R.string.studio_outbox_unreachable))
             } catch (error: IllegalArgumentException) {
-                "Ungültige Antwort der PC-Freigabe: ${error.message}"
+                OutboxStatus(UiText.res(R.string.studio_outbox_invalid, error.toUiText(INVALID_INPUT)))
             }
         mutableState.update { it.copy(outboxStatus = status) }
     }
@@ -407,9 +423,9 @@ class StudioViewModel(
 
     fun retry(work: StudioWork) =
         action {
-            val request = work.request ?: error("Auftragsdaten fehlen; bitte URL oder Datei erneut eingeben")
-            val url = request.url ?: error("Bitte die signierte Datei erneut öffnen")
-            val trusted = withContext(Dispatchers.IO) { store.load() } ?: error("Bitte zuerst koppeln")
+            val request = work.request ?: userError(R.string.studio_job_data_missing)
+            val url = request.url ?: userError(R.string.studio_reopen_signed_file)
+            val trusted = withContext(Dispatchers.IO) { store.load() } ?: userError(R.string.studio_pair_first)
             val sameStudio =
                 !work.info.outputData.getBoolean("newJob", false) &&
                     trusted.pairing.certSha256 == request.fingerprint &&
@@ -428,7 +444,7 @@ class StudioViewModel(
         }
 
     private fun action(
-        message: String = "Vorgang läuft",
+        message: UiText = UiText.Res(R.string.studio_busy_default),
         report: (StudioUiState, Exception) -> StudioUiState = { state, error -> state.copy(error = StudioWorker.safeError(error)) },
         block: suspend () -> Unit,
     ) {
@@ -450,5 +466,6 @@ class StudioViewModel(
     companion object {
         const val TAG = "studio-job"
         const val OUTBOX_TAG = "studio-outbox"
+        private val INVALID_INPUT = UiText.Res(R.string.studio_error_invalid_input)
     }
 }

@@ -39,9 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import de.harrybin.carlearn.core.designsystem.asString
 import de.harrybin.carlearn.core.hermes.HermesController
 import de.harrybin.carlearn.core.hermes.HermesErrorKind
 import de.harrybin.carlearn.core.hermes.HermesErrors
@@ -63,8 +66,12 @@ fun HermesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Hermes") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                title = { Text(stringResource(R.string.hermes_ui_title)) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.hermes_ui_back)) }
+                },
             )
         },
     ) { padding ->
@@ -75,7 +82,7 @@ fun HermesScreen(
             modifier = Modifier.testTag("hermes"),
         ) {
             if (state.busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            state.message?.let { text -> item(key = "message") { Text(text, style = MaterialTheme.typography.bodyMedium) } }
+            state.message?.let { text -> item(key = "message") { Text(text.asString(), style = MaterialTheme.typography.bodyMedium) } }
             if (!state.connected || editing) {
                 item(key = "connect-form") {
                     ConnectForm(state, onCancel = if (state.connected) ({ editing = false }) else null, onConnect = actions::connect)
@@ -93,11 +100,13 @@ fun HermesScreen(
                     NewPackageCard(enabled = !state.busy, initialUrl = initialUrl, onCreate = actions::createPackage)
                 }
                 state.activeJob?.let { job -> item(key = "job") { JobCard(job, onCancel = actions::cancelJob) } }
-                item(key = "packages-title") { Text("Lernpakete auf Hermes", style = MaterialTheme.typography.titleMedium) }
+                item(
+                    key = "packages-title",
+                ) { Text(stringResource(R.string.hermes_ui_packages_title), style = MaterialTheme.typography.titleMedium) }
                 if (state.packages.isEmpty()) {
                     item(
                         key = "packages-empty",
-                    ) { Text("Noch keine Pakete. Schick Hermes eine Microsoft-Learn-URL.") }
+                    ) { Text(stringResource(R.string.hermes_ui_packages_empty)) }
                 }
                 items(state.packages, key = { it.remote.id }) { item -> PackageRow(item, enabled = !state.busy) { actions.install(item) } }
             }
@@ -106,14 +115,19 @@ fun HermesScreen(
     state.keyChange?.let { change ->
         AlertDialog(
             onDismissRequest = actions::dismissMessage,
-            title = { Text("Signaturschlüssel geändert") },
+            title = { Text(stringResource(R.string.hermes_ui_key_changed_title)) },
             text = {
                 Text(
-                    "${change.message}\n\nBisher: ${short(change.pinnedFingerprint)}\nNeu: ${short(change.newFingerprint)}",
+                    stringResource(
+                        R.string.hermes_ui_key_changed_text,
+                        change.uiText.asString(),
+                        short(change.pinnedFingerprint),
+                        short(change.newFingerprint),
+                    ),
                 )
             },
-            confirmButton = { TextButton(onClick = actions::confirmNewKey) { Text("Neuem Schlüssel vertrauen") } },
-            dismissButton = { TextButton(onClick = actions::dismissMessage) { Text("Abbrechen") } },
+            confirmButton = { TextButton(onClick = actions::confirmNewKey) { Text(stringResource(R.string.hermes_ui_trust_new_key)) } },
+            dismissButton = { TextButton(onClick = actions::dismissMessage) { Text(stringResource(R.string.library_cancel)) } },
         )
     }
 }
@@ -130,21 +144,21 @@ private fun ConnectForm(
     val enabled = !state.connecting
     Card(Modifier.fillMaxWidth().testTag("hermes-connect-form")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Mit Hermes verbinden", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.hermes_ui_connect_title), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Adresse des Hermes-Dashboards (https, z. B. über Tailscale) und dein Dashboard-Login.",
+                stringResource(R.string.hermes_ui_connect_hint),
                 style = MaterialTheme.typography.bodySmall,
             )
             OutlinedTextField(
                 url,
                 { url = it },
-                label = { Text("Adresse") },
+                label = { Text(stringResource(R.string.hermes_ui_address)) },
                 singleLine = true,
                 enabled = enabled,
                 isError = state.connectError?.kind in URL_ERRORS,
                 supportingText =
                     if (HermesErrors.pathHasUppercase(url)) {
-                        { Text("Achtung: Großbuchstaben im Pfad – der Pfad ist meist klein, z. B. /hermes/.") }
+                        { Text(stringResource(R.string.hermes_ui_uppercase_path)) }
                     } else {
                         null
                     },
@@ -154,7 +168,7 @@ private fun ConnectForm(
             OutlinedTextField(
                 user,
                 { user = it },
-                label = { Text("Benutzer") },
+                label = { Text(stringResource(R.string.hermes_ui_user)) },
                 singleLine = true,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
@@ -162,7 +176,7 @@ private fun ConnectForm(
             OutlinedTextField(
                 password,
                 { password = it },
-                label = { Text("Passwort") },
+                label = { Text(stringResource(R.string.hermes_ui_password)) },
                 singleLine = true,
                 enabled = enabled,
                 isError = state.connectError?.kind == HermesErrorKind.AUTH,
@@ -172,7 +186,7 @@ private fun ConnectForm(
             )
             state.connectError?.let { problem ->
                 Text(
-                    problem.message,
+                    problem.text.asString(),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("hermes-connect-error"),
@@ -182,9 +196,9 @@ private fun ConnectForm(
                 Button(
                     onClick = { onConnect(url, user, password) },
                     enabled = enabled && url.trim().length > "https://".length && user.isNotBlank() && password.isNotEmpty(),
-                ) { Text(if (state.connecting) "Verbinde …" else "Verbinden") }
+                ) { Text(stringResource(if (state.connecting) R.string.hermes_ui_connecting else R.string.hermes_ui_connect)) }
                 if (state.connecting) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                if (onCancel != null && enabled) TextButton(onClick = onCancel) { Text("Abbrechen") }
+                if (onCancel != null && enabled) TextButton(onClick = onCancel) { Text(stringResource(R.string.library_cancel)) }
             }
         }
     }
@@ -213,17 +227,19 @@ private fun ConnectionCard(
                 Text(connectedLabel(state), style = MaterialTheme.typography.titleSmall)
             }
             Text(state.baseUrl.orEmpty(), style = MaterialTheme.typography.bodySmall)
-            Text("Schlüssel: ${short(state.fingerprint.orEmpty())}", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.hermes_ui_key, short(state.fingerprint.orEmpty())), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onTest, enabled = !state.busy) { Text("Testen") }
-                TextButton(onClick = onEdit, enabled = !state.busy) { Text("Ändern") }
-                TextButton(onClick = onDisconnect) { Text("Trennen") }
+                OutlinedButton(onClick = onTest, enabled = !state.busy) { Text(stringResource(R.string.hermes_ui_test)) }
+                TextButton(onClick = onEdit, enabled = !state.busy) { Text(stringResource(R.string.hermes_ui_edit)) }
+                TextButton(onClick = onDisconnect) { Text(stringResource(R.string.hermes_ui_disconnect)) }
             }
         }
     }
 }
 
-internal fun connectedLabel(state: HermesUiState): String = "Verbunden als ${state.username} @ ${state.host}"
+@Composable
+private fun connectedLabel(state: HermesUiState): String =
+    stringResource(R.string.hermes_ui_connected_as, state.username.orEmpty(), state.host.orEmpty())
 
 @Composable
 private fun NewPackageCard(
@@ -238,33 +254,33 @@ private fun NewPackageCard(
     val language = chosen ?: detected
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Neues Lernpaket", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.hermes_ui_new_package), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 url,
                 { url = it },
-                label = { Text("Microsoft-Learn-URL") },
+                label = { Text(stringResource(R.string.hermes_ui_learn_url)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                if (detected == null) "Sprache wählen:" else "Sprache (aus der URL erkannt):",
+                stringResource(if (detected == null) R.string.hermes_ui_choose_language else R.string.hermes_ui_detected_language),
                 style = MaterialTheme.typography.bodySmall,
             )
             Row {
-                HermesLanguages.SUPPORTED.forEach { (code, label) ->
+                HermesLanguages.SUPPORTED.forEach { code ->
                     Row(
                         Modifier.selectable(selected = language == code, onClick = { chosen = code }).padding(end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = language == code, onClick = { chosen = code })
-                        Text(label)
+                        Text(stringResource(if (code == "en") R.string.hermes_ui_language_en else R.string.hermes_ui_language_de))
                     }
                 }
             }
             AuthoringNotesField(notes, { notes = it }, enabled = enabled, modifier = Modifier.fillMaxWidth())
             Button(onClick = { onCreate(url, language, notes) }, enabled = enabled && url.startsWith("https://") && language != null) {
-                Text("Auf Hermes erstellen")
+                Text(stringResource(R.string.hermes_ui_create))
             }
         }
     }
@@ -281,7 +297,7 @@ private fun JobCard(
             Text(jobLabel(job), style = MaterialTheme.typography.bodySmall)
             if (!job.isFinished) {
                 LinearProgressIndicator(progress = { job.progress.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = onCancel) { Text("Abbrechen") }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.library_cancel)) }
             }
         }
     }
@@ -298,26 +314,32 @@ private fun PackageRow(
             Column(Modifier.weight(1f)) {
                 Text(item.remote.title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "${item.remote.chapterCount} Kapitel · ${formatDuration(item.remote.durationMs)} · ${item.remote.language}",
+                    stringResource(
+                        R.string.hermes_ui_package_summary,
+                        pluralStringResource(R.plurals.library_chapters, item.remote.chapterCount, item.remote.chapterCount),
+                        formatDuration(item.remote.durationMs),
+                        item.remote.language,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (item.installed) {
-                Text("installiert", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.hermes_ui_installed), style = MaterialTheme.typography.labelMedium)
             } else {
-                Button(onClick = onInstall, enabled = enabled) { Text("Laden") }
+                Button(onClick = onInstall, enabled = enabled) { Text(stringResource(R.string.hermes_ui_load)) }
             }
         }
     }
 }
 
-internal fun jobLabel(job: RemoteJob): String =
+@Composable
+private fun jobLabel(job: RemoteJob): String =
     when (job.state) {
-        "queued" -> "Wartet …"
-        "running" -> "${(job.progress * 100).toInt()} % · ${job.message.ifBlank { job.stage }}"
-        "succeeded" -> "Fertig – wird geladen"
-        "cancelled" -> "Abgebrochen"
-        else -> "Fehlgeschlagen: ${job.error ?: job.message}"
+        "queued" -> stringResource(R.string.hermes_ui_job_queued)
+        "running" -> stringResource(R.string.hermes_ui_job_running, (job.progress * 100).toInt(), job.message.ifBlank { job.stage })
+        "succeeded" -> stringResource(R.string.hermes_ui_job_succeeded)
+        "cancelled" -> stringResource(R.string.hermes_ui_job_cancelled)
+        else -> stringResource(R.string.hermes_ui_job_failed, job.error ?: job.message)
     }
 
 internal fun short(fingerprint: String): String = fingerprint.take(16).chunked(4).joinToString(" ")

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_pairing_code_invalid">Not a valid pairing code</string>
+    <string name="studio_pairing_not_carlearn">Not a CarLearn pairing code</string>
+    <string name="studio_pairing_params_invalid">Invalid pairing parameters</string>
+    <string name="studio_pairing_field_invalid">Pairing code: “%1$s” is missing or invalid</string>
+    <string name="studio_scan_invalid_code">This QR code is not a valid CarLearn pairing code. Please scan the QR code from CarLearn Studio on your PC.</string>
+    <string name="studio_scanner_unavailable">QR scanner unavailable. Please update Google Play services or paste the code manually.</string>
+    <string name="studio_pairing_expired">The QR code has expired or was already used. Please show a new QR code in Studio on your PC and scan again.</string>
+    <string name="studio_unreachable">Studio not reachable. Phone and PC must be on the same Wi-Fi, and Studio must be running. Guest Wi-Fi networks or VPNs often block the connection.</string>
+    <string name="studio_certificate_mismatch">The Studio certificate does not match the QR code. Please scan the current QR code from Studio.</string>
+    <string name="studio_error_http">Studio responded with HTTP %1$d</string>
+    <string name="studio_error_not_local">Studio must be on the local network</string>
+    <string name="studio_error_choose_language">Please choose an audiobook language</string>
+    <string name="studio_error_language_de_en">Please choose German or English as audiobook language</string>
+    <string name="studio_error_package_storage">Cannot save the learning package. Please check free storage.</string>
+    <string name="studio_error_package_too_large">Learning package too large</string>
+    <string name="studio_error_package_id">Invalid package ID</string>
+    <string name="studio_error_too_many_outbox">Too many released courses</string>
+    <string name="studio_error_package_checksum_format">Invalid package checksum</string>
+    <string name="studio_error_package_size">Invalid package size</string>
+    <string name="studio_error_exam_code">Invalid exam code</string>
+    <string name="studio_error_transfer_incomplete">Transfer incomplete. Please send again.</string>
+    <string name="studio_error_transfer_checksum">Checksum of the transferred course does not match. Please send again.</string>
+    <string name="studio_error_preview_language">Studio preview has a different language</string>
+    <string name="studio_error_chapter_count">Invalid chapter count</string>
+    <string name="studio_error_duration_estimate">Invalid listening time estimate</string>
+    <string name="studio_error_chapter_mismatch">Chapter count does not match the preview</string>
+    <string name="studio_error_unknown_status">Unknown Studio status</string>
+    <string name="studio_error_progress">Invalid Studio progress</string>
+    <string name="studio_error_wrong_job">Wrong Studio job</string>
+    <string name="studio_error_signing_key">Invalid Studio signing key</string>
+    <string name="studio_error_token">Invalid Studio access token</string>
+    <string name="studio_error_new_token">Studio must issue a new permanent access token</string>
+    <string name="studio_error_job_id">Invalid job ID</string>
+    <string name="studio_error_source_url">Please enter an HTTPS URL from learn.microsoft.com</string>
+    <string name="studio_error_response_too_large">Studio response too large</string>
+    <string name="studio_error_pairing_save">Could not save pairing</string>
+    <string name="studio_error_stored_pairing_invalid">Saved pairing is invalid; please pair again</string>
+    <string name="studio_error_job_save">Could not save job</string>
+    <string name="studio_error_job_data_missing">Job data missing</string>
+</resources>

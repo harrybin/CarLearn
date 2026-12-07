@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="data_error_restore">Kurswiederherstellung fehlgeschlagen</string>
+    <string name="data_error_delete">Kurs konnte nicht vollständig gelöscht werden</string>
+    <string name="data_error_backup_delete">Kurssicherung nicht löschbar</string>
+    <string name="data_error_replace">Kurs nicht ersetzbar</string>
+    <string name="data_error_install">Kurs konnte nicht installiert werden</string>
+    <string name="data_error_signature_missing">Paketsignatur fehlt oder ist ungültig</string>
+    <string name="data_error_signature_mismatch">Paketsignatur stimmt nicht mit dem gekoppelten Studio überein</string>
+    <string name="data_error_cues_unsigned">cues.json ist nicht durch das signierte Manifest geschützt</string>
+</resources>

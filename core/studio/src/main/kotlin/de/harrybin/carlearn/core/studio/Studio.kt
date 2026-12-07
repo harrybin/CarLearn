@@ -1,5 +1,8 @@
 package de.harrybin.carlearn.core.studio
 
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.UserFacingException
+import de.harrybin.carlearn.core.model.requireUser
 import java.net.URI
 import java.net.URLDecoder
 
@@ -32,15 +35,20 @@ data class PairingPayload(
         private val HOST = Regex("^[A-Za-z0-9.-]{1,253}$")
 
         fun parse(raw: String): PairingPayload {
-            val uri = runCatching { URI(raw.trim()) }.getOrElse { throw IllegalArgumentException("Kein gültiger Pairing-Code") }
-            require(uri.scheme == "carlearn" && uri.host == "pair") { "Kein CarLearn-Pairing-Code" }
-            require(uri.userInfo == null && uri.fragment == null && uri.path.isNullOrEmpty()) { "Ungültiger Pairing-Code" }
+            val uri =
+                runCatching {
+                    URI(
+                        raw.trim(),
+                    )
+                }.getOrElse { throw UserFacingException(UiText.Res(R.string.studio_pairing_code_invalid)) }
+            requireUser(uri.scheme == "carlearn" && uri.host == "pair", R.string.studio_pairing_not_carlearn)
+            requireUser(uri.userInfo == null && uri.fragment == null && uri.path.isNullOrEmpty(), R.string.studio_pairing_code_invalid)
             val keys =
                 uri.rawQuery
                     .orEmpty()
                     .split('&')
                     .map { it.substringBefore('=') }
-            require(keys.size == 4 && keys.toSet() == setOf("host", "port", "fp", "token")) { "Ungültige Pairing-Parameter" }
+            requireUser(keys.size == 4 && keys.toSet() == setOf("host", "port", "fp", "token"), R.string.studio_pairing_params_invalid)
             val params =
                 uri.rawQuery
                     .orEmpty()
@@ -50,12 +58,18 @@ data class PairingPayload(
                         val (k, v) = it.split('=', limit = 2)
                         k to URLDecoder.decode(v, "UTF-8")
                     }
-            val host = params["host"]?.takeIf { HOST.matches(it) } ?: throw IllegalArgumentException("host fehlt")
-            val port = params["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw IllegalArgumentException("port ungültig")
+            val host =
+                params["host"]?.takeIf { HOST.matches(it) }
+                    ?: throw UserFacingException(UiText.Res(R.string.studio_pairing_field_invalid, listOf("host")))
+            val port =
+                params["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }
+                    ?: throw UserFacingException(UiText.Res(R.string.studio_pairing_field_invalid, listOf("port")))
             val fp =
                 params["fp"]?.lowercase()?.replace(":", "")?.takeIf { HEX_SHA256.matches(it) }
-                    ?: throw IllegalArgumentException("fp ungültig")
-            val token = params["token"]?.takeIf { TOKEN.matches(it) } ?: throw IllegalArgumentException("token ungültig")
+                    ?: throw UserFacingException(UiText.Res(R.string.studio_pairing_field_invalid, listOf("fp")))
+            val token =
+                params["token"]?.takeIf { TOKEN.matches(it) }
+                    ?: throw UserFacingException(UiText.Res(R.string.studio_pairing_field_invalid, listOf("token")))
             return PairingPayload(host, port, fp, token)
         }
     }
@@ -63,42 +77,34 @@ data class PairingPayload(
 
 /** Interprets a scanned QR code or opened deep link; anything but a valid pairing code is rejected with one clear message. */
 object PairingScan {
-    const val INVALID_CODE =
-        "Dieser QR-Code ist kein gültiger CarLearn-Pairing-Code. Bitte den QR-Code aus CarLearn Studio auf dem PC scannen."
+    val INVALID_CODE: Int = R.string.studio_scan_invalid_code
     private const val MAX_LENGTH = 2048
-    const val SCANNER_UNAVAILABLE = "QR-Scanner nicht verfügbar. Bitte Google-Play-Dienste aktualisieren oder den Code manuell einfügen."
+    val SCANNER_UNAVAILABLE: Int = R.string.studio_scanner_unavailable
 
     /** Message after a scanner failure; a scan the user closed deliberately is not an error. */
-    fun scanFailure(cancelledByUser: Boolean): String? = if (cancelledByUser) null else SCANNER_UNAVAILABLE
+    fun scanFailure(cancelledByUser: Boolean): UiText? = if (cancelledByUser) null else UiText.Res(SCANNER_UNAVAILABLE)
 
     fun interpret(raw: String?): Result<PairingPayload> {
-        if (raw.isNullOrBlank() || raw.length > MAX_LENGTH) return Result.failure(IllegalArgumentException(INVALID_CODE))
+        if (raw.isNullOrBlank() || raw.length > MAX_LENGTH) return Result.failure(UserFacingException(UiText.Res(INVALID_CODE)))
         return try {
             Result.success(PairingPayload.parse(raw))
         } catch (error: IllegalArgumentException) {
-            Result.failure(IllegalArgumentException(INVALID_CODE, error))
+            Result.failure(UserFacingException(UiText.Res(INVALID_CODE), error))
         }
     }
 
     /**
-     * Pairing-specific German explanation, or null when the generic error text applies.
+     * Pairing-specific explanation, or null when the generic error text applies.
      * Studio answers a reused one-time token on /pair with HTTP 400, older or stricter builds may use 401/403/410.
      */
-    fun pairingError(error: Throwable): String? =
+    fun pairingError(error: Throwable): UiText? =
         when (error) {
             is StudioHttpException ->
-                if (error.status in setOf(400, 401, 403, 410)) {
-                    "Der QR-Code ist abgelaufen oder wurde schon verwendet. Bitte im Studio auf dem PC einen neuen QR-Code anzeigen und erneut scannen."
-                } else {
-                    null
-                }
+                if (error.status in setOf(400, 401, 403, 410)) UiText.Res(R.string.studio_pairing_expired) else null
             is java.net.ConnectException, is java.net.NoRouteToHostException, is java.net.SocketTimeoutException,
             is java.net.UnknownHostException,
-            ->
-                "Studio nicht erreichbar. Handy und PC müssen im selben WLAN sein, und das Studio muss laufen. " +
-                    "Gast-WLANs oder VPNs blockieren die Verbindung oft."
-            is javax.net.ssl.SSLException, is java.security.cert.CertificateException ->
-                "Das Studio-Zertifikat passt nicht zum QR-Code. Bitte den aktuellen QR-Code des Studios scannen."
+            -> UiText.Res(R.string.studio_unreachable)
+            is javax.net.ssl.SSLException, is java.security.cert.CertificateException -> UiText.Res(R.string.studio_certificate_mismatch)
             else -> null
         }
 }

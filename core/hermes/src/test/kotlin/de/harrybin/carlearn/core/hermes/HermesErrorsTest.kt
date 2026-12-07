@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.UiText
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,27 +17,34 @@ class HermesErrorsTest {
     fun `connect failures map to specific kinds`() {
         val cases =
             mapOf(
-                HermesAuthException("Benutzername oder Passwort falsch") to HermesErrorKind.AUTH,
+                HermesAuthException(UiText.Plain("x")) to HermesErrorKind.AUTH,
                 HermesException("nope", 403) to HermesErrorKind.FORBIDDEN,
                 HermesException("Nicht gefunden", 404) to HermesErrorKind.NOT_FOUND,
-                HermesAuthException("Hermes bietet keine Passwort-Anmeldung an", 404) to HermesErrorKind.NOT_FOUND,
+                HermesAuthException(R.string.hermes_no_password_login, 404) to HermesErrorKind.NOT_FOUND,
                 HermesException("slow down", 429) to HermesErrorKind.RATE_LIMITED,
                 HermesException("Hermes-Fehler 502", 502) to HermesErrorKind.SERVER,
                 network(SSLHandshakeException("PKIX path building failed")) to HermesErrorKind.TLS,
                 network(SocketTimeoutException("timeout")) to HermesErrorKind.TIMEOUT,
                 network(UnknownHostException("home.example")) to HermesErrorKind.UNKNOWN_HOST,
                 network(ConnectException("refused")) to HermesErrorKind.UNREACHABLE,
-                HermesIntegrityException("bad key") to HermesErrorKind.INTEGRITY,
+                HermesIntegrityException(UiText.Plain("bad key")) to HermesErrorKind.INTEGRITY,
             )
         cases.forEach { (error, kind) -> assertEquals(kind, HermesErrors.classify(error), error.message) }
     }
 
     @Test
-    fun `messages name the status and never echo credentials`() {
-        assertTrue(HermesErrors.describe(HermesAuthException("x")).message.contains("401"))
-        assertTrue(HermesErrors.describe(HermesException("x", 403)).message.contains("403"))
-        assertTrue(HermesErrors.describe(HermesException("x", 404)).message.contains("Groß-/Kleinschreibung"))
-        assertTrue(HermesErrors.describe(network(SSLHandshakeException("x"))).message.contains("TLS"))
+    fun `each kind maps to its own localized text and never echoes credentials`() {
+        assertEquals(UiText.res(R.string.hermes_err_auth_401), HermesErrors.describe(HermesAuthException(UiText.Plain("x"))).text)
+        assertEquals(UiText.res(R.string.hermes_err_forbidden), HermesErrors.describe(HermesException("x", 403)).text)
+        assertEquals(UiText.res(R.string.hermes_err_not_found), HermesErrors.describe(HermesException("x", 404)).text)
+        assertEquals(UiText.res(R.string.hermes_err_tls), HermesErrors.describe(network(SSLHandshakeException("x"))).text)
+        assertEquals(UiText.res(R.string.hermes_err_server, 502), HermesErrors.describe(HermesException("x", 502)).text)
+        assertEquals(
+            UiText.res(R.string.hermes_no_pinned_key),
+            HermesErrors.describe(HermesIntegrityException(R.string.hermes_no_pinned_key)).text,
+        )
+        assertEquals(UiText.res(R.string.hermes_no_session), HermesErrors.describe(HermesAuthException(R.string.hermes_no_session, 0)).text)
+        assertEquals(UiText.Plain("boom"), HermesErrors.describe(IllegalStateException("boom")).text)
     }
 
     @Test

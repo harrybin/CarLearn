@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library status lines -->
+    <string name="library_delete_failed">Could not delete “%1$s”: %2$s</string>
+    <string name="pc_status_paired_with">Paired with %1$s</string>
+    <string name="pc_status_paired_with_status">Paired with %1$s · %2$s</string>
+    <string name="pc_status_not_paired">Not paired – scan the QR code in Studio</string>
+    <string name="hermes_status_connected">Connected to %1$s</string>
+    <string name="hermes_status_not_connected">Not connected – enter address and credentials</string>
+
+    <!-- Studio screen -->
+    <string name="studio_back_to_library">Back to library</string>
+    <string name="studio_title">Create course on PC</string>
+    <string name="studio_delegate_hermes">Delegate to Hermes (NAS) instead</string>
+    <string name="studio_intro">Start CarLearn Studio on a PC on the same Wi-Fi and scan the QR code it shows right here. No separate scanner app is needed.</string>
+    <string name="studio_paired_with">Paired with %1$s</string>
+    <string name="studio_from_pc">From PC: %1$s</string>
+    <string name="studio_scan_qr">Scan QR code</string>
+    <string name="studio_rescan_qr">Pair again: scan QR code</string>
+    <string name="studio_paste_code">Paste code manually</string>
+    <string name="studio_pairing_code">Pairing code</string>
+    <string name="studio_pair_securely">Pair Studio securely</string>
+    <string name="studio_confirm_pair_title">Pair with this Studio?</string>
+    <string name="studio_confirm_pair_text">Host: %1$s\nFingerprint: %2$s\n\nThe fingerprint must match the one shown in Studio. The current pairing will be replaced.</string>
+    <string name="studio_pair">Pair</string>
+    <string name="studio_cancel">Cancel</string>
+    <string name="studio_learn_url">Microsoft Learn URL</string>
+    <string name="studio_ai_model">AI model: %1$s</string>
+    <string name="studio_default_model">Studio default</string>
+    <string name="studio_audiobook_language">Audiobook language: %1$s</string>
+    <string name="studio_language_german">German</string>
+    <string name="studio_language_english">English</string>
+    <string name="studio_language_choose">Please choose</string>
+    <string name="studio_url_language_unsupported">This URL has no supported Learn language. Please choose German or English.</string>
+    <string name="studio_load_models">Load available models</string>
+    <string name="studio_use_default_model">Use Studio default</string>
+    <string name="studio_load_preview">Load course preview</string>
+    <string name="studio_preview_summary">%1$s · approx. %2$s</string>
+    <plurals name="studio_chapters">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <plurals name="studio_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="studio_duration_estimate">Listening time is a Studio estimate.</string>
+    <string name="studio_skills">Learning objectives</string>
+    <string name="studio_generate">Generate audiobook in Studio</string>
+    <string name="studio_open_signed_file">Open signed .clpkg file</string>
+    <string name="studio_signed_files_only">Files are only accepted with the signing key of the paired Studio.</string>
+    <string name="studio_job_cancelled">Job cancelled</string>
+    <string name="studio_job_finished">Job finished</string>
+    <string name="studio_job_waiting">Waiting for execution / network</string>
+    <string name="studio_cancel_in_app">Cancel in app</string>
+    <string name="studio_resend_from_pc">Choose “Send to phone” on the PC again.</string>
+    <string name="studio_retry">Try again</string>
+    <string name="studio_reopen_file">Open file again</string>
+
+    <!-- Studio view model -->
+    <string name="studio_busy_default">Working</string>
+    <string name="studio_busy_pairing">Pairing Studio …</string>
+    <string name="studio_busy_preview">Loading course preview. Large courses can take several minutes.</string>
+    <string name="studio_stored_job_invalid">Saved job data is invalid. Please enter the job again.</string>
+    <string name="studio_stored_job_unreadable">Saved job data cannot be read. Please check storage.</string>
+    <string name="studio_pair_first">Please pair with CarLearn Studio first</string>
+    <string name="studio_choose_language">Please choose an audiobook language</string>
+    <string name="studio_load_preview_first">Please load the course preview first</string>
+    <string name="studio_load_current_preview">Please load the current course preview</string>
+    <string name="studio_pair_for_signed_files">Please pair with Studio first to open signed files</string>
+    <string name="studio_package_too_large">Learning package too large</string>
+    <string name="studio_file_unreadable">File not readable</string>
+    <string name="studio_job_data_missing">Job data missing; please enter the URL or file again</string>
+    <string name="studio_reopen_signed_file">Please open the signed file again</string>
+    <plurals name="studio_outbox_transferring">
+        <item quantity="one">%d course is being transferred from the PC</item>
+        <item quantity="other">%d courses are being transferred from the PC</item>
+    </plurals>
+    <string name="studio_outbox_rejected">PC access denied. Please scan the QR code in Studio again.</string>
+    <string name="studio_outbox_http">PC sharing reports HTTP %1$d</string>
+    <string name="studio_outbox_unreachable">PC not reachable: sharing is off or on a different Wi-Fi</string>
+    <string name="studio_outbox_invalid">Invalid response from PC sharing: %1$s</string>
+    <string name="studio_error_certificate">Certificate check failed. Check the pairing code in Studio and pair again.</string>
+    <string name="studio_error_access_denied">Studio access denied. Please pair again.</string>
+    <string name="studio_error_invalid_package">Invalid learning package: %1$s</string>
+    <string name="studio_error_invalid_input">Invalid input</string>
+    <string name="studio_error_io">The file could not be read or saved. Please check free storage and the file.</string>
+    <string name="studio_error_generic">Operation failed. Check Studio, Wi-Fi and the file.</string>
+
+    <!-- Studio background job -->
+    <string name="studio_notification_channel">Studio jobs</string>
+    <string name="studio_worker_repaired">Studio was paired again. Please restart the job.</string>
+    <string name="studio_worker_key_changed">Studio signing key changed. Please restart the job.</string>
+    <string name="studio_worker_preparing">Preparing job</string>
+    <string name="studio_worker_checking_signed">Checking signed learning package</string>
+    <string name="studio_worker_checksum_missing">Checksum missing</string>
+    <string name="studio_worker_transferring">Transferring “%1$s” from the PC</string>
+    <string name="studio_worker_checking_checksum_signature">Checking checksum and signature</string>
+    <string name="studio_worker_outbox_done">“%1$s” from the PC is in the library</string>
+    <string name="studio_worker_url_missing">URL missing</string>
+    <string name="studio_worker_language_missing">Language missing</string>
+    <string name="studio_worker_queued">Waiting in Studio</string>
+    <string name="studio_worker_running">Studio is working</string>
+    <string name="studio_worker_failed">Generation in Studio failed</string>
+    <string name="studio_worker_no_package">Studio reports no finished learning package</string>
+    <string name="studio_worker_downloading">Downloading learning package</string>
+    <string name="studio_worker_checking_signature_checksums">Checking signature and checksums</string>
+    <string name="studio_worker_done">Learning package is in the library</string>
+    <string name="studio_worker_retrying">Studio not reachable. Retrying automatically; check PC and Wi-Fi.</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_brand" translatable="false">CarLearn</string>
+    <string name="player_title">Player</string>
+    <string name="player_back">Zurück</string>
+    <string name="player_chapter_of">Kapitel %1$d von %2$d</string>
+    <string name="player_choose_chapter">Wähle ein Kapitel in der Bibliothek.</string>
+    <string name="player_sleep_minutes">%1$d min</string>
+    <string name="player_sleep_timer">Timer</string>
+    <string name="player_bookmark">Merken</string>
+    <string name="player_add_bookmark">Lesezeichen setzen</string>
+    <string name="player_repeat">Nochmal</string>
+    <string name="player_repeat_passage">Abschnitt wiederholen</string>
+    <string name="player_visual">Visualisierung: %1$s</string>
+    <string name="player_no_visual">Keine Visualisierung</string>
+    <plurals name="player_visual_count">
+        <item quantity="one">%d Visualisierung im Kapitel</item>
+        <item quantity="other">%d Visualisierungen im Kapitel</item>
+    </plurals>
+    <string name="player_previous_chapter">Vorheriges Kapitel</string>
+    <string name="player_rewind_15">15 Sekunden zurück</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_play">Abspielen</string>
+    <string name="player_forward_15">15 Sekunden vor</string>
+    <string name="player_next_chapter">Nächstes Kapitel</string>
+    <string name="player_key_takeaways">Merksätze</string>
+    <string name="player_source">Quelle: %1$s</string>
+</resources>

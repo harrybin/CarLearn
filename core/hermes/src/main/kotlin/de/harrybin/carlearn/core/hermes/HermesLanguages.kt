@@ -4,7 +4,7 @@ import java.net.URI
 
 /** Languages the Studio pipeline can produce (`de`, `en`). Keep in sync with the plugin's SUPPORTED_LANGUAGES. */
 object HermesLanguages {
-    val SUPPORTED = linkedMapOf("de" to "Deutsch", "en" to "Englisch")
+    val SUPPORTED = listOf("de", "en")
 
     private val LOCALE = Regex("^/([a-z]{2,3})-([a-z]{2}|[0-9]{3})(?:/|$)", RegexOption.IGNORE_CASE)
 

@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.harrybin.carlearn.core.data.ListeningState
@@ -69,8 +71,8 @@ fun LibraryScreen(
     message: String? = null,
     onHermes: (() -> Unit)? = null,
     onOpenFile: (() -> Unit)? = null,
-    pcStatus: String = "Nicht gekoppelt – QR-Code im Studio scannen",
-    hermesStatus: String = "Nicht verbunden",
+    pcStatus: String = stringResource(R.string.library_pc_not_paired),
+    hermesStatus: String = stringResource(R.string.library_hermes_not_connected),
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingTarget by rememberSaveable { mutableStateOf(false) }
@@ -100,34 +102,37 @@ fun LibraryScreen(
         val title = courses.firstOrNull { it.id == id }?.manifest?.title ?: id
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Kurs löschen?") },
+            title = { Text(stringResource(R.string.library_delete_title)) },
             text = {
-                Text(
-                    "„$title“ wird mit Audio, Visuals, Fortschritt und Lesezeichen vom Gerät entfernt. " +
-                        "Laufende Wiedergabe wird beendet. Das lässt sich nicht rückgängig machen.",
-                )
+                Text(stringResource(R.string.library_delete_text, title))
             },
             confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    onDelete(id)
-                }, modifier = Modifier.testTag("confirmDelete")) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        onDelete(id)
+                    },
+                    modifier =
+                        Modifier.testTag(
+                            "confirmDelete",
+                        ),
+                ) { Text(stringResource(R.string.library_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.library_cancel)) } },
         )
     }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("CarLearn") },
+                title = { Text(stringResource(R.string.library_app_title)) },
                 actions = {
                     if (onHermes != null) {
                         IconButton(onClick = onHermes, modifier = Modifier.testTag("hermes-source")) {
-                            Icon(Icons.Filled.CloudDownload, contentDescription = "Hermes (NAS): Kurs erstellen und Pakete laden")
+                            Icon(Icons.Filled.CloudDownload, contentDescription = stringResource(R.string.library_hermes_action))
                         }
                     }
                     IconButton(onClick = onScan, modifier = Modifier.testTag("scanQr")) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = "QR-Code scannen (mit Studio koppeln)")
+                        Icon(Icons.Filled.QrCodeScanner, contentDescription = stringResource(R.string.library_scan_action))
                     }
                 },
             )
@@ -136,7 +141,7 @@ fun LibraryScreen(
             ExtendedFloatingActionButton(
                 onClick = { choosingTarget = true },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Kurs erstellen") },
+                text = { Text(stringResource(R.string.library_create_course)) },
                 modifier = Modifier.testTag("createCourse"),
             )
         },
@@ -158,7 +163,7 @@ fun LibraryScreen(
             if (courses.isEmpty()) {
                 item {
                     Text(
-                        "Noch keine Kurse. Importiere ein .clpkg-Lernpaket, koppel CarLearn Studio oder lade Pakete von Hermes.",
+                        stringResource(R.string.library_empty),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 24.dp),
                     )
@@ -184,31 +189,37 @@ private fun CreateCourseDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wo soll der Kurs entstehen?") },
+        title = { Text(stringResource(R.string.library_target_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TargetCard(Icons.Filled.Computer, "PC (CarLearn Studio)", pcStatus, "target-pc", onPc)
+                TargetCard(Icons.Filled.Computer, stringResource(R.string.library_target_pc), pcStatus, "target-pc", onPc)
                 if (hermesStatus != null) {
-                    TargetCard(Icons.Filled.CloudDownload, "Hermes (NAS)", hermesStatus, "target-hermes", onHermes)
+                    TargetCard(
+                        Icons.Filled.CloudDownload,
+                        stringResource(R.string.library_target_hermes),
+                        hermesStatus,
+                        "target-hermes",
+                        onHermes,
+                    )
                 }
                 if (onOpenFile != null) {
                     TargetCard(
                         Icons.Filled.FileOpen,
-                        "Datei öffnen …",
-                        "Vorhandenes .clpkg-Lernpaket importieren",
+                        stringResource(R.string.library_target_file),
+                        stringResource(R.string.library_target_file_status),
                         "target-file",
                         onOpenFile,
                     )
                 }
                 Text(
-                    "Beide Ziele bleiben gespeichert; ein Wechsel löscht die andere Kopplung nicht.",
+                    stringResource(R.string.library_target_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) } },
     )
 }
 
@@ -245,10 +256,14 @@ private fun ContinueCard(
         modifier = Modifier.fillMaxWidth().testTag("continue"),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.PlayCircle, contentDescription = "Weiterhören", modifier = Modifier.size(48.dp))
+            Icon(
+                Icons.Filled.PlayCircle,
+                contentDescription = stringResource(R.string.library_continue_listening),
+                modifier = Modifier.size(48.dp),
+            )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("Weiterhören", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.library_continue_listening), style = MaterialTheme.typography.labelLarge)
                 Text(chapter.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(course.manifest.displayTitle, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(6.dp))
@@ -278,13 +293,17 @@ private fun CourseCard(
             Column(Modifier.weight(1f)) {
                 Text(course.manifest.displayTitle, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "${course.manifest.chapters.size} Kapitel · ${formatDuration(course.manifest.chapters.sumOf { it.durationMs })}",
+                    stringResource(
+                        R.string.library_course_summary,
+                        pluralStringResource(R.plurals.library_chapters, course.manifest.chapters.size, course.manifest.chapters.size),
+                        formatDuration(course.manifest.chapters.sumOf { it.durationMs }),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 course.manifest.authoringNotes?.takeIf { it.isNotBlank() }?.let { notes ->
                     Text(
-                        "Hinweise: $notes",
+                        stringResource(R.string.library_notes, notes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -299,11 +318,11 @@ private fun CourseCard(
                     onClick = { runCatching { uriHandler.openUri(url) } },
                     modifier = Modifier.testTag("openOriginal-${course.id}"),
                 ) {
-                    Icon(Icons.Filled.OpenInBrowser, contentDescription = "Original öffnen")
+                    Icon(Icons.Filled.OpenInBrowser, contentDescription = stringResource(R.string.library_open_original))
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.testTag("delete-${course.id}")) {
-                Icon(Icons.Filled.Delete, contentDescription = "Kurs „${course.manifest.displayTitle}“ löschen")
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.library_delete_course, course.manifest.displayTitle))
             }
         }
         HorizontalDivider()

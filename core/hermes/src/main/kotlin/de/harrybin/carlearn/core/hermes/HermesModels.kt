@@ -1,5 +1,7 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.UserFacing
 import kotlinx.serialization.Serializable
 
 /** Connection settings entered by the user. The password is kept so expired sessions can re-login silently. */
@@ -104,20 +106,32 @@ internal data class CreateJobBody(
     val instructions: String? = null,
 )
 
+/** Hermes failure; [uiText] is a localized app text or the server's own (already localized) message. */
 open class HermesException(
-    message: String,
+    override val uiText: UiText,
     val status: Int = 0,
     val code: String? = null,
     cause: Throwable? = null,
-) : Exception(message, cause)
+) : Exception(uiText.logText, cause),
+    UserFacing {
+    constructor(message: String, status: Int = 0, code: String? = null, cause: Throwable? = null) :
+        this(UiText.Plain(message), status, code, cause)
+
+    constructor(id: Int, status: Int = 0, code: String? = null, cause: Throwable? = null) :
+        this(UiText.Res(id), status, code, cause)
+}
 
 /** Login failed or the session cannot be renewed: the user must check the credentials. */
 class HermesAuthException(
-    message: String,
+    uiText: UiText,
     status: Int = 401,
-) : HermesException(message, status, "auth")
+) : HermesException(uiText, status, "auth") {
+    constructor(id: Int, status: Int = 401) : this(UiText.Res(id), status)
+}
 
 /** Package bytes or signature do not match: never imported. */
 class HermesIntegrityException(
-    message: String,
-) : HermesException(message, code = "integrity")
+    uiText: UiText,
+) : HermesException(uiText, code = "integrity") {
+    constructor(id: Int, vararg args: Any) : this(UiText.Res(id, args.toList()))
+}

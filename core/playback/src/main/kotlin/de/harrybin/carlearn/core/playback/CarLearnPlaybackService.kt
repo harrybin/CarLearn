@@ -117,25 +117,30 @@ class CarLearnPlaybackService : MediaLibraryService() {
         ImmutableList.of(
             CommandButton
                 .Builder(CommandButton.ICON_SKIP_BACK_15)
-                .setDisplayName("15 s zurück")
+                .setDisplayName(getString(R.string.playback_rewind_15))
                 .setPlayerCommand(Player.COMMAND_SEEK_BACK)
                 .setSlots(CommandButton.SLOT_BACK)
                 .build(),
             CommandButton
                 .Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
-                .setDisplayName("Lesezeichen")
+                .setDisplayName(getString(R.string.playback_bookmark))
                 .setSessionCommand(SessionCommand(PlaybackCommands.BOOKMARK, Bundle.EMPTY))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             CommandButton
                 .Builder(CommandButton.ICON_REPEAT_ONE)
-                .setDisplayName("Merksatz wiederholen")
+                .setDisplayName(getString(R.string.playback_repeat_key_point))
                 .setSessionCommand(SessionCommand(PlaybackCommands.REPEAT_PASSAGE, Bundle.EMPTY))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
         )
 
-    private fun tree(): BrowseTree = BrowseTree(graph.repository.courses.value, graph.listening.state.value)
+    private fun tree(): BrowseTree =
+        BrowseTree(
+            graph.repository.courses.value,
+            graph.listening.state.value,
+            BrowseLabels(getString(R.string.playback_continue_listening), getString(R.string.playback_courses)),
+        )
 
     private fun BrowseNode.toMediaItem(): MediaItem {
         val metadata =

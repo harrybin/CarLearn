@@ -23,10 +23,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
+import de.harrybin.carlearn.core.designsystem.asString
 import de.harrybin.carlearn.feature.library.AuthoringNotesField
 import java.util.UUID
 
@@ -57,75 +60,90 @@ fun StudioScreen(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TextButton(onClick = onBack) { Text("Zur Bibliothek") }
-            Text("Kurs am PC erstellen", style = MaterialTheme.typography.headlineMedium)
+            TextButton(onClick = onBack) { Text(stringResource(R.string.studio_back_to_library)) }
+            Text(stringResource(R.string.studio_title), style = MaterialTheme.typography.headlineMedium)
             if (onDelegateHermes != null) {
                 OutlinedButton(onClick = onDelegateHermes, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Stattdessen an Hermes (NAS) delegieren")
+                    Text(stringResource(R.string.studio_delegate_hermes))
                 }
             }
-            Text(
-                "CarLearn Studio auf dem PC im selben WLAN starten und den angezeigten QR-Code direkt hier scannen. " +
-                    "Eine separate Scanner-App ist nicht nötig.",
-            )
-            state.pairedHost?.let { Text("Gekoppelt mit $it", color = MaterialTheme.colorScheme.primary) }
-            state.outboxStatus?.let { Text("Vom PC: $it", style = MaterialTheme.typography.bodySmall) }
-            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.pairedHost == null) "QR-Code scannen" else "Neu koppeln: QR-Code scannen")
+            Text(stringResource(R.string.studio_intro))
+            state.pairedHost?.let { Text(stringResource(R.string.studio_paired_with, it), color = MaterialTheme.colorScheme.primary) }
+            state.outboxStatus?.let {
+                Text(
+                    stringResource(R.string.studio_from_pc, it.text.asString()),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            state.pairingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (state.pairedHost == null) R.string.studio_scan_qr else R.string.studio_rescan_qr))
+            }
+            state.pairingError?.let { Text(it.asString(), color = MaterialTheme.colorScheme.error) }
             var manual by rememberSaveable { mutableStateOf(false) }
-            TextButton(onClick = { manual = !manual }, enabled = !state.busy) { Text("Code manuell einfügen") }
+            TextButton(onClick = { manual = !manual }, enabled = !state.busy) { Text(stringResource(R.string.studio_paste_code)) }
             if (manual || state.pairingCode.isNotBlank()) {
                 OutlinedTextField(
                     value = state.pairingCode,
                     onValueChange = onPairing,
-                    label = { Text("Pairing-Code") },
+                    label = { Text(stringResource(R.string.studio_pairing_code)) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.busy,
                     singleLine = true,
                 )
-                Button(onClick = onPair, enabled = !state.busy && state.pairingCode.isNotBlank()) { Text("Studio sicher koppeln") }
+                Button(
+                    onClick = onPair,
+                    enabled = !state.busy && state.pairingCode.isNotBlank(),
+                ) { Text(stringResource(R.string.studio_pair_securely)) }
             }
             state.pendingPairing?.let { pending ->
                 AlertDialog(
                     onDismissRequest = onDismissPairing,
-                    title = { Text("Mit diesem Studio koppeln?") },
+                    title = { Text(stringResource(R.string.studio_confirm_pair_title)) },
                     text = {
-                        Text(
-                            "Host: ${pending.host}:${pending.port}\nFingerprint: ${pending.fingerprintShort}\n\n" +
-                                "Der Fingerprint muss mit der Anzeige im Studio übereinstimmen. Die bisherige Kopplung wird ersetzt.",
-                        )
+                        Text(stringResource(R.string.studio_confirm_pair_text, "${pending.host}:${pending.port}", pending.fingerprintShort))
                     },
-                    confirmButton = { TextButton(onClick = onConfirmPairing) { Text("Koppeln") } },
-                    dismissButton = { TextButton(onClick = onDismissPairing) { Text("Abbrechen") } },
+                    confirmButton = { TextButton(onClick = onConfirmPairing) { Text(stringResource(R.string.studio_pair)) } },
+                    dismissButton = { TextButton(onClick = onDismissPairing) { Text(stringResource(R.string.studio_cancel)) } },
                 )
             }
             OutlinedTextField(
                 value = state.url,
                 onValueChange = onUrl,
-                label = { Text("Microsoft-Learn-URL") },
+                label = { Text(stringResource(R.string.studio_learn_url)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !state.busy,
             )
-            Text("KI-Modell: ${state.models.firstOrNull { it.id == state.model }?.name ?: "Studio-Standard"}")
             Text(
-                "Hörbuchsprache: ${when (state.language) {
-                    "de" -> "Deutsch"
-                    "en" -> "Englisch"
-                    else -> "Bitte wählen"
-                }}",
+                stringResource(
+                    R.string.studio_ai_model,
+                    state.models.firstOrNull { it.id == state.model }?.name ?: stringResource(R.string.studio_default_model),
+                ),
+            )
+            Text(
+                stringResource(
+                    R.string.studio_audiobook_language,
+                    stringResource(
+                        when (state.language) {
+                            "de" -> R.string.studio_language_german
+                            "en" -> R.string.studio_language_english
+                            else -> R.string.studio_language_choose
+                        },
+                    ),
+                ),
             )
             TextButton(onClick = { onLanguage("de") }, enabled = !state.busy) { Text("Deutsch") }
             TextButton(onClick = { onLanguage("en") }, enabled = !state.busy) { Text("English") }
             if (state.url.isNotBlank() && state.language == null) {
-                Text("Diese URL enthält keine unterstützte Learn-Sprache. Bitte Deutsch oder Englisch wählen.")
+                Text(stringResource(R.string.studio_url_language_unsupported))
             }
-            TextButton(onClick = onModels, enabled = !state.busy && state.pairedHost != null) { Text("Verfügbare Modelle laden") }
+            TextButton(
+                onClick = onModels,
+                enabled = !state.busy && state.pairedHost != null,
+            ) { Text(stringResource(R.string.studio_load_models)) }
             if (state.models.isNotEmpty()) {
-                TextButton(onClick = { onModel(null) }) { Text("Studio-Standard verwenden") }
+                TextButton(onClick = { onModel(null) }) { Text(stringResource(R.string.studio_use_default_model)) }
                 state.models.forEach { model ->
                     TextButton(onClick = { onModel(model.id) }) { Text(model.name) }
                 }
@@ -133,14 +151,21 @@ fun StudioScreen(
             Button(
                 onClick = onPreview,
                 enabled = !state.busy && state.pairedHost != null && state.url.isNotBlank() && state.language != null,
-            ) { Text("Kursvorschau laden") }
+            ) { Text(stringResource(R.string.studio_load_preview)) }
             state.preview?.let { preview ->
                 Text(preview.title, style = MaterialTheme.typography.titleLarge)
-                Text("${preview.chapterCount} Kapitel · ca. ${kotlin.math.ceil(preview.estimatedDurationMinutes).toInt()} Minuten")
-                Text("Hörzeit ist eine Studio-Schätzung.", style = MaterialTheme.typography.bodySmall)
+                val minutes = kotlin.math.ceil(preview.estimatedDurationMinutes).toInt()
+                Text(
+                    stringResource(
+                        R.string.studio_preview_summary,
+                        pluralStringResource(R.plurals.studio_chapters, preview.chapterCount, preview.chapterCount),
+                        pluralStringResource(R.plurals.studio_minutes, minutes, minutes),
+                    ),
+                )
+                Text(stringResource(R.string.studio_duration_estimate), style = MaterialTheme.typography.bodySmall)
                 preview.units.forEachIndexed { index, unit -> Text("${index + 1}. ${unit.title}") }
                 if (preview.skills.isNotEmpty()) {
-                    Text("Lernziele", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.studio_skills), style = MaterialTheme.typography.titleMedium)
                     preview.skills.forEach { Text(it) }
                 }
             }
@@ -154,27 +179,38 @@ fun StudioScreen(
                 onClick = onSubmit,
                 enabled = !state.busy && state.pairedHost != null && state.preview != null,
             ) {
-                Text("Hörbuch im Studio erzeugen")
+                Text(stringResource(R.string.studio_generate))
             }
-            TextButton(onClick = onFile, enabled = !state.busy && state.pairedHost != null) { Text("Signierte .clpkg-Datei öffnen") }
+            TextButton(
+                onClick = onFile,
+                enabled = !state.busy && state.pairedHost != null,
+            ) { Text(stringResource(R.string.studio_open_signed_file)) }
             Text(
-                "Dateien werden nur mit dem Signaturschlüssel des gekoppelten Studios angenommen.",
+                stringResource(R.string.studio_signed_files_only),
                 style = MaterialTheme.typography.bodySmall,
             )
             if (state.busy) {
                 CircularProgressIndicator()
-                Text(state.busyMessage)
+                state.busyMessage?.let { Text(it.asString()) }
             }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.error?.let { Text(it.asString(), color = MaterialTheme.colorScheme.error) }
             jobs.sortedByDescending { it.request?.createdAt ?: 0 }.forEach { entry ->
                 val job = entry.info
                 val terminal = job.state.isFinished
                 val message =
                     if (terminal) {
                         job.outputData.getString("message")
-                            ?: if (job.state == WorkInfo.State.CANCELLED) "Auftrag abgebrochen" else "Auftrag beendet"
+                            ?: stringResource(
+                                if (job.state ==
+                                    WorkInfo.State.CANCELLED
+                                ) {
+                                    R.string.studio_job_cancelled
+                                } else {
+                                    R.string.studio_job_finished
+                                },
+                            )
                     } else {
-                        job.progress.getString("message") ?: "Wartet auf Ausführung / Netzwerk"
+                        job.progress.getString("message") ?: stringResource(R.string.studio_job_waiting)
                     }
                 Text(
                     message,
@@ -190,14 +226,14 @@ fun StudioScreen(
                 if (!terminal) {
                     val progress = job.progress.getFloat("progress", -1f)
                     if (progress in 0f..1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    TextButton(onClick = { onCancel(job.id) }) { Text("In App abbrechen") }
+                    TextButton(onClick = { onCancel(job.id) }) { Text(stringResource(R.string.studio_cancel_in_app)) }
                 } else if (job.state == WorkInfo.State.FAILED || job.state == WorkInfo.State.CANCELLED) {
                     if (StudioViewModel.OUTBOX_TAG in job.tags) {
-                        Text("Am PC erneut „An Handy senden“ wählen.", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.studio_resend_from_pc), style = MaterialTheme.typography.bodySmall)
                     } else if (entry.request?.file == null) {
-                        TextButton(onClick = { onRetry(entry) }, enabled = !state.busy) { Text("Erneut versuchen") }
+                        TextButton(onClick = { onRetry(entry) }, enabled = !state.busy) { Text(stringResource(R.string.studio_retry)) }
                     } else {
-                        TextButton(onClick = onFile, enabled = !state.busy) { Text("Datei erneut öffnen") }
+                        TextButton(onClick = onFile, enabled = !state.busy) { Text(stringResource(R.string.studio_reopen_file)) }
                     }
                 }
             }

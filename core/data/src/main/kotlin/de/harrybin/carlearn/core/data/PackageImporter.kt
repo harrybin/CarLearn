@@ -3,6 +3,8 @@ package de.harrybin.carlearn.core.data
 import de.harrybin.carlearn.core.model.Course
 import de.harrybin.carlearn.core.model.InvalidPackageException
 import de.harrybin.carlearn.core.model.ManifestParser
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.checkUser
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.io.File
@@ -55,13 +57,13 @@ class PackageImporter(
             checkActive()
             val target = File(coursesDir, course.id)
             val backup = File(coursesDir, ".backup-${course.id}")
-            if (backup.exists() && !target.exists()) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
-            if (backup.exists()) check(backup.deleteRecursively()) { "Kurssicherung nicht löschbar" }
+            if (backup.exists() && !target.exists()) checkUser(backup.renameTo(target), R.string.data_error_restore)
+            if (backup.exists()) checkUser(backup.deleteRecursively(), R.string.data_error_backup_delete)
             val replaced = target.exists()
-            if (replaced) check(target.renameTo(backup)) { "Kurs nicht ersetzbar" }
+            if (replaced) checkUser(target.renameTo(backup), R.string.data_error_replace)
             if (!staging.renameTo(target)) {
-                if (replaced) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
-                throw InvalidPackageException("Kurs konnte nicht installiert werden")
+                if (replaced) checkUser(backup.renameTo(target), R.string.data_error_restore)
+                throw InvalidPackageException("Kurs konnte nicht installiert werden", uiText = UiText.Res(R.string.data_error_install))
             }
             backup.deleteRecursively()
             return course
@@ -126,7 +128,14 @@ class PackageImporter(
         if (!manifest.isFile || !cues.isFile) throw InvalidPackageException("manifest.json or cues.json missing")
         if (trustedPublicKey != null) {
             val signature = File(staging, SIGNATURE)
-            if (!signature.isFile || signature.length() > 256) throw InvalidPackageException("Paketsignatur fehlt oder ist ungültig")
+            if (!signature.isFile ||
+                signature.length() > 256
+            ) {
+                throw InvalidPackageException(
+                    "Paketsignatur fehlt oder ist ungültig",
+                    uiText = UiText.Res(R.string.data_error_signature_missing),
+                )
+            }
             val valid =
                 runCatching {
                     require(trustedPublicKey.size == 32)
@@ -139,11 +148,19 @@ class PackageImporter(
                         verifySignature(bytes)
                     }
                 }.getOrDefault(false)
-            if (!valid) throw InvalidPackageException("Paketsignatur stimmt nicht mit dem gekoppelten Studio überein")
+            if (!valid) {
+                throw InvalidPackageException(
+                    "Paketsignatur stimmt nicht mit dem gekoppelten Studio überein",
+                    uiText = UiText.Res(R.string.data_error_signature_mismatch),
+                )
+            }
         }
         val course = ManifestParser.parse(manifest.readText(), cues.readText())
         if (trustedPublicKey != null && CUES !in course.manifest.files) {
-            throw InvalidPackageException("cues.json ist nicht durch das signierte Manifest geschützt")
+            throw InvalidPackageException(
+                "cues.json ist nicht durch das signierte Manifest geschützt",
+                uiText = UiText.Res(R.string.data_error_cues_unsigned),
+            )
         }
         course.manifest.files.forEach { (path, expected) ->
             checkActive()

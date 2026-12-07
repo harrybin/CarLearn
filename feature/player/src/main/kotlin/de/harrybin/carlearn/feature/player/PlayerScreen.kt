@@ -55,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,9 +102,17 @@ fun PlayerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(snapshot?.courseTitle ?: "Player", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(
+                        snapshot?.courseTitle ?: stringResource(R.string.player_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") }
+                    IconButton(
+                        onClick = onBack,
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.player_back)) }
                 },
             )
         },
@@ -118,7 +128,7 @@ fun PlayerScreen(
             Spacer(Modifier.height(16.dp))
             if (snapshot != null) {
                 Text(
-                    "Kapitel ${snapshot.chapterIndex + 1} von ${snapshot.chapterCount}",
+                    stringResource(R.string.player_chapter_of, snapshot.chapterIndex + 1, snapshot.chapterCount),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -131,7 +141,7 @@ fun PlayerScreen(
                     modifier = Modifier.testTag("segmentText"),
                 )
             } else {
-                Text("Wähle ein Kapitel in der Bibliothek.", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.player_choose_chapter), style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(Modifier.height(16.dp))
             Timeline(state, snapshot?.markers.orEmpty(), actions::seekTo)
@@ -148,18 +158,36 @@ fun PlayerScreen(
                 )
                 AssistChip(
                     onClick = actions::cycleSleepTimer,
-                    label = { ChipLabel(if (state.sleepMinutes > 0) "${state.sleepMinutes} min" else "Timer") },
+                    label = {
+                        ChipLabel(
+                            if (state.sleepMinutes > 0) {
+                                stringResource(R.string.player_sleep_minutes, state.sleepMinutes)
+                            } else {
+                                stringResource(R.string.player_sleep_timer)
+                            },
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Filled.Bedtime, null) },
                 )
                 AssistChip(
                     onClick = actions::bookmark,
-                    label = { ChipLabel(if (state.bookmarkCount > 0) "${state.bookmarkCount}" else "Merken") },
-                    leadingIcon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = "Lesezeichen setzen") },
+                    label = {
+                        ChipLabel(
+                            if (state.bookmarkCount >
+                                0
+                            ) {
+                                "${state.bookmarkCount}"
+                            } else {
+                                stringResource(R.string.player_bookmark)
+                            },
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = stringResource(R.string.player_add_bookmark)) },
                 )
                 AssistChip(
                     onClick = actions::repeatPassage,
-                    label = { ChipLabel("Nochmal") },
-                    leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = "Abschnitt wiederholen") },
+                    label = { ChipLabel(stringResource(R.string.player_repeat)) },
+                    leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = stringResource(R.string.player_repeat_passage)) },
                 )
             }
             val takeaways = snapshot?.keyTakeaways.orEmpty()
@@ -196,11 +224,13 @@ private fun VisualPane(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Crossfade(targetState = visual, animationSpec = tween(450), label = "visual") { current ->
+            val description =
+                current?.let { stringResource(R.string.player_visual, it.title) } ?: stringResource(R.string.player_no_visual)
             Box(
                 Modifier
                     .fillMaxSize()
                     .then(if (current != null) Modifier.clickable { onOpen(current) } else Modifier)
-                    .semantics { contentDescription = current?.let { "Visualisierung: ${it.title}" } ?: "Keine Visualisierung" },
+                    .semantics { contentDescription = description },
                 contentAlignment = Alignment.Center,
             ) {
                 if (current != null) {
@@ -208,7 +238,11 @@ private fun VisualPane(
                         Text(current.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp))
                     }
                 } else {
-                    Text("CarLearn", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.player_brand),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
@@ -224,13 +258,14 @@ private fun Timeline(
     val duration = state.durationMs.coerceAtLeast(1)
     var dragging by remember { mutableStateOf<Float?>(null) }
     val markerColor = MaterialTheme.colorScheme.secondary
+    val markersDescription = pluralStringResource(R.plurals.player_visual_count, markers.size, markers.size)
     Column {
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(10.dp)
                 .padding(horizontal = 10.dp)
-                .semantics { contentDescription = "${markers.size} Visualisierungen im Kapitel" },
+                .semantics { contentDescription = markersDescription },
         ) {
             markers.forEach { marker ->
                 val x = size.width * (marker.positionMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -265,8 +300,8 @@ private fun Controls(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = actions::previous) { Icon(Icons.Filled.SkipPrevious, "Vorheriges Kapitel") }
-        IconButton(onClick = { actions.seekBy(-15_000) }) { Icon(Icons.Filled.FastRewind, "15 Sekunden zurück") }
+        IconButton(onClick = actions::previous) { Icon(Icons.Filled.SkipPrevious, stringResource(R.string.player_previous_chapter)) }
+        IconButton(onClick = { actions.seekBy(-15_000) }) { Icon(Icons.Filled.FastRewind, stringResource(R.string.player_rewind_15)) }
         FilledIconButton(
             onClick = actions::togglePlay,
             modifier = Modifier.size(72.dp).testTag("playPause"),
@@ -274,12 +309,15 @@ private fun Controls(
         ) {
             Icon(
                 if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (state.isPlaying) "Pause" else "Abspielen",
+                contentDescription = stringResource(if (state.isPlaying) R.string.player_pause else R.string.player_play),
                 modifier = Modifier.size(40.dp),
             )
         }
-        IconButton(onClick = { actions.seekBy(15_000) }) { Icon(Icons.Filled.FastForward, "15 Sekunden vor") }
-        IconButton(onClick = actions::next, enabled = state.hasNext) { Icon(Icons.Filled.SkipNext, "Nächstes Kapitel") }
+        IconButton(onClick = { actions.seekBy(15_000) }) { Icon(Icons.Filled.FastForward, stringResource(R.string.player_forward_15)) }
+        IconButton(
+            onClick = actions::next,
+            enabled = state.hasNext,
+        ) { Icon(Icons.Filled.SkipNext, stringResource(R.string.player_next_chapter)) }
     }
 }
 
@@ -292,7 +330,11 @@ private fun KeyTakeaways(items: List<String>) {
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(16.dp),
     ) {
-        Text("Merksätze", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+        Text(
+            stringResource(R.string.player_key_takeaways),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.secondary,
+        )
         items.forEach { Text("• $it", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
@@ -320,7 +362,11 @@ private fun FullscreenVisual(
                 Text(visual.caption, style = MaterialTheme.typography.bodyLarge)
             }
             visual.sourceUrl?.let {
-                Text("Quelle: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.player_source, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -331,7 +377,14 @@ internal fun formatTime(ms: Long): String {
     return "%d:%02d".format(total / 60, total % 60)
 }
 
-internal fun formatSpeed(speed: Float): String = String.format(Locale.GERMANY, "%.2f", speed).trimEnd('0').trimEnd(',') + "×"
+internal fun formatSpeed(
+    speed: Float,
+    locale: Locale = Locale.getDefault(),
+): String =
+    String
+        .format(locale, "%.2f", speed)
+        .trimEnd('0')
+        .trimEnd(',', '.') + "×"
 
 @Composable
 private fun ChipLabel(text: String) {

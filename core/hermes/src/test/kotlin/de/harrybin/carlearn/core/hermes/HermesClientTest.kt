@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.UiText
 import mockwebserver3.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -40,6 +41,16 @@ class HermesClientTest {
     }
 
     @Test
+    fun `every request carries the app language`() {
+        HermesClient(store, allowCleartext = true, language = { "en" }).info()
+        assertTrue(fake.requests.isNotEmpty())
+        assertTrue(fake.requests.all { it.headers["Accept-Language"] == "en" })
+        assertEquals("en", HermesClient.appLanguage(java.util.Locale.US))
+        assertEquals("de", HermesClient.appLanguage(java.util.Locale.GERMANY))
+        assertEquals("de", HermesClient.appLanguage(java.util.Locale.FRANCE))
+    }
+
+    @Test
     fun `refreshes an expired access token and retries once`() {
         client.info()
         fake.expireAccessToken()
@@ -70,7 +81,7 @@ class HermesClientTest {
     fun `wrong password is an auth error`() {
         fake.password = "other"
         val error = assertThrows(HermesAuthException::class.java) { client.info() }
-        assertEquals("Benutzername oder Passwort falsch", error.message)
+        assertEquals(UiText.res(R.string.hermes_wrong_credentials), error.uiText)
         assertEquals(null, store.tokens)
     }
 
@@ -79,7 +90,7 @@ class HermesClientTest {
         val error = assertThrows(HermesException::class.java) { client.createJob("https://learn.microsoft.com/x", null) }
         assertEquals(422, error.status)
         assertEquals("language_required", error.code)
-        assertEquals("Bitte Sprache wählen.", error.message)
+        assertEquals(UiText.Plain("Bitte Sprache wählen."), error.uiText)
         assertEquals("queued", client.createJob("https://learn.microsoft.com/x", "de").state)
         assertFalse(
             fake.requests
@@ -142,7 +153,7 @@ class HermesClientTest {
     fun `unreachable server is reported`() {
         server.close()
         val error = assertThrows(HermesException::class.java) { client.info() }
-        assertTrue(error.message!!.startsWith("Hermes nicht erreichbar"))
+        assertEquals(R.string.hermes_unreachable_detail, (error.uiText as UiText.Res).id)
     }
 
     @Test

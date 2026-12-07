@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_pc_not_paired">Not paired – scan the QR code in Studio</string>
+    <string name="library_hermes_not_connected">Not connected</string>
+    <string name="library_delete_title">Delete course?</string>
+    <string name="library_delete_text">“%1$s” will be removed from this device with its audio, visuals, progress and bookmarks. Playback will stop. This cannot be undone.</string>
+    <string name="library_delete">Delete</string>
+    <string name="library_cancel">Cancel</string>
+    <string name="library_hermes_action">Hermes (NAS): create courses and download packages</string>
+    <string name="library_scan_action">Scan QR code (pair with Studio)</string>
+    <string name="library_create_course">Create course</string>
+    <string name="library_empty">No courses yet. Import a .clpkg learning package, pair CarLearn Studio or download packages from Hermes.</string>
+    <string name="library_target_title">Where should the course be created?</string>
+    <string name="library_target_pc">PC (CarLearn Studio)</string>
+    <string name="library_target_hermes">Hermes (NAS)</string>
+    <string name="library_target_file">Open file…</string>
+    <string name="library_target_file_status">Import an existing .clpkg learning package</string>
+    <string name="library_target_hint">Both targets stay saved; switching does not remove the other pairing.</string>
+    <string name="library_continue_listening">Continue listening</string>
+    <string name="library_course_summary">%1$s · %2$s</string>
+    <plurals name="library_chapters">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <string name="library_notes">Notes: %1$s</string>
+    <string name="library_open_original">Open original</string>
+    <string name="library_delete_course">Delete course “%1$s”</string>
+    <string name="authoring_notes_label">Authoring notes (optional)</string>
+    <string name="authoring_notes_placeholder">e.g. focus on exam questions, more practical examples, short chapters</string>
+</resources>

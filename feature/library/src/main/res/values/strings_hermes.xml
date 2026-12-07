@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hermes_ui_title" translatable="false">Hermes</string>
+    <string name="hermes_ui_back">Zurück</string>
+    <string name="hermes_ui_packages_title">Lernpakete auf Hermes</string>
+    <string name="hermes_ui_packages_empty">Noch keine Pakete. Schick Hermes eine Microsoft-Learn-URL.</string>
+    <string name="hermes_ui_key_changed_title">Signaturschlüssel geändert</string>
+    <string name="hermes_ui_key_changed_text">%1$s\n\nBisher: %2$s\nNeu: %3$s</string>
+    <string name="hermes_ui_trust_new_key">Neuem Schlüssel vertrauen</string>
+    <string name="hermes_ui_connect_title">Mit Hermes verbinden</string>
+    <string name="hermes_ui_connect_hint">Adresse des Hermes-Dashboards (https, z. B. über Tailscale) und dein Dashboard-Login.</string>
+    <string name="hermes_ui_address">Adresse</string>
+    <string name="hermes_ui_uppercase_path">Achtung: Großbuchstaben im Pfad – der Pfad ist meist klein, z. B. /hermes/.</string>
+    <string name="hermes_ui_user">Benutzer</string>
+    <string name="hermes_ui_password">Passwort</string>
+    <string name="hermes_ui_connecting">Verbinde …</string>
+    <string name="hermes_ui_connect">Verbinden</string>
+    <string name="hermes_ui_connected_as">Verbunden als %1$s @ %2$s</string>
+    <string name="hermes_ui_key">Schlüssel: %1$s</string>
+    <string name="hermes_ui_test">Testen</string>
+    <string name="hermes_ui_edit">Ändern</string>
+    <string name="hermes_ui_disconnect">Trennen</string>
+    <string name="hermes_ui_new_package">Neues Lernpaket</string>
+    <string name="hermes_ui_learn_url">Microsoft-Learn-URL</string>
+    <string name="hermes_ui_choose_language">Kurssprache wählen:</string>
+    <string name="hermes_ui_detected_language">Kurssprache (aus der URL erkannt):</string>
+    <string name="hermes_ui_language_de">Deutsch</string>
+    <string name="hermes_ui_language_en">Englisch</string>
+    <string name="hermes_ui_create">Auf Hermes erstellen</string>
+    <string name="hermes_ui_package_summary">%1$s · %2$s · %3$s</string>
+    <string name="hermes_ui_installed">installiert</string>
+    <string name="hermes_ui_load">Laden</string>
+    <string name="hermes_ui_job_queued">Wartet …</string>
+    <string name="hermes_ui_job_running">%1$d %% · %2$s</string>
+    <string name="hermes_ui_job_succeeded">Fertig – wird geladen</string>
+    <string name="hermes_ui_job_cancelled">Abgebrochen</string>
+    <string name="hermes_ui_job_failed">Fehlgeschlagen: %1$s</string>
+</resources>

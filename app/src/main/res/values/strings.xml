@@ -1,4 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CarLearn</string>
+    <string name="app_name" translatable="false">CarLearn</string>
+
+    <!-- Library status lines -->
+    <string name="library_delete_failed">„%1$s“ konnte nicht gelöscht werden: %2$s</string>
+    <string name="pc_status_paired_with">Gekoppelt mit %1$s</string>
+    <string name="pc_status_paired_with_status">Gekoppelt mit %1$s · %2$s</string>
+    <string name="pc_status_not_paired">Nicht gekoppelt – QR-Code im Studio scannen</string>
+    <string name="hermes_status_connected">Verbunden mit %1$s</string>
+    <string name="hermes_status_not_connected">Nicht verbunden – Adresse und Zugang eingeben</string>
+
+    <!-- Studio screen -->
+    <string name="studio_back_to_library">Zur Bibliothek</string>
+    <string name="studio_title">Kurs am PC erstellen</string>
+    <string name="studio_delegate_hermes">Stattdessen an Hermes (NAS) delegieren</string>
+    <string name="studio_intro">CarLearn Studio auf dem PC im selben WLAN starten und den angezeigten QR-Code direkt hier scannen. Eine separate Scanner-App ist nicht nötig.</string>
+    <string name="studio_paired_with">Gekoppelt mit %1$s</string>
+    <string name="studio_from_pc">Vom PC: %1$s</string>
+    <string name="studio_scan_qr">QR-Code scannen</string>
+    <string name="studio_rescan_qr">Neu koppeln: QR-Code scannen</string>
+    <string name="studio_paste_code">Code manuell einfügen</string>
+    <string name="studio_pairing_code">Pairing-Code</string>
+    <string name="studio_pair_securely">Studio sicher koppeln</string>
+    <string name="studio_confirm_pair_title">Mit diesem Studio koppeln?</string>
+    <string name="studio_confirm_pair_text">Host: %1$s\nFingerprint: %2$s\n\nDer Fingerprint muss mit der Anzeige im Studio übereinstimmen. Die bisherige Kopplung wird ersetzt.</string>
+    <string name="studio_pair">Koppeln</string>
+    <string name="studio_cancel">Abbrechen</string>
+    <string name="studio_learn_url">Microsoft-Learn-URL</string>
+    <string name="studio_ai_model">KI-Modell: %1$s</string>
+    <string name="studio_default_model">Studio-Standard</string>
+    <string name="studio_audiobook_language">Hörbuchsprache: %1$s</string>
+    <string name="studio_language_german">Deutsch</string>
+    <string name="studio_language_english">Englisch</string>
+    <string name="studio_language_choose">Bitte wählen</string>
+    <string name="studio_url_language_unsupported">Diese URL enthält keine unterstützte Learn-Sprache. Bitte Deutsch oder Englisch wählen.</string>
+    <string name="studio_load_models">Verfügbare Modelle laden</string>
+    <string name="studio_use_default_model">Studio-Standard verwenden</string>
+    <string name="studio_load_preview">Kursvorschau laden</string>
+    <string name="studio_preview_summary">%1$s · ca. %2$s</string>
+    <plurals name="studio_chapters">
+        <item quantity="one">%d Kapitel</item>
+        <item quantity="other">%d Kapitel</item>
+    </plurals>
+    <plurals name="studio_minutes">
+        <item quantity="one">%d Minute</item>
+        <item quantity="other">%d Minuten</item>
+    </plurals>
+    <string name="studio_duration_estimate">Hörzeit ist eine Studio-Schätzung.</string>
+    <string name="studio_skills">Lernziele</string>
+    <string name="studio_generate">Hörbuch im Studio erzeugen</string>
+    <string name="studio_open_signed_file">Signierte .clpkg-Datei öffnen</string>
+    <string name="studio_signed_files_only">Dateien werden nur mit dem Signaturschlüssel des gekoppelten Studios angenommen.</string>
+    <string name="studio_job_cancelled">Auftrag abgebrochen</string>
+    <string name="studio_job_finished">Auftrag beendet</string>
+    <string name="studio_job_waiting">Wartet auf Ausführung / Netzwerk</string>
+    <string name="studio_cancel_in_app">In App abbrechen</string>
+    <string name="studio_resend_from_pc">Am PC erneut „An Handy senden“ wählen.</string>
+    <string name="studio_retry">Erneut versuchen</string>
+    <string name="studio_reopen_file">Datei erneut öffnen</string>
+
+    <!-- Studio view model -->
+    <string name="studio_busy_default">Vorgang läuft</string>
+    <string name="studio_busy_pairing">Studio wird gekoppelt …</string>
+    <string name="studio_busy_preview">Kursvorschau wird geladen. Große Kurse können mehrere Minuten dauern.</string>
+    <string name="studio_stored_job_invalid">Gespeicherte Auftragsdaten sind ungültig. Bitte den Auftrag erneut eingeben.</string>
+    <string name="studio_stored_job_unreadable">Gespeicherte Auftragsdaten können nicht gelesen werden. Bitte Speicher prüfen.</string>
+    <string name="studio_pair_first">Bitte zuerst mit CarLearn Studio koppeln</string>
+    <string name="studio_choose_language">Bitte eine Hörbuchsprache wählen</string>
+    <string name="studio_load_preview_first">Bitte zuerst die Kursvorschau laden</string>
+    <string name="studio_load_current_preview">Bitte die aktuelle Kursvorschau laden</string>
+    <string name="studio_pair_for_signed_files">Für signierte Dateien bitte zuerst mit dem Studio koppeln</string>
+    <string name="studio_package_too_large">Lernpaket zu groß</string>
+    <string name="studio_file_unreadable">Datei nicht lesbar</string>
+    <string name="studio_job_data_missing">Auftragsdaten fehlen; bitte URL oder Datei erneut eingeben</string>
+    <string name="studio_reopen_signed_file">Bitte die signierte Datei erneut öffnen</string>
+    <plurals name="studio_outbox_transferring">
+        <item quantity="one">%d Kurs vom PC wird übertragen</item>
+        <item quantity="other">%d Kurse vom PC werden übertragen</item>
+    </plurals>
+    <string name="studio_outbox_rejected">PC-Zugang abgelehnt. Bitte im Studio den QR-Code neu scannen.</string>
+    <string name="studio_outbox_http">PC-Freigabe meldet HTTP %1$d</string>
+    <string name="studio_outbox_unreachable">PC nicht erreichbar: PC-Freigabe aus oder anderes WLAN</string>
+    <string name="studio_outbox_invalid">Ungültige Antwort der PC-Freigabe: %1$s</string>
+    <string name="studio_error_certificate">Zertifikatprüfung fehlgeschlagen. Pairing-Code im Studio prüfen und neu koppeln.</string>
+    <string name="studio_error_access_denied">Studio-Zugang abgelehnt. Bitte neu koppeln.</string>
+    <string name="studio_error_invalid_package">Ungültiges Lernpaket: %1$s</string>
+    <string name="studio_error_invalid_input">Ungültige Eingabe</string>
+    <string name="studio_error_io">Datei konnte nicht gelesen oder gespeichert werden. Bitte freien Speicher und Datei prüfen.</string>
+    <string name="studio_error_generic">Vorgang fehlgeschlagen. Studio, WLAN und Datei prüfen.</string>
+
+    <!-- Studio background job -->
+    <string name="studio_notification_channel">Studio-Aufträge</string>
+    <string name="studio_notification_title" translatable="false">CarLearn Studio</string>
+    <string name="studio_worker_repaired">Studio wurde neu gekoppelt. Auftrag bitte erneut starten.</string>
+    <string name="studio_worker_key_changed">Studio-Signaturschlüssel geändert. Auftrag bitte erneut starten.</string>
+    <string name="studio_worker_preparing">Auftrag wird vorbereitet</string>
+    <string name="studio_worker_checking_signed">Signiertes Lernpaket wird geprüft</string>
+    <string name="studio_worker_checksum_missing">Prüfsumme fehlt</string>
+    <string name="studio_worker_transferring">„%1$s“ wird vom PC übertragen</string>
+    <string name="studio_worker_checking_checksum_signature">Prüfsumme und Signatur werden geprüft</string>
+    <string name="studio_worker_outbox_done">„%1$s“ vom PC ist in der Bibliothek</string>
+    <string name="studio_worker_url_missing">URL fehlt</string>
+    <string name="studio_worker_language_missing">Sprache fehlt</string>
+    <string name="studio_worker_queued">Wartet im Studio</string>
+    <string name="studio_worker_running">Studio arbeitet</string>
+    <string name="studio_worker_failed">Erzeugung im Studio fehlgeschlagen</string>
+    <string name="studio_worker_no_package">Studio meldet kein fertiges Lernpaket</string>
+    <string name="studio_worker_downloading">Lernpaket wird heruntergeladen</string>
+    <string name="studio_worker_checking_signature_checksums">Signatur und Prüfsummen werden geprüft</string>
+    <string name="studio_worker_done">Lernpaket ist in der Bibliothek</string>
+    <string name="studio_worker_retrying">Studio nicht erreichbar. Automatischer Wiederholungsversuch; PC und WLAN prüfen.</string>
 </resources>

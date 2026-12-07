@@ -20,6 +20,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -30,6 +32,10 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import de.harrybin.carlearn.core.designsystem.CarLearnTheme
+import de.harrybin.carlearn.core.designsystem.asString
+import de.harrybin.carlearn.core.designsystem.resolve
+import de.harrybin.carlearn.core.designsystem.toUiText
+import de.harrybin.carlearn.core.model.UiText
 import de.harrybin.carlearn.core.playback.CarLearnGraph
 import de.harrybin.carlearn.feature.library.HermesScreen
 import de.harrybin.carlearn.feature.library.LibraryScreen
@@ -110,6 +116,7 @@ private fun CarLearnRoot(studio: StudioViewModel) {
     val hermes = remember(g) { (context.applicationContext as CarLearnApplication).hermes(g) }
     val hermesState by hermes.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     var libraryMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -184,10 +191,20 @@ private fun CarLearnRoot(studio: StudioViewModel) {
                             ?.title ?: courseId
                     libraryMessage =
                         runCatching { withContext(Dispatchers.IO) { g.deleteCourse(courseId) } }
-                            .fold({ null }, { "„$title“ konnte nicht gelöscht werden: ${it.message}" })
+                            .fold({ null }, { error ->
+                                resources.getString(
+                                    R.string.library_delete_failed,
+                                    title,
+                                    error.toUiText(UiText.Res(R.string.studio_error_generic)).resolve(resources),
+                                )
+                            })
                 }
             },
-            message = libraryMessage ?: studioState.outboxStatus?.takeIf { "übertragen" in it || "abgelehnt" in it },
+            message =
+                libraryMessage ?: studioState.outboxStatus
+                    ?.takeIf { it.showInLibrary }
+                    ?.text
+                    ?.asString(),
             onHermes = {
                 hermesUrl = ""
                 showHermes = true
@@ -196,14 +213,21 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             onOpenFile = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/vnd.carlearn.package")) },
             pcStatus =
                 studioState.pairedHost?.let { host ->
-                    studioState.outboxStatus?.let { "Gekoppelt mit $host · $it" } ?: "Gekoppelt mit $host"
+                    studioState.outboxStatus?.let { stringResource(R.string.pc_status_paired_with_status, host, it.text.asString()) }
+                        ?: stringResource(R.string.pc_status_paired_with, host)
                 }
-                    ?: "Nicht gekoppelt – QR-Code im Studio scannen",
+                    ?: stringResource(R.string.pc_status_not_paired),
             hermesStatus =
                 if (hermesState.connected) {
-                    "Verbunden mit ${hermesState.baseUrl?.removePrefix("https://")?.removeSuffix("/")}"
+                    stringResource(
+                        R.string.hermes_status_connected,
+                        hermesState.baseUrl
+                            ?.removePrefix("https://")
+                            ?.removeSuffix("/")
+                            .orEmpty(),
+                    )
                 } else {
-                    "Nicht verbunden – Adresse und Zugang eingeben"
+                    stringResource(R.string.hermes_status_not_connected)
                 },
         )
     }

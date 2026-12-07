@@ -3,6 +3,7 @@ package de.harrybin.carlearn.core.data
 import android.content.res.AssetManager
 import de.harrybin.carlearn.core.model.Course
 import de.harrybin.carlearn.core.model.ManifestParser
+import de.harrybin.carlearn.core.model.checkUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +29,7 @@ class CourseRepository(
     fun refresh(): List<Course> {
         coursesDir.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(".backup-") }.forEach { backup ->
             val target = File(coursesDir, backup.name.removePrefix(".backup-"))
-            if (!target.exists()) check(backup.renameTo(target)) { "Kurswiederherstellung fehlgeschlagen" }
+            if (!target.exists()) checkUser(backup.renameTo(target), R.string.data_error_restore)
             if (backup.exists()) backup.deleteRecursively()
         }
         val errors = mutableMapOf<String, String>()
@@ -85,7 +86,7 @@ class CourseRepository(
         val known = course(id) != null && dir.canonicalFile.parentFile == coursesDir.canonicalFile
         if (known) {
             if (id == SAMPLE_ID) File(coursesDir, SAMPLE_REMOVED).writeText("")
-            check(dir.deleteRecursively()) { "Kurs konnte nicht vollständig gelöscht werden" }
+            checkUser(dir.deleteRecursively(), R.string.data_error_delete)
         }
         refresh()
         return known

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_app_title" translatable="false">CarLearn</string>
+    <string name="library_pc_not_paired">Nicht gekoppelt – QR-Code im Studio scannen</string>
+    <string name="library_hermes_not_connected">Nicht verbunden</string>
+    <string name="library_delete_title">Kurs löschen?</string>
+    <string name="library_delete_text">„%1$s“ wird mit Audio, Visuals, Fortschritt und Lesezeichen vom Gerät entfernt. Laufende Wiedergabe wird beendet. Das lässt sich nicht rückgängig machen.</string>
+    <string name="library_delete">Löschen</string>
+    <string name="library_cancel">Abbrechen</string>
+    <string name="library_hermes_action">Hermes (NAS): Kurs erstellen und Pakete laden</string>
+    <string name="library_scan_action">QR-Code scannen (mit Studio koppeln)</string>
+    <string name="library_create_course">Kurs erstellen</string>
+    <string name="library_empty">Noch keine Kurse. Importiere ein .clpkg-Lernpaket, koppel CarLearn Studio oder lade Pakete von Hermes.</string>
+    <string name="library_target_title">Wo soll der Kurs entstehen?</string>
+    <string name="library_target_pc">PC (CarLearn Studio)</string>
+    <string name="library_target_hermes">Hermes (NAS)</string>
+    <string name="library_target_file">Datei öffnen …</string>
+    <string name="library_target_file_status">Vorhandenes .clpkg-Lernpaket importieren</string>
+    <string name="library_target_hint">Beide Ziele bleiben gespeichert; ein Wechsel löscht die andere Kopplung nicht.</string>
+    <string name="library_continue_listening">Weiterhören</string>
+    <string name="library_course_summary">%1$s · %2$s</string>
+    <plurals name="library_chapters">
+        <item quantity="one">%d Kapitel</item>
+        <item quantity="other">%d Kapitel</item>
+    </plurals>
+    <string name="library_notes">Hinweise: %1$s</string>
+    <string name="library_open_original">Original öffnen</string>
+    <string name="library_delete_course">Kurs „%1$s“ löschen</string>
+    <string name="authoring_notes_label">Hinweise zur Erstellung (optional)</string>
+    <string name="authoring_notes_placeholder">z. B. Fokus auf Prüfungsfragen, mehr Praxisbeispiele, kurze Kapitel</string>
+</resources>

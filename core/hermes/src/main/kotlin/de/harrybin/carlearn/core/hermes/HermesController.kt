@@ -1,5 +1,6 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ data class HermesUiState(
     val packages: List<HermesPackageItem> = emptyList(),
     val activeJob: RemoteJob? = null,
     val busy: Boolean = false,
-    val message: String? = null,
+    val message: UiText? = null,
     val keyChange: KeyChangedException? = null,
     /** Address and user typed into the connect form; survive failed attempts so the user only fixes the mistake. */
     val formUrl: String = baseUrl ?: "https://",
@@ -69,7 +70,7 @@ class HermesController(
                 _state.update { initialState().copy(fingerprint = connection.fingerprint, connectionVersion = version) }
                 withContext(io) { loadPackages() }
             } catch (e: KeyChangedException) {
-                _state.update { it.copy(keyChange = e, message = e.message) }
+                _state.update { it.copy(keyChange = e, message = e.uiText) }
             } catch (e: Exception) {
                 _state.update { it.copy(connectError = HermesErrors.describe(e)) }
             } finally {
@@ -80,10 +81,10 @@ class HermesController(
 
     /** "Testen": checks login session, reachability and the pinned key, then reloads the package list. */
     fun test() =
-        launchTask("Teste Verbindung …") {
+        launchTask(UiText.res(R.string.hermes_testing)) {
             repository.check()
             loadPackages()
-            _state.update { it.copy(message = "Verbindung OK – Schlüssel bestätigt.") }
+            _state.update { it.copy(message = UiText.res(R.string.hermes_test_ok)) }
         }
 
     /** Re-connects with the last attempted credentials, accepting the new signing key the user just confirmed. */
@@ -95,10 +96,10 @@ class HermesController(
     fun refresh() = launchTask(null) { loadPackages() }
 
     fun install(item: HermesPackageItem) =
-        launchTask("Lade „${item.remote.title}“ …") {
+        launchTask(UiText.res(R.string.hermes_installing, item.remote.title)) {
             val course = repository.install(item.remote)
             loadPackages()
-            _state.update { it.copy(message = "„${course.manifest.title}“ ist jetzt in CarLearn verfügbar.") }
+            _state.update { it.copy(message = UiText.res(R.string.hermes_installed, course.manifest.title)) }
         }
 
     /** Starts a build on Hermes. [language] must be set when [HermesLanguages.detect] cannot derive it. */
@@ -106,7 +107,7 @@ class HermesController(
         url: String,
         language: String?,
         instructions: String? = null,
-    ) = launchTask("Auftrag wird an Hermes gesendet …") {
+    ) = launchTask(UiText.res(R.string.hermes_sending_job)) {
         val job = repository.createJob(url.trim(), language, instructions)
         _state.update { it.copy(activeJob = job) }
         poll(job.id)
@@ -148,7 +149,12 @@ class HermesController(
 
     private suspend fun onFinished(job: RemoteJob) {
         if (job.state != "succeeded") {
-            val text = if (job.state == "cancelled") "Auftrag abgebrochen." else "Erstellung fehlgeschlagen: ${job.error ?: job.message}"
+            val text =
+                if (job.state == "cancelled") {
+                    UiText.res(R.string.hermes_job_cancelled)
+                } else {
+                    UiText.res(R.string.hermes_job_failed, job.error ?: job.message)
+                }
             _state.update { it.copy(message = text) }
             return
         }
@@ -158,7 +164,7 @@ class HermesController(
     }
 
     private fun launchTask(
-        progress: String?,
+        progress: UiText?,
         block: suspend () -> Unit,
     ) {
         scope.launch {
@@ -167,7 +173,7 @@ class HermesController(
                 withContext(io) { block() }
                 _state.update { it.copy(message = if (it.message == progress) null else it.message) }
             } catch (e: KeyChangedException) {
-                _state.update { it.copy(keyChange = e, message = e.message) }
+                _state.update { it.copy(keyChange = e, message = e.uiText) }
             } catch (e: Exception) {
                 _state.update { it.copy(message = describe(e)) }
             } finally {
@@ -186,5 +192,5 @@ class HermesController(
         return HermesUiState(baseUrl = account?.baseUrl, username = account?.username, fingerprint = repository.pinnedKey?.fingerprint)
     }
 
-    private fun describe(error: Throwable): String = HermesErrors.describe(error).message
+    private fun describe(error: Throwable): UiText = HermesErrors.describe(error).text
 }

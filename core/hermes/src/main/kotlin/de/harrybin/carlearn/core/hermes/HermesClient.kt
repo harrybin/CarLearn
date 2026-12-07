@@ -1,6 +1,7 @@
 package de.harrybin.carlearn.core.hermes
 
 import de.harrybin.carlearn.core.model.AuthoringNotes
+import de.harrybin.carlearn.core.model.UiText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -19,6 +20,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -33,6 +35,8 @@ class HermesClient(
     private val store: HermesStore,
     private val http: OkHttpClient = defaultHttpClient(),
     private val allowCleartext: Boolean = false,
+    /** Language of the app UI, sent as `Accept-Language` so plugin messages match it. */
+    private val language: () -> String = { appLanguage() },
 ) {
     private val json =
         Json {
@@ -81,7 +85,7 @@ class HermesClient(
     ): String =
         authed({ Request.Builder().url(api("packages/${checkId(id)}/download")).get() }) { response ->
             val declared = response.body.contentLength()
-            if (declared > maxBytes) throw HermesIntegrityException("Paket ist zu groß ($declared Bytes)")
+            if (declared > maxBytes) throw HermesIntegrityException(R.string.hermes_package_too_large_bytes, declared.toString())
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
             response.body.byteStream().use { input ->
@@ -91,7 +95,7 @@ class HermesClient(
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        if (total > maxBytes) throw HermesIntegrityException("Paket ist zu groß")
+                        if (total > maxBytes) throw HermesIntegrityException(R.string.hermes_package_too_large)
                         digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                     }
@@ -100,7 +104,7 @@ class HermesClient(
             val actual = digest.digest().toHex()
             val header = response.header("X-Content-SHA256")?.lowercase()
             if (actual != expectedSha256.lowercase() || (header != null && header != actual)) {
-                throw HermesIntegrityException("Prüfsumme des Pakets stimmt nicht")
+                throw HermesIntegrityException(R.string.hermes_checksum_mismatch)
             }
             actual
         }
@@ -108,7 +112,7 @@ class HermesClient(
     /** Logs in with the stored account and stores fresh tokens. */
     @Synchronized
     fun login(): HermesTokens {
-        val account = store.account ?: throw HermesAuthException("Hermes ist nicht eingerichtet", 0)
+        val account = store.account ?: throw HermesAuthException(R.string.hermes_not_configured, 0)
         val base = baseUrl(account.baseUrl)
         val provider = passwordProvider(base)
         val payload =
@@ -126,16 +130,16 @@ class HermesClient(
         return execute(request).use { response ->
             when (response.code) {
                 200 -> Unit
-                401 -> throw HermesAuthException("Benutzername oder Passwort falsch")
-                404 -> throw HermesAuthException("Hermes bietet keine Passwort-Anmeldung an", 404)
-                429 -> throw HermesException("Zu viele Anmeldeversuche – bitte kurz warten", 429, "rate_limited")
+                401 -> throw HermesAuthException(R.string.hermes_wrong_credentials)
+                404 -> throw HermesAuthException(R.string.hermes_no_password_login, 404)
+                429 -> throw HermesException(R.string.hermes_too_many_attempts, 429, "rate_limited")
                 else -> throw error(response)
             }
             val cookies = sessionCookies(response.headers("Set-Cookie"))
             val access = cookies["hermes_session_at"]
             val refresh = cookies["hermes_session_rt"]
             if (access.isNullOrEmpty() || refresh.isNullOrEmpty()) {
-                throw HermesAuthException("Hermes hat keine Sitzung geliefert – läuft das Dashboard im Gated-Modus?", 0)
+                throw HermesAuthException(R.string.hermes_no_session, 0)
             }
             HermesTokens(access, refresh, cookies["hermes_session_provider"] ?: provider).also { store.tokens = it }
         }
@@ -161,14 +165,14 @@ class HermesClient(
                     .mapNotNull { it["name"]?.jsonPrimitive?.contentOrNull }
             }
         return providers.firstOrNull { it == "basic" } ?: providers.firstOrNull()
-            ?: throw HermesAuthException("Hermes bietet keine Passwort-Anmeldung an", 0)
+            ?: throw HermesAuthException(R.string.hermes_no_password_login, 0)
     }
 
     @Synchronized
     private fun renew(stale: HermesTokens): HermesTokens {
         val current = store.tokens
         if (current != null && current != stale) return current
-        val account = store.account ?: throw HermesAuthException("Hermes ist nicht eingerichtet", 0)
+        val account = store.account ?: throw HermesAuthException(R.string.hermes_not_configured, 0)
         val payload =
             buildJsonObject {
                 put("refresh_token", stale.refreshToken)
@@ -215,7 +219,7 @@ class HermesClient(
             response = execute(build().header("Authorization", "Bearer ${renewed.accessToken}").build())
         }
         return response.use {
-            if (it.code == 401) throw HermesAuthException("Hermes-Sitzung abgelaufen – bitte neu anmelden")
+            if (it.code == 401) throw HermesAuthException(R.string.hermes_session_expired)
             if (!it.isSuccessful) throw error(it)
             handle(it)
         }
@@ -223,9 +227,9 @@ class HermesClient(
 
     private fun execute(request: Request): Response =
         try {
-            http.newCall(request).execute()
+            http.newCall(request.newBuilder().header("Accept-Language", language()).build()).execute()
         } catch (e: IOException) {
-            throw HermesException("Hermes nicht erreichbar: ${e.message ?: e.javaClass.simpleName}", cause = e)
+            throw HermesException(UiText.res(R.string.hermes_unreachable_detail, e.message ?: e.javaClass.simpleName), cause = e)
         }
 
     private fun error(response: Response): HermesException {
@@ -233,17 +237,19 @@ class HermesClient(
         val body = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
         val code = body?.get("error")?.jsonPrimitive?.contentOrNull
         val message =
-            body?.get("message")?.jsonPrimitive?.contentOrNull
-                ?: body?.get("detail")?.jsonPrimitive?.contentOrNull
+            (body?.get("message") ?: body?.get("detail"))
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.let { UiText.Plain(it) }
                 ?: when (response.code) {
-                    404 -> "Nicht gefunden – ist das CarLearn-Plugin in Hermes aktiv?"
-                    else -> "Hermes-Fehler ${response.code}"
+                    404 -> UiText.res(R.string.hermes_plugin_not_found)
+                    else -> UiText.res(R.string.hermes_error_status, response.code)
                 }
         return HermesException(message, response.code, code)
     }
 
     private fun api(path: String): HttpUrl {
-        val account = store.account ?: throw HermesAuthException("Hermes ist nicht eingerichtet", 0)
+        val account = store.account ?: throw HermesAuthException(R.string.hermes_not_configured, 0)
         return baseUrl(account.baseUrl).resolve("api/plugins/carlearn/$path")!!
     }
 
@@ -255,6 +261,9 @@ class HermesClient(
         private val JSON = "application/json".toMediaType()
         private val ID = Regex("^[0-9a-f]{32}$")
         private val COOKIE_PREFIXES = listOf("__Host-", "__Secure-")
+
+        /** The app's UI language as Hermes understands it: English for English locales, German otherwise (app fallback). */
+        fun appLanguage(locale: Locale = Locale.getDefault()): String = if (locale.language == "en") "en" else "de"
 
         fun defaultHttpClient(): OkHttpClient =
             OkHttpClient
@@ -274,16 +283,17 @@ class HermesClient(
         ): HttpUrl {
             val trimmed = raw.trim()
             val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
-            val url = withScheme.toHttpUrlOrNull() ?: throw HermesException("Ungültige Hermes-Adresse")
-            if (url.scheme != "https" && !allowCleartext) throw HermesException("Hermes muss per https erreichbar sein")
+            val url = withScheme.toHttpUrlOrNull() ?: throw HermesException(R.string.hermes_invalid_address)
+            if (url.scheme != "https" && !allowCleartext) throw HermesException(R.string.hermes_https_required)
             if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) {
-                throw HermesException("Hermes-Adresse darf keine Zugangsdaten, Parameter oder Anker enthalten")
+                throw HermesException(R.string.hermes_address_extras)
             }
             val path = url.encodedPath.trimEnd('/') + "/"
             return url.newBuilder().encodedPath(path).build()
         }
 
-        fun checkId(id: String): String = id.takeIf { ID.matches(it) } ?: throw HermesException("Ungültige Paket-ID", 404, "invalid_id")
+        fun checkId(id: String): String =
+            id.takeIf { ID.matches(it) } ?: throw HermesException(R.string.hermes_invalid_id, 404, "invalid_id")
 
         /** Extracts cookie values from `Set-Cookie` headers, ignoring `__Host-`/`__Secure-` prefixes. */
         internal fun sessionCookies(headers: List<String>): Map<String, String> =

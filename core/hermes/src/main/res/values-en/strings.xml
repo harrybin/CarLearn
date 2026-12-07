@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hermes_err_auth_401">Sign-in rejected (401): wrong user name or password.</string>
+    <string name="hermes_err_auth">Sign-in failed.</string>
+    <string name="hermes_err_forbidden">Access denied (403): this user may not use Hermes.</string>
+    <string name="hermes_err_not_found">Nothing found at this address (404). Check the path – it is case-sensitive, e.g. …/hermes/.</string>
+    <string name="hermes_err_tls">Secure connection failed (TLS): certificate invalid or not trusted.</string>
+    <string name="hermes_err_timeout">Timeout: Hermes does not respond. Check the network or VPN.</string>
+    <string name="hermes_err_unknown_host">Unknown address: host name cannot be resolved. Check the spelling or VPN.</string>
+    <string name="hermes_err_unreachable">Hermes unreachable: connection refused. Check address, port and network.</string>
+    <string name="hermes_err_rate_limited">Too many sign-in attempts (429) – please wait a moment.</string>
+    <string name="hermes_err_server">Hermes server error (%1$d). Try again later.</string>
+    <string name="hermes_testing">Testing connection …</string>
+    <string name="hermes_test_ok">Connection OK – key confirmed.</string>
+    <string name="hermes_installing">Downloading “%1$s” …</string>
+    <string name="hermes_installed">“%1$s” is now available in CarLearn.</string>
+    <string name="hermes_sending_job">Sending job to Hermes …</string>
+    <string name="hermes_job_cancelled">Job cancelled.</string>
+    <string name="hermes_job_failed">Creation failed: %1$s</string>
+    <string name="hermes_not_archive">Package is not a valid archive</string>
+    <string name="hermes_signature_format">Signature is malformed</string>
+    <string name="hermes_signature_mismatch">Signature does not match the trusted Hermes key</string>
+    <string name="hermes_entry_missing">%1$s is missing from the package</string>
+    <string name="hermes_entry_too_large">%1$s is too large</string>
+    <string name="hermes_invalid_key">Invalid Ed25519 key</string>
+    <string name="hermes_bad_signing_key">Hermes reports an invalid signing key</string>
+    <string name="hermes_no_pinned_key">No trusted Hermes key – please reconnect</string>
+    <string name="hermes_key_changed">The Hermes signing key has changed. Only confirm if you deliberately set up the plugin again.</string>
+    <string name="hermes_package_too_large_bytes">Package is too large (%1$s bytes)</string>
+    <string name="hermes_package_too_large">Package is too large</string>
+    <string name="hermes_checksum_mismatch">Package checksum does not match</string>
+    <string name="hermes_not_configured">Hermes is not set up</string>
+    <string name="hermes_wrong_credentials">Wrong user name or password</string>
+    <string name="hermes_no_password_login">Hermes does not offer password sign-in</string>
+    <string name="hermes_too_many_attempts">Too many sign-in attempts – please wait a moment</string>
+    <string name="hermes_no_session">Hermes returned no session – is the dashboard running in gated mode?</string>
+    <string name="hermes_session_expired">Hermes session expired – please sign in again</string>
+    <string name="hermes_unreachable_detail">Hermes unreachable: %1$s</string>
+    <string name="hermes_plugin_not_found">Not found – is the CarLearn plugin active in Hermes?</string>
+    <string name="hermes_error_status">Hermes error %1$d</string>
+    <string name="hermes_invalid_address">Invalid Hermes address</string>
+    <string name="hermes_https_required">Hermes must be reachable via https</string>
+    <string name="hermes_address_extras">The Hermes address must not contain credentials, parameters or fragments</string>
+    <string name="hermes_invalid_id">Invalid package ID</string>
+</resources>

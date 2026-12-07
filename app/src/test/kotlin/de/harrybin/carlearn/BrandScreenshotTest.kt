@@ -37,7 +37,7 @@ import java.util.zip.ZipFile
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [36], qualifiers = "de-w411dp-h891dp-xxhdpi")
 class BrandScreenshotTest {
     @get:Rule
     val compose = createComposeRule()

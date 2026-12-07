@@ -3,9 +3,11 @@ package de.harrybin.carlearn.core.model
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
+/** [uiText], when set, is the localized explanation for the user; [message] stays the technical detail. */
 class InvalidPackageException(
     message: String,
     cause: Throwable? = null,
+    val uiText: UiText? = null,
 ) : Exception(message, cause)
 
 /**

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="data_error_restore">Course restore failed</string>
+    <string name="data_error_delete">Course could not be deleted completely</string>
+    <string name="data_error_backup_delete">Course backup cannot be deleted</string>
+    <string name="data_error_replace">Course cannot be replaced</string>
+    <string name="data_error_install">Course could not be installed</string>
+    <string name="data_error_signature_missing">Package signature missing or invalid</string>
+    <string name="data_error_signature_mismatch">Package signature does not match the paired Studio</string>
+    <string name="data_error_cues_unsigned">cues.json is not protected by the signed manifest</string>
+</resources>

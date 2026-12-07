@@ -1,6 +1,7 @@
 package de.harrybin.carlearn.core.hermes
 
 import de.harrybin.carlearn.core.data.CourseRepository
+import de.harrybin.carlearn.core.model.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -119,7 +120,7 @@ class HermesRepositoryTest {
             val state = controller.state.value
             assertEquals("succeeded", state.activeJob?.state)
             assertTrue(state.packages.single().installed)
-            assertTrue(state.message!!.contains("in CarLearn verfügbar"))
+            assertEquals(R.string.hermes_installed, (state.message as UiText.Res).id)
             assertFalse(state.busy)
 
             controller.dismissMessage()
@@ -140,7 +141,7 @@ class HermesRepositoryTest {
             advanceUntilIdle()
             val failed = controller.state.value
             assertEquals(HermesErrorKind.AUTH, failed.connectError?.kind)
-            assertTrue(failed.connectError!!.message.contains("401"))
+            assertEquals(UiText.res(R.string.hermes_err_auth_401), failed.connectError!!.text)
             assertEquals(server.url("/").toString(), failed.formUrl)
             assertEquals("harry", failed.formUser)
             assertFalse(failed.connecting)
@@ -153,11 +154,11 @@ class HermesRepositoryTest {
             assertEquals("${server.hostName}:${server.port}", controller.state.value.host)
             controller.test()
             advanceUntilIdle()
-            assertEquals("Verbindung OK – Schlüssel bestätigt.", controller.state.value.message)
+            assertEquals(UiText.res(R.string.hermes_test_ok), controller.state.value.message)
             fake.jobResult = "failed"
             controller.createPackage("https://learn.microsoft.com/de-de/x", "de")
             advanceUntilIdle()
-            assertEquals("Erstellung fehlgeschlagen: kaputt", controller.state.value.message)
+            assertEquals(UiText.res(R.string.hermes_job_failed, "kaputt"), controller.state.value.message)
 
             controller.cancelJob()
             advanceUntilIdle()

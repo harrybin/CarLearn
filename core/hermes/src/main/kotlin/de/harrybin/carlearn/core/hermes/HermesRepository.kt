@@ -49,7 +49,7 @@ class HermesRepository(
             val key = info.signingKey
             val fingerprint = PackageSignatureVerifier.fingerprint(key.publicKey)
             if (!key.algorithm.equals("Ed25519", ignoreCase = true) || fingerprint != key.fingerprint.lowercase()) {
-                throw HermesIntegrityException("Hermes meldet einen ungültigen Signaturschlüssel")
+                throw HermesIntegrityException(R.string.hermes_bad_signing_key)
             }
             val pinned = previous.third.takeIf { sameServer }
             if (pinned != null && pinned.fingerprint != fingerprint && !trustNewKey) {
@@ -67,7 +67,7 @@ class HermesRepository(
 
     /** Verifies the stored session and that Hermes still presents the pinned signing key. */
     fun check(): HermesInfo {
-        val pinned = store.pinnedKey ?: throw HermesIntegrityException("Kein vertrauter Hermes-Schlüssel – bitte neu verbinden")
+        val pinned = store.pinnedKey ?: throw HermesIntegrityException(R.string.hermes_no_pinned_key)
         val info = client.info()
         val fingerprint = PackageSignatureVerifier.fingerprint(info.signingKey.publicKey)
         if (fingerprint != pinned.fingerprint) throw KeyChangedException(pinned.fingerprint, fingerprint)
@@ -79,7 +79,7 @@ class HermesRepository(
     fun packages(): List<HermesPackageItem> = client.packages().packages.map { HermesPackageItem(it, courses.isInstalled(it.courseId)) }
 
     fun install(remote: RemotePackage): Course {
-        val key = store.pinnedKey ?: throw HermesIntegrityException("Kein vertrauter Hermes-Schlüssel – bitte neu verbinden")
+        val key = store.pinnedKey ?: throw HermesIntegrityException(R.string.hermes_no_pinned_key)
         cacheDir.mkdirs()
         val temp = File.createTempFile("hermes-", ".clpkg", cacheDir)
         try {
@@ -112,6 +112,6 @@ class KeyChangedException(
     val pinnedFingerprint: String,
     val newFingerprint: String,
 ) : HermesException(
-        "Der Signaturschlüssel von Hermes hat sich geändert. Nur bestätigen, wenn du das Plugin bewusst neu eingerichtet hast.",
+        R.string.hermes_key_changed,
         code = "key_changed",
     )

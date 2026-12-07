@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hermes_ui_back">Back</string>
+    <string name="hermes_ui_packages_title">Learning packages on Hermes</string>
+    <string name="hermes_ui_packages_empty">No packages yet. Send Hermes a Microsoft Learn URL.</string>
+    <string name="hermes_ui_key_changed_title">Signing key changed</string>
+    <string name="hermes_ui_key_changed_text">%1$s\n\nPrevious: %2$s\nNew: %3$s</string>
+    <string name="hermes_ui_trust_new_key">Trust new key</string>
+    <string name="hermes_ui_connect_title">Connect to Hermes</string>
+    <string name="hermes_ui_connect_hint">Address of the Hermes dashboard (https, e.g. via Tailscale) and your dashboard login.</string>
+    <string name="hermes_ui_address">Address</string>
+    <string name="hermes_ui_uppercase_path">Note: uppercase letters in the path – the path is usually lowercase, e.g. /hermes/.</string>
+    <string name="hermes_ui_user">User</string>
+    <string name="hermes_ui_password">Password</string>
+    <string name="hermes_ui_connecting">Connecting …</string>
+    <string name="hermes_ui_connect">Connect</string>
+    <string name="hermes_ui_connected_as">Connected as %1$s @ %2$s</string>
+    <string name="hermes_ui_key">Key: %1$s</string>
+    <string name="hermes_ui_test">Test</string>
+    <string name="hermes_ui_edit">Edit</string>
+    <string name="hermes_ui_disconnect">Disconnect</string>
+    <string name="hermes_ui_new_package">New learning package</string>
+    <string name="hermes_ui_learn_url">Microsoft Learn URL</string>
+    <string name="hermes_ui_choose_language">Choose the course language:</string>
+    <string name="hermes_ui_detected_language">Course language (detected from the URL):</string>
+    <string name="hermes_ui_language_de">German</string>
+    <string name="hermes_ui_language_en">English</string>
+    <string name="hermes_ui_create">Create on Hermes</string>
+    <string name="hermes_ui_package_summary">%1$s · %2$s · %3$s</string>
+    <string name="hermes_ui_installed">installed</string>
+    <string name="hermes_ui_load">Download</string>
+    <string name="hermes_ui_job_queued">Waiting …</string>
+    <string name="hermes_ui_job_running">%1$d %% · %2$s</string>
+    <string name="hermes_ui_job_succeeded">Done – downloading</string>
+    <string name="hermes_ui_job_cancelled">Cancelled</string>
+    <string name="hermes_ui_job_failed">Failed: %1$s</string>
+</resources>

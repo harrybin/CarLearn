@@ -77,6 +77,13 @@ class BrowseTreeTest {
     }
 
     @Test
+    fun `fixed nodes use the localized labels`() {
+        val tree = BrowseTree(courses, labels = BrowseLabels("Continue listening", "Courses"))
+        assertEquals(listOf("Continue listening", "Courses"), tree.children("root")?.map { it.title })
+        assertEquals("Courses", tree.item("courses")?.title)
+    }
+
+    @Test
     fun `item resolves every id kind`() {
         val tree = BrowseTree(courses)
         assertEquals("root", tree.item("root")?.id)

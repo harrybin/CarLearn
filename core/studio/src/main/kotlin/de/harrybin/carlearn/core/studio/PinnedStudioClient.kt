@@ -1,6 +1,10 @@
 package de.harrybin.carlearn.core.studio
 
 import de.harrybin.carlearn.core.model.AuthoringNotes
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.UserFacing
+import de.harrybin.carlearn.core.model.UserFacingStateException
+import de.harrybin.carlearn.core.model.requireUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -30,7 +34,10 @@ import javax.net.ssl.X509TrustManager
 
 class StudioHttpException(
     val status: Int,
-) : IOException("Studio antwortet mit HTTP $status")
+) : IOException("Studio antwortet mit HTTP $status"),
+    UserFacing {
+    override val uiText: UiText get() = UiText.Res(R.string.studio_error_http, listOf(status))
+}
 
 data class StudioModel(
     val id: String,
@@ -96,7 +103,7 @@ class PinnedStudioClient(
     ): HttpsURLConnection {
         require(path.startsWith("/") && !path.startsWith("//"))
         val addresses = InetAddress.getAllByName(pairing.host)
-        require(addresses.isNotEmpty() && addresses.all(::isLocalAddress)) { "Studio muss im lokalen Netzwerk liegen" }
+        requireUser(addresses.isNotEmpty() && addresses.all(::isLocalAddress), R.string.studio_error_not_local)
         return (URI(pairing.baseUrl + path).toURL().openConnection() as HttpsURLConnection).apply {
             sslSocketFactory = tls.socketFactory
             // A self-signed LAN certificate need not contain the scanned hostname; its exact DER pin is the identity.
@@ -144,7 +151,7 @@ class PinnedStudioClient(
         language: String,
     ): StudioPreview {
         validateSourceUrl(url)
-        require(language in setOf("de", "en")) { "Bitte eine Hörbuchsprache wählen" }
+        requireUser(language in setOf("de", "en"), R.string.studio_error_choose_language)
         val response =
             json(
                 "/preview",
@@ -165,7 +172,7 @@ class PinnedStudioClient(
     ): String {
         validateSourceUrl(url)
         val notes = AuthoringNotes.normalize(instructions)
-        require(language in setOf("de", "en")) { "Bitte Deutsch oder Englisch als Hörbuchsprache wählen" }
+        requireUser(language in setOf("de", "en"), R.string.studio_error_language_de_en)
         val body =
             buildJsonObject {
                 put("url", url)
@@ -197,7 +204,7 @@ class PinnedStudioClient(
                     try {
                         target.outputStream()
                     } catch (error: IOException) {
-                        throw IllegalStateException("Lernpaket kann nicht gespeichert werden. Bitte freien Speicher prüfen.", error)
+                        throw UserFacingStateException(UiText.Res(R.string.studio_error_package_storage), error)
                     }
                 outputStream.use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -206,11 +213,11 @@ class PinnedStudioClient(
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= 1024L * 1024 * 1024) { "Lernpaket zu groß" }
+                        requireUser(total <= 1024L * 1024 * 1024, R.string.studio_error_package_too_large)
                         try {
                             output.write(buffer, 0, count)
                         } catch (error: IOException) {
-                            throw IllegalStateException("Lernpaket kann nicht gespeichert werden. Bitte freien Speicher prüfen.", error)
+                            throw UserFacingStateException(UiText.Res(R.string.studio_error_package_storage), error)
                         }
                     }
                 }
@@ -224,7 +231,7 @@ class PinnedStudioClient(
 
     override suspend fun received(id: String) =
         withContext(Dispatchers.IO) {
-            require(OUTBOX_ID.matches(id)) { "Ungültige Paket-ID" }
+            requireUser(OUTBOX_ID.matches(id), R.string.studio_error_package_id)
             val connection = connection("/outbox/$id/received", "POST")
             try {
                 connection.doOutput = true
@@ -246,21 +253,21 @@ class PinnedStudioClient(
 
         internal fun reportedOutbox(response: JsonObject): List<OutboxPackage> {
             val packages = response.getValue("packages").jsonArray
-            require(packages.size <= 100) { "Zu viele freigegebene Kurse" }
+            requireUser(packages.size <= 100, R.string.studio_error_too_many_outbox)
             return packages.map {
                 val item = it.jsonObject
                 val id = item.getValue("id").jsonPrimitive.content
-                require(OUTBOX_ID.matches(id)) { "Ungültige Paket-ID" }
+                requireUser(OUTBOX_ID.matches(id), R.string.studio_error_package_id)
                 val sha =
                     item
                         .getValue("sha256")
                         .jsonPrimitive.content
                         .lowercase()
-                require(SHA256.matches(sha)) { "Ungültige Paket-Prüfsumme" }
+                requireUser(SHA256.matches(sha), R.string.studio_error_package_checksum_format)
                 val size = item.getValue("sizeBytes").jsonPrimitive.long
-                require(size in 1..MAX_PACKAGE_BYTES) { "Ungültige Paketgröße" }
+                requireUser(size in 1..MAX_PACKAGE_BYTES, R.string.studio_error_package_size)
                 val examCode = item["examCode"]?.jsonPrimitive?.content.orEmpty()
-                require(examCode.isEmpty() || Regex("^[A-Z]{2,5}-[0-9]{2,4}$").matches(examCode)) { "Ungültiger Prüfungscode" }
+                requireUser(examCode.isEmpty() || Regex("^[A-Z]{2,5}-[0-9]{2,4}$").matches(examCode), R.string.studio_error_exam_code)
                 OutboxPackage(
                     id = id,
                     title =
@@ -289,7 +296,7 @@ class PinnedStudioClient(
             file: File,
             expected: OutboxPackage,
         ) {
-            require(file.length() == expected.sizeBytes) { "Übertragung unvollständig. Bitte erneut senden." }
+            requireUser(file.length() == expected.sizeBytes, R.string.studio_error_transfer_incomplete)
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(64 * 1024)
@@ -300,7 +307,7 @@ class PinnedStudioClient(
                 }
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            require(actual == expected.sha256) { "Prüfsumme des übertragenen Kurses stimmt nicht. Bitte erneut senden." }
+            requireUser(actual == expected.sha256, R.string.studio_error_transfer_checksum)
         }
 
         internal fun reportedPreview(
@@ -313,11 +320,11 @@ class PinnedStudioClient(
                     .getValue("language")
                     .jsonPrimitive.content
                     .substringBefore('-')
-            require(reportedLanguage == language) { "Studio-Vorschau hat eine andere Sprache" }
+            requireUser(reportedLanguage == language, R.string.studio_error_preview_language)
             val count = response.getValue("chapterCount").jsonPrimitive.int
-            require(count in 1..1000) { "Ungültige Kapitelanzahl" }
+            requireUser(count in 1..1000, R.string.studio_error_chapter_count)
             val minutes = response.getValue("estimatedDurationMinutes").jsonPrimitive.float
-            require(minutes.isFinite() && minutes >= 0) { "Ungültige Hörzeitschätzung" }
+            requireUser(minutes.isFinite() && minutes >= 0, R.string.studio_error_duration_estimate)
             val units =
                 response.getValue("units").jsonArray.map {
                     val unit = it.jsonObject
@@ -331,7 +338,7 @@ class PinnedStudioClient(
                         source,
                     )
                 }
-            require(units.size == count) { "Kapitelanzahl stimmt nicht mit der Vorschau überein" }
+            requireUser(units.size == count, R.string.studio_error_chapter_mismatch)
             val skills = response["skills"]
             val skillTexts =
                 when (skills) {
@@ -358,10 +365,10 @@ class PinnedStudioClient(
             response: JsonObject,
         ): StudioJob {
             val status = response.getValue("status").jsonPrimitive.content
-            require(status in setOf("queued", "running", "completed", "failed")) { "Unbekannter Studio-Status" }
+            requireUser(status in setOf("queued", "running", "completed", "failed"), R.string.studio_error_unknown_status)
             val progress = response.getValue("progress").jsonPrimitive.float
-            require(progress.isFinite() && progress in 0f..1f) { "Ungültiger Studio-Fortschritt" }
-            require(response.getValue("id").jsonPrimitive.content == id) { "Falscher Studio-Auftrag" }
+            requireUser(progress.isFinite() && progress in 0f..1f, R.string.studio_error_progress)
+            requireUser(response.getValue("id").jsonPrimitive.content == id, R.string.studio_error_wrong_job)
             return StudioJob(
                 id,
                 status,
@@ -380,10 +387,10 @@ class PinnedStudioClient(
             response: JsonObject,
         ): TrustedStudio {
             val key = Base64.getDecoder().decode(response.getValue("publicKey").jsonPrimitive.content)
-            require(key.size == 32) { "Studio-Signaturschlüssel ungültig" }
+            requireUser(key.size == 32, R.string.studio_error_signing_key)
             val token = response.getValue("token").jsonPrimitive.content
-            require(Regex("[A-Za-z0-9_-]{16,128}").matches(token)) { "Studio-Zugangstoken ungültig" }
-            require(token != scanned.token) { "Studio muss einen neuen dauerhaften Zugangstoken ausstellen" }
+            requireUser(Regex("[A-Za-z0-9_-]{16,128}").matches(token), R.string.studio_error_token)
+            requireUser(token != scanned.token, R.string.studio_error_new_token)
             return TrustedStudio(scanned.copy(token = token), key)
         }
 
@@ -410,17 +417,18 @@ class PinnedStudioClient(
 
         fun validateSourceUrl(raw: String) {
             val uri = URI(raw)
-            require(
+            requireUser(
                 uri.scheme == "https" &&
                     uri.host == "learn.microsoft.com" &&
                     uri.userInfo == null &&
                     (uri.port == -1 || uri.port == 443) &&
                     raw.length <= 4096,
-            ) { "Bitte eine HTTPS-URL von learn.microsoft.com eingeben" }
+                R.string.studio_error_source_url,
+            )
         }
 
         private fun validateJobId(id: String) {
-            require(Regex("[A-Za-z0-9_-]{1,128}").matches(id)) { "Ungültige Auftrags-ID" }
+            requireUser(Regex("[A-Za-z0-9_-]{1,128}").matches(id), R.string.studio_error_job_id)
         }
     }
 }
@@ -431,7 +439,7 @@ private fun java.io.InputStream.readNBytesBounded(limit: Int): ByteArray {
     while (true) {
         val count = read(buffer)
         if (count < 0) break
-        require(output.size() + count <= limit) { "Studio-Antwort zu groß" }
+        requireUser(output.size() + count <= limit, R.string.studio_error_response_too_large)
         output.write(buffer, 0, count)
     }
     return output.toByteArray()

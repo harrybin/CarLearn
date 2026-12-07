@@ -1,5 +1,7 @@
 package de.harrybin.carlearn.core.hermes
 
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.UserFacing
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -12,7 +14,7 @@ enum class HermesErrorKind { AUTH, FORBIDDEN, NOT_FOUND, TLS, TIMEOUT, UNKNOWN_H
 
 data class HermesProblem(
     val kind: HermesErrorKind,
-    val message: String,
+    val text: UiText,
 )
 
 object HermesErrors {
@@ -42,24 +44,22 @@ object HermesErrors {
         val text =
             when (kind) {
                 HermesErrorKind.AUTH ->
-                    if (status == 401) {
-                        "Anmeldung abgelehnt (401): Benutzername oder Passwort falsch."
-                    } else {
-                        error.message ?: "Anmeldung fehlgeschlagen."
-                    }
-                HermesErrorKind.FORBIDDEN -> "Zugriff verweigert (403): Dieser Benutzer darf Hermes nicht verwenden."
-                HermesErrorKind.NOT_FOUND ->
-                    "Unter dieser Adresse nicht gefunden (404). Pfad prüfen – Groß-/Kleinschreibung zählt, z. B. …/hermes/."
-                HermesErrorKind.TLS -> "Sichere Verbindung fehlgeschlagen (TLS): Zertifikat ungültig oder nicht vertrauenswürdig."
-                HermesErrorKind.TIMEOUT -> "Zeitüberschreitung: Hermes antwortet nicht. Netz oder VPN prüfen."
-                HermesErrorKind.UNKNOWN_HOST -> "Adresse unbekannt: Hostname nicht auflösbar. Schreibweise oder VPN prüfen."
-                HermesErrorKind.UNREACHABLE -> "Hermes nicht erreichbar: Verbindung abgelehnt. Adresse, Port und Netz prüfen."
-                HermesErrorKind.RATE_LIMITED -> "Zu viele Anmeldeversuche (429) – bitte kurz warten."
-                HermesErrorKind.SERVER -> "Hermes-Serverfehler ($status). Später erneut versuchen."
-                HermesErrorKind.INTEGRITY, HermesErrorKind.OTHER -> error.message ?: error.javaClass.simpleName
+                    if (status == 401) UiText.res(R.string.hermes_err_auth_401) else own(error) ?: UiText.res(R.string.hermes_err_auth)
+                HermesErrorKind.FORBIDDEN -> UiText.res(R.string.hermes_err_forbidden)
+                HermesErrorKind.NOT_FOUND -> UiText.res(R.string.hermes_err_not_found)
+                HermesErrorKind.TLS -> UiText.res(R.string.hermes_err_tls)
+                HermesErrorKind.TIMEOUT -> UiText.res(R.string.hermes_err_timeout)
+                HermesErrorKind.UNKNOWN_HOST -> UiText.res(R.string.hermes_err_unknown_host)
+                HermesErrorKind.UNREACHABLE -> UiText.res(R.string.hermes_err_unreachable)
+                HermesErrorKind.RATE_LIMITED -> UiText.res(R.string.hermes_err_rate_limited)
+                HermesErrorKind.SERVER -> UiText.res(R.string.hermes_err_server, status)
+                HermesErrorKind.INTEGRITY, HermesErrorKind.OTHER -> own(error) ?: UiText.Plain(error.javaClass.simpleName)
             }
         return HermesProblem(kind, text)
     }
+
+    private fun own(error: Throwable): UiText? =
+        (error as? UserFacing)?.uiText ?: error.message?.takeIf { it.isNotBlank() }?.let { UiText.Plain(it) }
 
     /** Hermes sits behind a case-sensitive reverse-proxy path; uppercase letters there are almost always a typo. */
     fun pathHasUppercase(url: String): Boolean {

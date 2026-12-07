@@ -1,9 +1,10 @@
 package de.harrybin.carlearn.core.studio
 
+import de.harrybin.carlearn.core.model.UiText
+import de.harrybin.carlearn.core.model.UserFacing
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
@@ -56,35 +57,46 @@ class PairingPayloadTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["", "   ", "https://learn.microsoft.com/", "WIFI:S:home;T:WPA;P:secret;;", "carlearn://pair?host=a&port=8765"])
-    fun `scan rejects foreign or broken codes with one German message`(raw: String) {
+    fun `scan rejects foreign or broken codes with one message`(raw: String) {
         val error = PairingScan.interpret(raw).exceptionOrNull()
-        assertEquals(PairingScan.INVALID_CODE, error?.message)
+        assertEquals(invalidCode, (error as UserFacing).uiText)
     }
 
     @Test
     fun `scan rejects missing and oversized payloads`() {
-        assertEquals(PairingScan.INVALID_CODE, PairingScan.interpret(null).exceptionOrNull()?.message)
+        assertEquals(invalidCode, (PairingScan.interpret(null).exceptionOrNull() as UserFacing).uiText)
         val huge = "carlearn://pair?host=a&port=8765&fp=${"0".repeat(64)}&token=${"a".repeat(3000)}"
-        assertEquals(PairingScan.INVALID_CODE, PairingScan.interpret(huge).exceptionOrNull()?.message)
+        assertEquals(invalidCode, (PairingScan.interpret(huge).exceptionOrNull() as UserFacing).uiText)
     }
 
     @Test
     fun `closing the scanner is not reported as unavailable scanner`() {
         assertNull(PairingScan.scanFailure(cancelledByUser = true))
-        assertEquals(PairingScan.SCANNER_UNAVAILABLE, PairingScan.scanFailure(cancelledByUser = false))
+        assertEquals(UiText.Res(R.string.studio_scanner_unavailable), PairingScan.scanFailure(cancelledByUser = false))
     }
 
     @Test
-    fun `pairing errors explain expired token and wrong network in German`() {
-        assertTrue(PairingScan.pairingError(StudioHttpException(401))!!.contains("abgelaufen"))
-        assertTrue(PairingScan.pairingError(StudioHttpException(403))!!.contains("neuen QR-Code"))
-        assertTrue(PairingScan.pairingError(StudioHttpException(400))!!.contains("schon verwendet"))
-        assertTrue(PairingScan.pairingError(StudioHttpException(410))!!.contains("schon verwendet"))
+    fun `pairing errors explain expired token, wrong network and certificate`() {
+        val expired = UiText.Res(R.string.studio_pairing_expired)
+        val unreachable = UiText.Res(R.string.studio_unreachable)
+        assertEquals(expired, PairingScan.pairingError(StudioHttpException(401)))
+        assertEquals(expired, PairingScan.pairingError(StudioHttpException(403)))
+        assertEquals(expired, PairingScan.pairingError(StudioHttpException(400)))
+        assertEquals(expired, PairingScan.pairingError(StudioHttpException(410)))
         assertNull(PairingScan.pairingError(StudioHttpException(404)))
-        assertTrue(PairingScan.pairingError(java.net.ConnectException())!!.contains("selben WLAN"))
-        assertTrue(PairingScan.pairingError(java.net.SocketTimeoutException())!!.contains("selben WLAN"))
-        assertTrue(PairingScan.pairingError(java.security.cert.CertificateException())!!.contains("Zertifikat"))
+        assertEquals(unreachable, PairingScan.pairingError(java.net.ConnectException()))
+        assertEquals(unreachable, PairingScan.pairingError(java.net.SocketTimeoutException()))
+        assertEquals(UiText.Res(R.string.studio_certificate_mismatch), PairingScan.pairingError(java.security.cert.CertificateException()))
         assertNull(PairingScan.pairingError(StudioHttpException(500)))
         assertNull(PairingScan.pairingError(IllegalStateException()))
     }
+
+    @Test
+    fun `manual codes fail with localized reasons`() {
+        val error = assertThrows<IllegalArgumentException> { PairingPayload.parse("carlearn://pair?host=a&port=0&fp=x&token=y") }
+        assertEquals(UiText.Res(R.string.studio_pairing_field_invalid, listOf("port")), (error as UserFacing).uiText)
+        assertEquals(UiText.Res(R.string.studio_error_http, listOf(500)), StudioHttpException(500).uiText)
+    }
+
+    private val invalidCode = UiText.Res(R.string.studio_scan_invalid_code)
 }

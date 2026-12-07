@@ -16,6 +16,12 @@ data class BrowseNode(
     val durationMs: Long? = null,
 )
 
+/** Localized titles of the fixed browse nodes; defaults are the German fallback texts. */
+data class BrowseLabels(
+    val continueListening: String = "Weiterhören",
+    val courses: String = "Kurse",
+)
+
 /**
  * Browse hierarchy: root → "Weiterhören" (last played chapter) and "Kurse" → course → chapters.
  *
@@ -24,12 +30,13 @@ data class BrowseNode(
 class BrowseTree(
     private val courses: List<Course>,
     private val listening: ListeningState = ListeningState(),
+    private val labels: BrowseLabels = BrowseLabels(),
 ) {
     fun root(): BrowseNode = BrowseNode(ROOT, "CarLearn")
 
     fun children(parentId: String): List<BrowseNode>? =
         when {
-            parentId == ROOT -> listOf(BrowseNode(CONTINUE, "Weiterhören"), BrowseNode(COURSES, "Kurse"))
+            parentId == ROOT -> listOf(BrowseNode(CONTINUE, labels.continueListening), BrowseNode(COURSES, labels.courses))
             parentId == CONTINUE -> listOfNotNull(continueNode())
             parentId == COURSES -> courses.map(::courseNode)
             parentId.startsWith(COURSE_PREFIX) -> courseById(parentId.removePrefix(COURSE_PREFIX))?.let(::chapterNodes)
@@ -81,7 +88,7 @@ class BrowseTree(
 
     private fun continueNode(): BrowseNode? {
         val last = listening.lastPlayed ?: return null
-        return chapterNode(last.courseId, last.chapterId)?.copy(subtitle = "Weiterhören")
+        return chapterNode(last.courseId, last.chapterId)?.copy(subtitle = labels.continueListening)
     }
 
     private fun courseById(id: String): Course? = courses.firstOrNull { it.id == id }
