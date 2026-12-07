@@ -5,7 +5,7 @@
 A release starts with a tag: `git tag v0.1.0 && git push origin v0.1.0` triggers `release-android.yml`.
 
 - `versionName` comes from the tag (without `v`) or, for a manual run, from the input `version_name` (env `CARLEARN_VERSION_NAME`). `versionCode` comes from `GITHUB_RUN_NUMBER` (locally: 1 / `0.1.0-dev`).
-- Every run stores the AAB, the APK and `mapping.txt` as the run artifact `carlearn-release` (30 days):
+- Every run stores the AAB, the APK, `mapping.txt` and the public upload certificate `upload_certificate.pem` as the run artifact `carlearn-release` (30 days). The run summary shows its SHA-256 fingerprint for Play App Signing:
 
   ```powershell
   gh workflow run release-android -R harrybin/CarLearn --ref main -f version_name=0.1.0-beta.3

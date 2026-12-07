@@ -60,6 +60,15 @@ jobs:
           fi
           echo "CARLEARN_KEYSTORE_PATH=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
           echo "CARLEARN_KEYSTORE_TYPE=pkcs12" >> "$GITHUB_ENV"
+          # Public upload certificate (no secret) for Play App Signing.
+          mkdir -p upload-cert
+          keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > upload-cert/upload_certificate.pem
+          {
+            echo "### Upload certificate (Play App Signing)"
+            echo '```'
+            keytool -printcert -file upload-cert/upload_certificate.pem | grep -E 'Owner|SHA1:|SHA256:|Valid'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify (tests + lint)
         run: ./gradlew ktlintCheck lintRelease testDebugUnitTest test koverVerify --console=plain
@@ -85,7 +94,7 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/mapping/release/mapping.txt
-
+            upload-cert/upload_certificate.pem
       - name: Upload to Play (internal testing)
         if: env.PLAY_SERVICE_ACCOUNT_JSON != ''
         uses: r0adkll/upload-google-play@v1
