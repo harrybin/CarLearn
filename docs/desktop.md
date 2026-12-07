@@ -12,7 +12,9 @@ Die Entscheidung steht in [ADR 005](adr/005-windows-desktop.md).
 2. Windows 10/11 x64 mit Microsoft Edge **WebView2 Evergreen Runtime** verwenden.
    Auf Windows 11 ist diese normalerweise vorhanden; andernfalls die Runtime von
    Microsoft installieren. Nicht nur die EXE aus dem Ordner kopieren.
-3. `CarLearn-Studio.exe` im entpackten Ordner starten. Python und Node sind für
+3. `CarLearn-Studio.exe` im entpackten Ordner starten. EXE, Fenster und
+   Taskleiste zeigen das CarLearn-Icon (Lenkrad mit blauer Audiowelle,
+   `desktop/assets/carlearn.ico` aus `docs/design/carlearn.ico`). Python und Node sind für
    die portable App nicht erforderlich. Der Build ist derzeit **nicht signiert**.
    Sicherheitswarnungen nicht automatisiert umgehen; für eine reguläre Verteilung
    ist noch Code-Signing erforderlich.

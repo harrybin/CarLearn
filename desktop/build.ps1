@@ -13,6 +13,7 @@ Invoke-Checked uv @('sync', '--locked')
 Invoke-Checked uv @(
     'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
     '--hide-console', 'hide-early', '--name', 'CarLearn-Studio',
+    '--icon', 'assets\carlearn.ico',
     '--paths', 'src', '--paths', '..\studio\src',
     '--collect-all', 'webview', '--collect-all', 'copilot',
     '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',

@@ -220,7 +220,9 @@ class Controller:
                             if isinstance(params.get("course"), str):
                                 job["courseTitle"] = display_title(params["course"])
                             title = params.get("title")
-                            job["currentTitle"] = display_title(title) if isinstance(title, str) else ""
+                            job["currentTitle"] = (
+                                display_title(title) if isinstance(title, str) and event["stage"] != "completed" else ""
+                            )
                             job["updatedAt"] = datetime.now(UTC).isoformat()
                             self._log(f"{event['stage']}: {event['message']}")
                         case "result":

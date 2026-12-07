@@ -5,7 +5,7 @@ import {
     type HostCandidate,
     type Snapshot,
 } from "./bridge";
-import logo from "./assets/logo-ai.svg";
+import logo from "./assets/carlearn.svg";
 import { ProductionCard } from "./ProductionCard";
 
 type Tab = "studio" | "library" | "pairing" | "settings";
@@ -108,7 +108,7 @@ export function App() {
         <div className="shell">
             <aside className="sidebar">
                 <div className="brand">
-                    <img src={logo} alt="harrybin Logo" />
+                    <img src={logo} alt="CarLearn Logo" />
                     <div>
                         CarLearn<span>STUDIO</span>
                     </div>
