@@ -3,7 +3,16 @@ import json
 import httpx
 import pytest
 
-from carlearn_studio.crawler import MAX_SOURCE, LearnCrawler, UnitSource, clean_html, prioritize_units, split_source
+from carlearn_studio.crawler import (
+    MAX_SOURCE,
+    CourseIdentity,
+    LearnCrawler,
+    UnitSource,
+    clean_html,
+    page_identity,
+    prioritize_units,
+    split_source,
+)
 from carlearn_studio.language import detect_language
 
 BASE = "https://learn.microsoft.com"
@@ -178,3 +187,21 @@ def test_oversized_unit_becomes_ordered_parts_with_titles() -> None:
     assert result.units[0].title == f"Long unit (Teil 1/{count})"
     assert all(len(unit.text) <= MAX_SOURCE for unit in result.units)
     assert " ".join(unit.text for unit in result.units).split() == clean_html(html).split()
+
+
+GH200 = (
+    '<html><head><meta name="short_title" content="GitHub Actions"><title>Zertifizierung</title></head>'
+    "<body><h1>GitHub Certified: GitHub Actions</h1>"
+    '<a href="https://x/?examUid=exam.GH-200&amp;a=1">Schedule</a>'
+    '<a href="https://x/?examUid=exam.gh-200">Again</a></body></html>'
+)
+
+
+def test_page_identity_reads_official_title_and_single_exam_code() -> None:
+    assert page_identity(GH200, certification=True) == CourseIdentity("GH-200", "GitHub Actions")
+    assert page_identity(GH200, certification=False) == CourseIdentity(None, "GitHub Actions")
+
+
+def test_page_identity_stays_neutral_for_multiple_exams_and_falls_back_to_heading() -> None:
+    html = "<h1>  Two   Exams </h1>examUid=exam.AZ-104 examUid=exam.AZ-305"
+    assert page_identity(html, certification=True) == CourseIdentity(None, "Two Exams")

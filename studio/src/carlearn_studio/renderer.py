@@ -149,13 +149,18 @@ def render_drive(visual: VisualDraft) -> bytes:
     return _png(image)
 
 
-def render_cover(title: str) -> bytes:
-    """Course cover shown in the car before the first cue: brand label plus a short title."""
+def render_cover(title: str, exam_code: str | None = None) -> bytes:
+    """Course cover shown in the car before the first cue: brand label, exam code and a short title."""
     image = Image.new("RGB", (512, 512), NIGHT)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, 512, 12), fill=BLUE)
     _text(draw, (24, 48, 488, 112), "CarLearn", 40, color=BLUE, bold=True)
-    _text(draw, (24, 132, 488, 480), driving_text(title), 56, bold=True, min_size=40)
+    top = 132
+    if exam_code:
+        _text(draw, (24, 124, 488, 196), exam_code, 52, color=WHITE, bold=True)
+        draw.rectangle((24, 204, 120, 210), fill=BLUE)
+        top = 228
+    _text(draw, (24, top, 488, 480), driving_text(title), 56 if top == 132 else 48, bold=True, min_size=36)
     return _png(image)
 
 

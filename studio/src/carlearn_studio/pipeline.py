@@ -5,6 +5,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from carlearn_studio.crawler import CourseIdentity
+
+__all__ = [
+    "BuildResult",
+    "CourseIdentity",
+    "ProgressEvent",
+    "build_package",
+    "detect_course_identity",
+    "display_title",
+    "retitle_package",
+]
+
 
 @dataclass(frozen=True)
 class ProgressEvent:
@@ -27,6 +39,24 @@ class BuildResult:
     language: str
     duration_ms: int
     chapter_count: int
+    exam_code: str | None = None
+    official_title: str = ""
+
+
+def display_title(title: str, exam_code: str | None) -> str:
+    """User-facing course name, e.g. `GH-200 · GitHub Actions`."""
+    return f"{exam_code} · {title}" if exam_code else title
+
+
+def detect_course_identity(url: str, language: str) -> CourseIdentity:
+    """Official title and exam code of a Learn URL; fetches only the page and robots.txt (no AI)."""
+    import httpx
+
+    from carlearn_studio.crawler import LearnCrawler
+    from carlearn_studio.language import validate_language
+
+    with httpx.Client(timeout=60) as http:
+        return LearnCrawler(http, language=validate_language(language)).identify(url)
 
 
 def build_package(
@@ -38,7 +68,27 @@ def build_package(
     cancel: threading.Event | None = None,
     model: str = "auto",
     ui_language: str | None = None,
+    title: str | None = None,
+    exam_code: str | None = None,
 ) -> BuildResult:
+    """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code."""
     from carlearn_studio.builder import run_build
 
-    return run_build(url, language, out_dir, progress=progress, cancel=cancel, model=model, ui_language=ui_language)
+    return run_build(
+        url,
+        language,
+        out_dir,
+        progress=progress,
+        cancel=cancel,
+        model=model,
+        ui_language=ui_language,
+        title=title,
+        exam_code=exam_code,
+    )
+
+
+def retitle_package(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
+    """Rename a finished package in place and re-sign it with this Studio's key; audio stays untouched."""
+    from carlearn_studio.builder import retitle
+
+    return retitle(path, title=title, exam_code=exam_code)

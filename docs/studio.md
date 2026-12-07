@@ -69,6 +69,31 @@ Der HTTPS-Auftragsstatus (`GET /jobs/<id>`) behält `status`, `progress`,
 `message` und `packageReady` und ergänzt während des Laufs `stage` und
 `messageKey`. Fehlermeldungen aus Exceptions bleiben unverändert.
 
+### Offizieller Titel, Prüfungscode und Umbenennen
+
+```python
+from carlearn_studio.pipeline import build_package, detect_course_identity, display_title, retitle_package
+
+identity = detect_course_identity(url, "de")          # CourseIdentity(exam_code="GH-200", official_title="GitHub Actions")
+result = build_package(url, "de", out, title="Actions kompakt", exam_code="GH-200")
+renamed = retitle_package(result.package_path, title="Neuer Titel", exam_code="")  # "" entfernt den Code
+display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" bzw. "GH-200 · GitHub Actions"
+```
+
+- `detect_course_identity` lädt nur die eine Seite (Allowlist, robots.txt), ohne KI.
+  Titel aus `<meta name="short_title">`, sonst `h1`. Der Prüfungscode kommt nur von
+  Zertifizierungsseiten mit genau einem `examUid=exam.<CODE>`-Link; mehrere Prüfungen
+  oder Modul-/Unit-Seiten liefern `exam_code=None`.
+- `build_package(..., title=None, exam_code=None)`: `None` übernimmt den erkannten
+  Wert, `exam_code=""` lässt den Code weg. Ungültige Werte schlagen vor dem Crawl fehl.
+- `retitle_package(path, *, title=None, exam_code=None)` ändert ein fertiges Paket
+  ohne neue Produktion: Signaturprüfung mit dem lokalen Studio-Schlüssel (fremde Pakete
+  werden abgelehnt), Cover neu rendern, Manifest neu hashen und signieren, atomar ersetzen.
+- `BuildResult` enthält zusätzlich `exam_code` und `official_title`; Fortschritts-
+  `params` enthalten `course` (Kurstitel) und `examCode` (`""` ohne Code).
+- CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` und
+  `carlearn-studio retitle kurs.clpkg --title "…" --exam-code ""`.
+
 ### Umfang einer Learn-URL
 
 Eine Unit-URL (`/training/modules/<modul>/<unit>/`) verarbeitet ausschließlich
@@ -143,7 +168,14 @@ konkrete private IPv4-Adresse des PCs sein (kein `0.0.0.0`). Standardport: 8765.
 
 Alle Endpunkte benötigen `Authorization: Bearer <token>`.
 `POST /jobs` nimmt `{url, language}` an (`language`: `de` oder `en`) und liefert
-HTTP 202 mit `{id, status, progress, message, packageReady}`.
+HTTP 202 mit `{id, status, progress, message, packageReady}`. Optionale Felder
+`title` und `examCode` überschreiben den erkannten Titel bzw. Code (`""` entfernt
+den Code); sie gehen in den Idempotenz-Digest ein. Fertige Aufträge liefern
+zusätzlich `title` und `examCode`; `POST /preview` liefert `examCode` und
+`officialTitle`.
+Der Server bindet seinen Port exklusiv (`SO_EXCLUSIVEADDRUSE` unter Windows); ein
+zweites Studio auf demselben Port schlägt mit einer klaren Meldung fehl, statt
+Anfragen still zu teilen.
 Der HTTP-Fortschritt liegt in `[0, 1]`; Bibliotheks-`ProgressEvent.progress`
 liegt dagegen in `[0, 100]`. Optionales `model` bestimmt die Copilot-Modell-ID.
 Ein `Idempotency-Key`-Header verhindert doppelte KI-Aufträge bei Netzwerk-
