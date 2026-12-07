@@ -64,6 +64,7 @@ function installBridge(snapshot = state) {
             officialTitle: "GitHub Actions",
         }),
         rename_course: vi.fn().mockResolvedValue({}),
+        open_source: vi.fn().mockResolvedValue(""),
         send_to_phone: vi.fn().mockResolvedValue({ phonePaired: true }),
         forget_phone: vi.fn().mockResolvedValue(undefined),
     };
@@ -94,6 +95,7 @@ describe("desktop actions", () => {
             expect(api.start_build).toHaveBeenCalledWith(
                 "https://learn.microsoft.com/en-us/training/",
                 "en",
+                null,
                 null,
                 null,
             ),
@@ -142,6 +144,7 @@ describe("desktop actions", () => {
                 "de",
                 "Actions kompakt",
                 "",
+                null,
             ),
         );
     });
@@ -380,6 +383,7 @@ describe("background production and phone delivery", () => {
                 "a".repeat(32),
                 "Actions",
                 "GH-201",
+                null,
             ),
         );
         expect(api.start_build).not.toHaveBeenCalled();
@@ -421,6 +425,83 @@ describe("background production and phone delivery", () => {
         expect(
             screen.getByRole("region", { name: "Handy koppeln" }),
         ).toBeTruthy();
+    });
+});
+
+describe("authoring notes and original URL", () => {
+    it("passes authoring notes to the build and counts characters", async () => {
+        const api = installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.change(screen.getByLabelText("Microsoft-Learn-URL"), {
+            target: { value: "https://learn.microsoft.com/de-de/training/" },
+        });
+        const notes = screen.getByLabelText(
+            "Hinweise zur Erstellung (optional)",
+        ) as HTMLTextAreaElement;
+        expect(notes.maxLength).toBe(2000);
+        fireEvent.change(notes, { target: { value: "  Mehr Beispiele  " } });
+        expect(screen.getByText("18 / 2000")).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /Hörkurs erstellen/ }),
+        );
+        await waitFor(() =>
+            expect(api.start_build).toHaveBeenCalledWith(
+                "https://learn.microsoft.com/de-de/training/",
+                "de",
+                null,
+                null,
+                "Mehr Beispiele",
+            ),
+        );
+    });
+
+    it("opens the original and corrects it only with a valid http(s) URL", async () => {
+        const api = installBridge({
+            ...state,
+            jobs: [
+                job({
+                    status: "completed",
+                    stage: "completed",
+                    progress: 100,
+                    title: "GitHub Actions",
+                    url: "https://learn.microsoft.com/de-de/training/x/",
+                    instructions: "Mehr Beispiele",
+                }),
+            ],
+        });
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
+        expect(screen.getByText("Mehr Beispiele")).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /Original öffnen/ }),
+        );
+        await waitFor(() =>
+            expect(api.open_source).toHaveBeenCalledWith("a".repeat(32)),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Umbenennen" }));
+        const address = screen.getByLabelText("Original-Adresse");
+        fireEvent.change(address, { target: { value: "ftp://example.com" } });
+        expect(
+            (
+                screen.getByRole("button", {
+                    name: "Speichern",
+                }) as HTMLButtonElement
+            ).disabled,
+        ).toBe(true);
+        fireEvent.change(address, {
+            target: { value: "https://learn.microsoft.com/de-de/training/y/" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+        await waitFor(() =>
+            expect(api.rename_course).toHaveBeenCalledWith(
+                "a".repeat(32),
+                "GitHub Actions",
+                "",
+                "https://learn.microsoft.com/de-de/training/y/",
+            ),
+        );
     });
 });
 

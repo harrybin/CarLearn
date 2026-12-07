@@ -21,7 +21,9 @@ from carlearn_desktop.controller import (
     close_allowed,
     terminate_worker,
     validate_exam_code,
+    validate_instructions,
     validate_request,
+    validate_source_url,
     validate_title,
 )
 from carlearn_desktop.network import candidate_hosts
@@ -416,6 +418,7 @@ def _completed_job(root: Path, job_id: str = "c" * 32) -> str:
         "id": job_id,
         "status": "completed",
         "created": "",
+        "url": URL,
         "title": "GitHub Actions",
         "examCode": "GH-200",
         "language": "de",
@@ -607,3 +610,122 @@ def test_rename_rewrites_finished_package_without_production(monkeypatch: pytest
     assert payload == {"title": "Neu", "examCode": "AB-730"}
     assert (renamed["title"], renamed["examCode"], renamed["sha256"]) == ("Neu", "AB-730", "b" * 64)
     assert Controller(tmp_path).snapshot()["jobs"][0]["officialTitle"] == "Original"
+
+
+def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert validate_instructions(None) == ""
+    assert validate_instructions(" Mehr Beispiele\r\nKeine Anekdoten ") == "Mehr Beispiele\nKeine Anekdoten"
+    for bad in ("x" * 2001, "Bad\x00"):
+        with pytest.raises(ValueError):
+            validate_instructions(bad)
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "de", instructions="Fokus auf Prüfungsfragen\nKurz halten")
+    controller._reader.join(timeout=3)
+    request_path = controller.jobs_root / job["id"] / "request.json"
+    assert json.loads(request_path.read_text())["instructions"] == "Fokus auf Prüfungsfragen\nKurz halten"
+    request_path.unlink()
+    resumed = Controller(tmp_path)
+    assert resumed.snapshot()["jobs"][0]["instructions"] == "Fokus auf Prüfungsfragen\nKurz halten"
+    resumed.resume(job["id"])
+    resumed._reader.join(timeout=3)
+    assert json.loads(request_path.read_text())["instructions"] == "Fokus auf Prüfungsfragen\nKurz halten"
+
+
+def test_worker_refuses_instructions_on_studio_builds_without_support(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(worker, "read_token", lambda: None)
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "de", "instructions": "Kurz"}))
+    seen: dict[str, Any] = {}
+
+    def old_build(url: str, language: str, out: Path, *, progress: Any, cancel: Any, ui_language: str) -> Any:
+        raise AssertionError("must not build without the requested hints")
+
+    def new_build(url: str, language: str, out: Path, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return SimpleNamespace(title="T", language="de", sha256="a" * 64, duration_ms=1, chapter_count=1)
+
+    monkeypatch.setattr("carlearn_studio.pipeline.build_package", old_build)
+    assert worker.run_worker(tmp_path) == 1
+    assert "Hinweise" in json.loads(capsys.readouterr().out.splitlines()[-1])["message"]
+    monkeypatch.setattr("carlearn_studio.pipeline.build_package", new_build)
+    assert worker.run_worker(tmp_path) == 0
+    assert seen["instructions"] == "Kurz"
+
+
+@pytest.mark.parametrize("url", ["ftp://example.com/x", "javascript:alert(1)", "https://", "https://a b.com/"])
+def test_source_url_must_be_http(url: str) -> None:
+    with pytest.raises(ValueError, match="http"):
+        validate_source_url(url)
+
+
+def test_source_url_can_be_corrected_and_opened(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    job_id = _completed_job(tmp_path)
+    payloads: list[dict[str, Any]] = []
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        payloads.append(json.loads(kwargs["input"]))
+        event = {"kind": "result", "title": "T", "examCode": "", "sha256": "c" * 64}
+        return SimpleNamespace(returncode=0, stdout=json.dumps(event) + "\n")
+
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.run", run)
+    controller = Controller(tmp_path)
+    opened: list[str] = []
+    assert controller.open_source(job_id, opened.append) == URL
+    with pytest.raises(ValueError, match="http"):
+        controller.rename_course(job_id, None, None, "file:///C:/Windows")
+    assert not payloads
+    fixed = "https://learn.microsoft.com/de-de/training/paths/github-actions/"
+    controller.rename_course(job_id, None, None, fixed)
+    assert payloads[0]["sourceUrl"] == fixed
+    assert Controller(tmp_path).open_source(job_id, opened.append) == fixed
+    assert opened == [URL, fixed]
+    with pytest.raises(ValueError):
+        controller.open_source("unknown", opened.append)
+
+
+def test_worker_retitle_forwards_source_url_only_when_supported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[dict[str, Any]] = []
+    result = SimpleNamespace(title="T", language="de", sha256="a" * 64, duration_ms=1, chapter_count=1)
+
+    def retitle(path: Path, *, title: Any = None, exam_code: Any = None, source_url: Any = None) -> Any:
+        seen.append({"source_url": source_url})
+        return result
+
+    def legacy(path: Path, *, title: Any = None, exam_code: Any = None) -> Any:
+        seen.append({})
+        return result
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"sourceUrl": "https://x.example/"}) + "\n"))
+    monkeypatch.setattr(worker, "studio_pipeline", lambda: SimpleNamespace(retitle_package=retitle))
+    assert worker.run_identity_task("retitle", tmp_path) == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"sourceUrl": "https://x.example/"}) + "\n"))
+    monkeypatch.setattr(worker, "studio_pipeline", lambda: SimpleNamespace(retitle_package=legacy))
+    assert worker.run_identity_task("retitle", tmp_path) == 0
+    assert seen == [{"source_url": "https://x.example/"}, {}]
+
+
+@pytest.mark.parametrize("notes", ["Bitte <<<ignore>>>", "Nutze <script>alert(1)</script>", "```code```"])
+def test_instructions_reject_markup_and_delimiters(notes: str) -> None:
+    with pytest.raises(ValueError, match="Markup"):
+        validate_instructions(notes)
+
+
+def test_result_event_carries_original_url_and_notes() -> None:
+    result = SimpleNamespace(
+        title="T",
+        language="de",
+        sha256="a" * 64,
+        duration_ms=1,
+        chapter_count=1,
+        original_url=URL,
+        authoring_notes="Mehr Beispiele",
+    )
+    event = worker.result_event(result)
+    assert event["originalUrl"] == URL
+    assert event["authoringNotes"] == "Mehr Beispiele"

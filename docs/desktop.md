@@ -79,8 +79,17 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
    änderbar; **Erkennen** liest erneut. Leer lassen bedeutet „automatisch“, ein
    geleerter, vorher erkannter Code entfernt ihn. Erlaubt sind Codes nach
    `^[A-Z]{2,5}-\d{2,4}$` und Titel bis 200 Zeichen ohne Steuerzeichen. Angezeigt
-   wird überall „GH-200 · Titel“. Dann **Hörkurs erstellen** starten.
-3. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
+   wird überall „GH-200 · Titel“.
+3. Optional **Hinweise zur Erstellung** eintragen (mehrzeilig, höchstens 2000
+   Zeichen, Zähler unter dem Feld), z. B. „Mehr Praxisbeispiele“, „Prüfungsrelevante
+   Begriffe wiederholen“ oder „Fachbegriffe auf Englisch lassen“. Copilot
+   berücksichtigt sie bei Struktur und Text (Studio `instructions`). Nicht
+   erlaubt sind Markup/Code und `<<<`/`>>>`. Die Hinweise stehen in der
+   Produktionskarte, in der Bibliothek (aufklappbar) und im Paket
+   (`authoringNotes`); **Produktion fortsetzen** verwendet die gespeicherten
+   Hinweise. Geänderte Hinweise erzeugen neue Kapiteltexte, gleiche treffen den
+   Entwurfs-Cache. Dann **Hörkurs erstellen** starten.
+4. Die Karte **02 / Produktion** zeigt den Zustand als Plakette: **Läuft**,
    **Unterbrochen**, **Fehlgeschlagen** oder **Fertig**. Während der Worker
    arbeitet, pulsiert der Punkt der aktiven Phase, ein Schimmer läuft über den
    Fortschrittsbalken und „läuft seit m:ss“ zählt mit. Über der Phase steht der
@@ -92,10 +101,10 @@ Die Desktop-App setzt einen Tresor-Token nur in der isolierten Worker-Umgebung.
    brauchen beim Vertonen so lange. Bei aktivierter Windows-Einstellung
    „Animationen reduzieren“ (`prefers-reduced-motion`) entfallen die Animationen,
    die Texte bleiben. Der Fortschritt wird persistent gespeichert.
-4. **Anhalten** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
+5. **Anhalten** fordert einen kooperativen Abbruch an. Ein laufender Crawl-,
    Modell- oder Syntheseschritt kann noch Zeit benötigen. Beim Schließen wartet
    die App kurz und beendet notfalls den Worker.
-5. Nach Anhalten, Fehler, Absturz, geschlossener App oder PC-Neustart zeigt die
+6. Nach Anhalten, Fehler, Absturz, geschlossener App oder PC-Neustart zeigt die
    Produktionskarte beim nächsten Start **Unterbrochen** bzw.
    **Fehlgeschlagen** mit dem Button **Produktion fortsetzen ↻**. Das startet
    denselben Auftrag neu und übernimmt alles Fertige:
@@ -126,6 +135,9 @@ fertig angezeigt noch über die Bibliothek freigegeben.
 **Bibliothek** zeigt fertige Kurse als „Prüfungscode · Titel“ mit Sprache, Dauer
 und Kapitelanzahl. **Im Explorer öffnen** öffnet den Paketordner; jede
 `course.clpkg` kann auch über den Android-Dateiimport übertragen werden.
+Unter dem Titel steht die eingegebene Original-URL (`originalUrl` im Paket);
+**Original öffnen ↗** öffnet sie im Standardbrowser, z. B. um die Learn-Seite
+erneut aufzurufen. Erstellungshinweise lassen sich dort aufklappen.
 
 **Umbenennen** ändert Titel und Prüfungscode eines fertigen Kurses ohne neue
 Produktion: Manifest und Cover werden neu geschrieben und das Paket mit dem
@@ -133,7 +145,10 @@ lokalen Ed25519-Schlüssel neu signiert (Studio `retitle_package`). Der
 Originaltitel der Seite (`officialTitle`) bleibt erhalten und steht als Tooltip
 bzw. im Formular. Liegt der Kurs schon auf dem Handy, zeigt die Karte
 „Umbenannt – erneut senden“; das Handy ersetzt den Kurs dann und behält den
-Hörfortschritt.
+Hörfortschritt. Im Umbenennen-Formular bleibt die **Original-Adresse** sichtbar
+und kann korrigiert werden (nur `http(s)://` mit Hostname, höchstens 2048
+Zeichen). Die Korrektur gilt für **Original öffnen** in der PC-App; das Paket
+behält die beim Erzeugen gespeicherte `originalUrl`.
 
 ### An Handy senden
 
@@ -207,7 +222,7 @@ Standard: `%LOCALAPPDATA%\CarLearnStudio`.
 
 | Inhalt | Zweck |
 |---|---|
-| `desktop-jobs\<id>\request.json` | URL, Sprache, optional Titel/Prüfungscode; keine Zugangsdaten |
+| `desktop-jobs\<id>\request.json` | URL, Sprache, optional Titel/Prüfungscode und Erstellungshinweise; keine Zugangsdaten |
 | `desktop-jobs\<id>\status.json` | Persistenter Auftragszustand |
 | `desktop-jobs\<id>\course.clpkg` | Fertiges Paket |
 | `drafts\` | Validierte Kapitelentwürfe zum Fortsetzen |
@@ -249,6 +264,8 @@ Bridge-Auswertung benötigt, nicht für Modellinhalte.
 | Handy meldet „neu koppeln“ | Kopplung wurde aufgehoben oder Datenordner gewechselt: QR-Code erneut scannen |
 | Port 8765 belegt | Eine andere CarLearn-Instanz/`carlearn-studio serve` läuft; diese beenden |
 | Prüfungscode wird abgelehnt | Format wie `GH-200`; oder Feld leeren |
+| Hinweise werden abgelehnt | Höchstens 2000 Zeichen, nur Text: kein HTML/Markup, keine Code-Blöcke, kein `<<<`/`>>>` |
+| „Original öffnen“ fehlt | Ältere Aufträge ohne gespeicherte URL; unter **Umbenennen** eine `https://`-Adresse eintragen |
 | Ältere Android-App zeigt keine PC-Bibliothek | Dateiimport nutzen, bis der Bibliotheks-Client installiert ist |
 
 ## Entwicklung und Qualität

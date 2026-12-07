@@ -5,6 +5,10 @@ import {
     desktopApi,
     EXAM_CODE,
     isActive,
+    MAX_INSTRUCTIONS,
+    shortUrl,
+    urlOk,
+    changedUrl,
     type HostCandidate,
     type Job,
     type Snapshot,
@@ -43,12 +47,14 @@ export function App() {
     const [now, setNow] = useState(() => Date.now());
     const [title, setTitle] = useState("");
     const [examCode, setExamCode] = useState("");
+    const [instructions, setInstructions] = useState("");
     const [identityFor, setIdentityFor] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [renaming, setRenaming] = useState<{
         id: string;
         title: string;
         examCode: string;
+        url: string;
     } | null>(null);
 
     useEffect(() => {
@@ -304,6 +310,7 @@ export function App() {
                                                           .trim()
                                                           .toUpperCase()
                                                     : null,
+                                                instructions.trim() || null,
                                             ),
                                         );
                                     }}
@@ -401,6 +408,29 @@ export function App() {
                                                 Erkennen
                                             </button>
                                         ) : null}
+                                    </p>
+                                    <label htmlFor="instructions">
+                                        Hinweise zur Erstellung (optional)
+                                    </label>
+                                    <textarea
+                                        id="instructions"
+                                        rows={4}
+                                        maxLength={MAX_INSTRUCTIONS}
+                                        value={instructions}
+                                        onChange={(event) =>
+                                            setInstructions(event.target.value)
+                                        }
+                                        placeholder={
+                                            "z. B. „Mehr Praxisbeispiele aus dem Alltag“\n„Prüfungsrelevante Begriffe wiederholen“\n„Kapitel kurz halten, Fachbegriffe auf Englisch lassen“"
+                                        }
+                                    />
+                                    <p className="hint counter">
+                                        Copilot berücksichtigt die Hinweise bei
+                                        Struktur und Text.{" "}
+                                        <span>
+                                            {instructions.length} /{" "}
+                                            {MAX_INSTRUCTIONS}
+                                        </span>
                                     </p>
                                     <button
                                         className="primary full"
@@ -537,6 +567,34 @@ export function App() {
                                                 job.created,
                                             ).toLocaleDateString("de-DE")}
                                         </p>
+                                        {job.url ? (
+                                            <p className="source">
+                                                <span title={job.url}>
+                                                    {shortUrl(job.url)}
+                                                </span>{" "}
+                                                <button
+                                                    type="button"
+                                                    className="link"
+                                                    onClick={() =>
+                                                        void act(() =>
+                                                            desktopApi().open_source(
+                                                                job.id,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    Original öffnen ↗
+                                                </button>
+                                            </p>
+                                        ) : null}
+                                        {job.instructions ? (
+                                            <details className="notes">
+                                                <summary>
+                                                    Hinweise zur Erstellung
+                                                </summary>
+                                                <p>{job.instructions}</p>
+                                            </details>
+                                        ) : null}
                                         {job.delivery ? (
                                             <p
                                                 className="delivery"
@@ -559,6 +617,10 @@ export function App() {
                                                                 job.id,
                                                                 renaming.title,
                                                                 renaming.examCode,
+                                                                changedUrl(
+                                                                    renaming.url,
+                                                                    job.url,
+                                                                ),
                                                             ),
                                                         "Umbenannt und neu signiert – ohne neue Produktion.",
                                                     ).then(() =>
@@ -608,12 +670,36 @@ export function App() {
                                                         {job.officialTitle}
                                                     </p>
                                                 ) : null}
+                                                <label
+                                                    htmlFor={`url-${job.id}`}
+                                                >
+                                                    Original-Adresse
+                                                </label>
+                                                <input
+                                                    id={`url-${job.id}`}
+                                                    type="url"
+                                                    value={renaming.url}
+                                                    maxLength={2048}
+                                                    aria-invalid={
+                                                        !urlOk(renaming.url)
+                                                    }
+                                                    onChange={(event) =>
+                                                        setRenaming({
+                                                            ...renaming,
+                                                            url: event.target
+                                                                .value,
+                                                        })
+                                                    }
+                                                />
                                                 <div className="actions">
                                                     <button
                                                         className="primary"
                                                         disabled={
                                                             busy ||
                                                             !renaming.title.trim() ||
+                                                            !urlOk(
+                                                                renaming.url,
+                                                            ) ||
                                                             !(
                                                                 renaming.examCode.trim() ===
                                                                     "" ||
@@ -667,6 +753,7 @@ export function App() {
                                                             examCode:
                                                                 job.examCode ??
                                                                 "",
+                                                            url: job.url,
                                                         })
                                                     }
                                                 >

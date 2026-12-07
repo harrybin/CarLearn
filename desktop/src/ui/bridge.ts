@@ -26,6 +26,7 @@ export type Job = {
     currentTitle?: string;
     examCode?: string;
     officialTitle?: string;
+    instructions?: string;
     delivery?: Delivery;
 };
 
@@ -67,9 +68,16 @@ export interface DesktopApi {
         language: string,
         title: string | null,
         examCode: string | null,
+        instructions: string | null,
     ): Promise<Job>;
     detect_course(url: string, language: string): Promise<CourseIdentity>;
-    rename_course(id: string, title: string, examCode: string): Promise<Job>;
+    rename_course(
+        id: string,
+        title: string,
+        examCode: string,
+        sourceUrl: string | null,
+    ): Promise<Job>;
+    open_source(id: string): Promise<string>;
     send_to_phone(id: string): Promise<{ phonePaired: boolean }>;
     forget_phone(): Promise<void>;
     cancel_build(id: string): Promise<void>;
@@ -104,6 +112,43 @@ export const isActive = (job: Job) =>
     job.status === "running" || job.status === "cancelling";
 
 export const EXAM_CODE = /^[A-Z]{2,5}-\d{2,4}$/;
+
+export const MAX_INSTRUCTIONS = 2000;
+
+/** Mirrors the backend rule: only http(s) URLs with a host, no whitespace. */
+export function isHttpUrl(value: string): boolean {
+    if (/\s/.test(value)) return false;
+    try {
+        const url = new URL(value);
+        return (
+            (url.protocol === "http:" || url.protocol === "https:") &&
+            url.hostname !== ""
+        );
+    } catch {
+        return false;
+    }
+}
+
+/** "learn.microsoft.com/de-de/training/…" for compact display. */
+/** An empty field keeps the stored URL; anything else must be http(s). */
+export function urlOk(value: string): boolean {
+    return value.trim() === "" || isHttpUrl(value.trim());
+}
+
+export function changedUrl(edited: string, original?: string): string | null {
+    const value = edited.trim();
+    return value && value !== (original ?? "") ? value : null;
+}
+
+export function shortUrl(value: string): string {
+    try {
+        const url = new URL(value);
+        const text = url.hostname + url.pathname.replace(/\/$/, "");
+        return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+    } catch {
+        return value;
+    }
+}
 
 /** Display rule shared with the phone: "GH-200 · GitHub Actions", or only the title. */
 export function courseLabel(examCode: string | undefined, title: string) {
