@@ -21,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = ciVersionCode ?: 1
         versionName = ciVersionName ?: "0.1.0-dev"
+        testInstrumentationRunner = "de.harrybin.carlearn.LiveStudioInstrumentation"
     }
 
     signingConfigs {

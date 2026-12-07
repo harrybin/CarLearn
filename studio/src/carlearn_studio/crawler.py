@@ -173,6 +173,8 @@ class LearnCrawler:
         url = canonical_url(url)
         parts = urlsplit(url)
         path = re.sub(r"^/[a-z]{2,3}-[a-z]{2}/", f"/{self.locale}/", parts.path, flags=re.IGNORECASE)
+        if path == parts.path and not re.match(r"^/[a-z]{2,3}-[a-z]{2}/", parts.path, re.IGNORECASE):
+            path = "/" + self.locale + parts.path
         url = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
         html = self.fetch(url)
         soup = BeautifulSoup(html, "html.parser")

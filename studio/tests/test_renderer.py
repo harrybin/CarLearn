@@ -39,8 +39,8 @@ def test_renders_local_pngs(kind: str, body: dict[str, object]) -> None:
         image = Image.open(io.BytesIO(payload))
         assert image.format == "PNG"
         assert image.size == size
-        assert image.getpixel((0, 100)) == (14, 26, 43)
-        assert image.getpixel((0, 0)) == (25, 195, 177)
+        assert image.getpixel((0, 100)) == (6, 8, 14)
+        assert image.getpixel((0, 0)) == (39, 187, 237)
         assert len(image.getcolors(maxcolors=1_000_000) or []) > 2
 
 

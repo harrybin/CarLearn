@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TypedDict
+from typing import TextIO, TypedDict
 from urllib.parse import urlencode
 
 import httpx
@@ -29,6 +29,7 @@ from cryptography.x509.oid import NameOID
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.crawler import LearnCrawler
 from carlearn_studio.language import detect_language, validate_language
+from carlearn_studio.packaging import protect_private_file
 from carlearn_studio.pipeline import ProgressEvent, build_package
 from carlearn_studio.state import signing_key, state_directory, write_secret
 
@@ -299,6 +300,12 @@ def handler_for(service: StudioService) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
+def print_qr(matrix: list[list[bool]], output: TextIO) -> None:
+    for row in matrix:
+        output.write("".join("##" if cell else "  " for cell in row) + "\n")
+    output.flush()
+
+
 def serve(host: str, port: int, *, root: Path | None = None) -> None:
     address = ipaddress.ip_address(host)
     if address.version != 4 or not (address.is_private or address.is_loopback) or address.is_unspecified:
@@ -308,10 +315,16 @@ def serve(host: str, port: int, *, root: Path | None = None) -> None:
     cert, key, fingerprint = tls_identity(root, host)
     service = StudioService(root)
     uri = "carlearn://pair?" + urlencode({"host": host, "port": port, "fp": fingerprint, "token": service.pair_token})
+    write_secret(root / "pairing.uri", uri.encode())
     qr = qrcode.QRCode()
     qr.add_data(uri)
     qr.make(fit=True)
-    qr.print_ascii()
+    import sys
+
+    with (root / "pairing.png").open("wb") as image:
+        protect_private_file(root / "pairing.png")
+        qr.make_image().save(image)
+    print_qr(qr.get_matrix(), sys.stdout)
     print(uri, flush=True)
     server = ThreadingHTTPServer((host, port), handler_for(service))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

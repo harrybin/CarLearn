@@ -6,6 +6,7 @@ import hashlib
 import io
 import os
 import re
+import sys
 import tarfile
 import threading
 import uuid
@@ -314,10 +315,22 @@ def _extract_model(archive: Path, cache: Path, model: VoiceModel | None = None) 
     return destination
 
 
+def _preload_windows_runtime() -> object | None:
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    import onnxruntime  # type: ignore[import-untyped]
+
+    # The Sherpa extension otherwise resolves an older onnxruntime.dll from PATH.
+    return ctypes.WinDLL(str(Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"))
+
+
 class PiperVoice:
     """One loaded engine per instance; synthesis is serialized for native safety."""
 
     def __init__(self, model_dir: Path, filename: str = "de_DE-thorsten-high.onnx") -> None:
+        self._runtime = _preload_windows_runtime()
         import sherpa_onnx  # type: ignore[import-untyped]
 
         version = str(getattr(sherpa_onnx, "__version__", ""))

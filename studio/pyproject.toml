@@ -12,6 +12,7 @@ dependencies = [
     "Pillow>=11",
     "numpy>=2.1",
     "sherpa-onnx==1.12.40",
+    "onnxruntime>=1.32.0,<2; sys_platform == 'win32'",
     "lameenc>=1.7",
     "mutagen>=1.47",
     "cryptography>=44",

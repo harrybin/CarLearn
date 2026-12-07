@@ -12,7 +12,8 @@ MODULE = BASE + "/de-de/training/modules/test/"
 UNIT = MODULE + "1-introduction/"
 
 
-def test_catalog_discovers_units_and_removes_hidden_content() -> None:
+@pytest.mark.parametrize("input_url", [CERT, BASE + "/credentials/certifications/test/"])
+def test_catalog_discovers_units_and_removes_hidden_content(input_url: str) -> None:
     catalog = {
         "certifications": [{"uid": "cert", "url": CERT, "study_guide": [{"uid": "path"}]}],
         "learningPaths": [{"uid": "path", "modules": ["module"]}],
@@ -29,7 +30,7 @@ def test_catalog_discovers_units_and_removes_hidden_content() -> None:
         ),
     }
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=pages[r.url.path]))) as client:
-        result = LearnCrawler(client, interval=0).crawl(CERT)
+        result = LearnCrawler(client, interval=0).crawl(input_url)
     assert len(result.units) == 1
     assert result.units[0].text == "Unit Real content"
 

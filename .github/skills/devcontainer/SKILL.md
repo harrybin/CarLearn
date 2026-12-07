@@ -20,7 +20,7 @@ $env:JAVA_HOME='C:\Program Files\Android\openjdk\jdk-21.0.8'   # adjust to your 
 ```
 `local.properties` must escape the drive colon and backslashes: `sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk`. Lint reports `PropertyEscape` otherwise. The file is gitignored.
 
-Known Windows issue in `tools/sample`: an old `onnxruntime.dll` on PATH shadows the pinned one (`API version [28] not available`). `generate.py` preloads the wheel's DLL. Keep that code when you refactor.
+Known Windows issue in `tools/sample` and `studio`: an old `onnxruntime.dll` on PATH shadows the installed wheel's runtime and can crash native TTS with an unavailable API version. Both load the absolute `onnxruntime/capi/onnxruntime.dll` path before importing Sherpa. Keep that preload when refactoring; Studio's runtime dependency is Windows-only so Linux ARM64 remains independent.
 
 ## Devcontainer / Codespaces (template)
 ```jsonc

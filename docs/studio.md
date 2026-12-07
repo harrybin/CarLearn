@@ -100,3 +100,44 @@ Minuten benötigen; sie erzeugt noch keinen KI-Auftrag.
 Aufträge laufen seriell, höchstens drei gleichzeitig wartend/laufend.
 Status und Pakete bleiben lokal erhalten; nach einem Neustart unterbrochene
 Aufträge werden ausdrücklich als fehlgeschlagen markiert.
+
+## Visual-Palette
+
+Neue Studio-Visuals verwenden Logo-Blau `#27BBED`, Anthrazit `#06080E` /
+`#1A1B24` und Weiß. Bestehende Pakete und ihr Audio bleiben unverändert;
+die Palette wird beim nächsten Rendern angewendet.
+
+## Windows-TTS
+
+Unter Windows lädt Studio vor Sherpa gezielt die ONNX-Runtime-DLL aus dem
+installierten Python-Paket. Ein älteres `onnxruntime.dll` auf `PATH` darf diese
+nicht ersetzen, da sonst die native TTS-Phase abstürzt. Die zusätzliche
+Python-Runtime-Abhängigkeit ist auf Windows begrenzt.
+
+## Expliziter ADB-Integrationstest
+
+`LiveStudioInstrumentation` ist ein manueller, nicht interaktiver Test auf dem
+angeschlossenen Handy. Er nutzt dieselben produktiven Clients und prüft
+Fingerprint-Pinning, Android-Keystore-Persistenz, Vorschau, einen echten
+idempotenten Erstellungsauftrag, Download, signierten Import und zwei wechselnde
+Media-Session-Artworks während echter Wiedergabe. Er ist kein Ersatz für einen
+visuellen Handy-/DHU-Test oder eine Prüfung der WorkManager-Benachrichtigung.
+Der echte Auftrag kann deutlich länger als eine Stunde dauern.
+
+Nach dem Start von Studio auf `127.0.0.1:8765` (separates Terminal) und dem
+APK-/Test-APK-Bau:
+
+```powershell
+adb reverse tcp:8765 tcp:8765
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+Get-Content "$env:LOCALAPPDATA\carlearn\pairing.uri" -Raw |
+    adb shell run-as de.harrybin.carlearn tee files/live-pairing.txt | Out-Null
+adb shell am instrument -w -e language de -e url "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/" de.harrybin.carlearn.test/de.harrybin.carlearn.LiveStudioInstrumentation
+```
+
+Das Einmal-Token steht nicht in den Kommandoargumenten und wird nicht committed.
+Der Test entfernt seine private Übergabedatei und seinen temporären Download.
+Mit `-e jobId <id>` kann der technische Import-/Playback-Teil nach einem
+unterbrochenen Test mit der bereits gespeicherten Paarung fortgesetzt werden,
+ohne einen zweiten KI-Auftrag zu erzeugen.

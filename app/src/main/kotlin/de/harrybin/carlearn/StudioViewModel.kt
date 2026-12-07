@@ -25,9 +25,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -60,7 +62,27 @@ class StudioViewModel(
     val jobs =
         workManager.getWorkInfosByTagFlow(TAG).map { work ->
             withContext(Dispatchers.IO) {
-                work.map { StudioWork(it, runCatching { store.request(it.id.toString()) }.getOrNull()) }
+                work.map {
+                    val request =
+                        try {
+                            store.request(it.id.toString())
+                        } catch (error: IllegalArgumentException) {
+                            mutableState.update { state ->
+                                state.copy(
+                                    error = "Gespeicherte Auftragsdaten sind ungültig. Bitte den Auftrag erneut eingeben.",
+                                )
+                            }
+                            null
+                        } catch (error: IOException) {
+                            mutableState.update { state ->
+                                state.copy(
+                                    error = "Gespeicherte Auftragsdaten können nicht gelesen werden. Bitte Speicher prüfen.",
+                                )
+                            }
+                            null
+                        }
+                    StudioWork(it, request)
+                }
             }
         }
 

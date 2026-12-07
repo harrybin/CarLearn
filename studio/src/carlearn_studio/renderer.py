@@ -11,11 +11,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 from carlearn_studio.models import VisualDraft
 
-NIGHT = "#0E1A2B"
-TEAL = "#19C3B1"
-YELLOW = "#FFC845"
-WHITE = "#F0F4F8"
-PANEL = "#18283E"
+NIGHT = "#06080E"
+BLUE = "#27BBED"
+WHITE = "#FFFFFF"
+PANEL = "#1A1B24"
 _LOG = logging.getLogger(__name__)
 
 
@@ -95,8 +94,8 @@ def render_drive(visual: VisualDraft) -> bytes:
     visual = VisualDraft.model_validate(visual.model_dump())
     image = Image.new("RGB", (512, 512), NIGHT)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 512, 12), fill=TEAL)
-    draw.rounded_rectangle((40, 64, 152, 76), radius=6, fill=YELLOW if visual.kind == "takeaway" else TEAL)
+    draw.rectangle((0, 0, 512, 12), fill=BLUE)
+    draw.rounded_rectangle((40, 64, 152, 76), radius=6, fill=WHITE if visual.kind == "takeaway" else BLUE)
     _text(draw, (24, 100, 488, 480), driving_text(visual.drivingText), 56, bold=True)
     return _png(image)
 
@@ -105,7 +104,7 @@ def render_phone(visual: VisualDraft) -> bytes:
     visual = VisualDraft.model_validate(visual.model_dump())
     image = Image.new("RGB", (1600, 1000), NIGHT)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 1600, 14), fill=TEAL)
+    draw.rectangle((0, 0, 1600, 14), fill=BLUE)
     _text(draw, (64, 48, 1536, 210), visual.title, 58, bold=True)
     _text(draw, (64, 850, 1536, 972), visual.caption, 32)
     if visual.kind == "diagram":
@@ -131,25 +130,25 @@ def render_phone(visual: VisualDraft) -> bytes:
                 end[0] - boundary * dx - 8 * math.cos(angle),
                 end[1] - boundary * dy - 8 * math.sin(angle),
             )
-            draw.line((*start, *tip), fill=YELLOW, width=8)
+            draw.line((*start, *tip), fill=WHITE, width=8)
             draw.polygon(
                 [
                     tip,
                     (tip[0] - 28 * math.cos(angle - 0.5), tip[1] - 28 * math.sin(angle - 0.5)),
                     (tip[0] - 28 * math.cos(angle + 0.5), tip[1] - 28 * math.sin(angle + 0.5)),
                 ],
-                fill=YELLOW,
+                fill=WHITE,
             )
         for node in visual.nodes:
             box = positions[node.id]
-            draw.rounded_rectangle(box, radius=24, fill=PANEL, outline=TEAL, width=4)
+            draw.rounded_rectangle(box, radius=24, fill=PANEL, outline=BLUE, width=4)
             _text(draw, box, node.label, 42, bold=True)
     elif visual.kind == "termCard":
         height = 580 // len(visual.terms)
         for index, term in enumerate(visual.terms):
             y = 240 + index * height
             draw.rounded_rectangle((80, y, 1520, y + height - 20), radius=24, fill=PANEL)
-            _text(draw, (100, y, 1500, y + 76), term.term, 42, color=YELLOW, bold=True)
+            _text(draw, (100, y, 1500, y + 76), term.term, 42, color=BLUE, bold=True)
             _text(draw, (100, y + 76, 1500, y + height - 20), term.definition, 34)
     elif visual.kind == "comparison":
         values = [visual.columns, *visual.rows]
@@ -159,9 +158,9 @@ def render_phone(visual: VisualDraft) -> bytes:
             for column_index, cell in enumerate(row):
                 x, y = 80 + column_index * width, 240 + row_index * height
                 box = (x, y, x + width - 12, y + height - 12)
-                draw.rounded_rectangle(box, radius=16, fill=TEAL if row_index == 0 else PANEL)
+                draw.rounded_rectangle(box, radius=16, fill=BLUE if row_index == 0 else PANEL)
                 _text(draw, box, cell, 32, color=NIGHT if row_index == 0 else WHITE, bold=row_index == 0)
     else:
-        draw.rounded_rectangle((80, 260, 1520, 800), radius=32, fill=PANEL, outline=YELLOW, width=6)
+        draw.rounded_rectangle((80, 260, 1520, 800), radius=32, fill=PANEL, outline=BLUE, width=6)
         _text(draw, (100, 300, 1500, 740), visual.caption, 60, bold=True)
     return _png(image)

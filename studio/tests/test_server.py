@@ -5,12 +5,13 @@ from pathlib import Path
 from socketserver import BaseServer
 
 import pytest
+import qrcode
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from carlearn_studio.crawler import CourseSource, UnitSource
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
-from carlearn_studio.server import StudioService, handler_for, serve, tls_identity
+from carlearn_studio.server import StudioService, handler_for, print_qr, serve, tls_identity
 from carlearn_studio.state import signing_key
 
 
@@ -177,3 +178,13 @@ def test_idempotent_submissions_survive_restart_and_do_not_duplicate_ai_jobs(
         assert recovered.jobs[first["id"]]["status"] == "failed"
     finally:
         recovered.close()
+
+
+def test_qr_prints_on_windows_legacy_console_encoding() -> None:
+    qr = qrcode.QRCode()
+    qr.add_data("carlearn://pair?host=127.0.0.1")
+    buffer = io.BytesIO()
+    output = io.TextIOWrapper(buffer, encoding="cp1252")
+    print_qr(qr.get_matrix(), output)
+    assert b"##" in buffer.getvalue()
+    assert buffer.getvalue().isascii()

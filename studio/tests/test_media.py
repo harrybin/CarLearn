@@ -297,6 +297,7 @@ def test_voice_cache_lock_blocks_other_process(tmp_path: Path, monkeypatch: pyte
 
 
 def test_piper_rejects_runtime_without_builtin_frontend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(media, "_preload_windows_runtime", lambda: None)
     monkeypatch.setitem(sys.modules, "sherpa_onnx", SimpleNamespace(__version__="2.0.3"))
     with pytest.raises(RuntimeError, match="built-in eSpeak frontend"):
         media.PiperVoice(tmp_path)
@@ -306,6 +307,7 @@ def test_piper_rejects_runtime_without_builtin_frontend(tmp_path: Path, monkeypa
 def test_piper_frontend_configuration_and_empty_audio(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, empty: bool
 ) -> None:
+    monkeypatch.setattr(media, "_preload_windows_runtime", lambda: None)
     configurations: list[dict[str, Any]] = []
 
     def config(**kwargs: Any) -> SimpleNamespace:
@@ -334,3 +336,17 @@ def test_piper_frontend_configuration_and_empty_audio(
             voice.generate("Hello")
     else:
         assert len(voice.generate("Hello").samples) == 100
+
+
+def test_windows_runtime_preloads_packaged_dll_not_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import ctypes
+
+    loads: list[str] = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("PATH", str(tmp_path / "old-runtime"))
+    monkeypatch.setitem(
+        sys.modules, "onnxruntime", SimpleNamespace(__file__=str(tmp_path / "onnxruntime" / "__init__.py"))
+    )
+    monkeypatch.setattr(ctypes, "WinDLL", lambda path: loads.append(path), raising=False)
+    media._preload_windows_runtime()
+    assert loads == [str(tmp_path / "onnxruntime" / "capi" / "onnxruntime.dll")]
