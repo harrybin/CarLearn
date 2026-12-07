@@ -14,7 +14,7 @@ import psutil
 import pytest
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
 
-from carlearn_desktop import credentials, worker
+from carlearn_desktop import credentials, i18n, worker
 from carlearn_desktop.controller import (
     Bridge,
     Controller,
@@ -30,6 +30,13 @@ from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer, validate_host
 
 URL = "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/2-introduction-cloud-compute"
+
+
+@pytest.fixture(autouse=True)
+def german_system(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must not depend on the Windows display language of the machine running them."""
+    monkeypatch.setattr(i18n, "system_language", lambda: "de")
+    i18n.set_language("de")
 
 
 @pytest.mark.parametrize(
@@ -541,6 +548,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
     assert json.loads(request_path.read_text()) == {
         "url": URL,
         "language": "de",
+        "uiLanguage": "de",
         "title": "Meine Actions",
         "examCode": "GH-200",
     }
@@ -555,6 +563,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
     assert json.loads((plain.jobs_root / plain_job["id"] / "request.json").read_text()) == {
         "url": URL,
         "language": "de",
+        "uiLanguage": "de",
     }
 
 
@@ -880,3 +889,54 @@ def test_delete_removes_finished_failed_and_confirmed_running_jobs(
     assert Controller(tmp_path).snapshot()["jobs"] == []
     with pytest.raises(ValueError, match="nicht gefunden"):
         controller.delete(finished)
+
+
+def test_backend_catalogs_have_same_keys_and_placeholders() -> None:
+    import string
+
+    de, en = i18n.CATALOG["de"], i18n.CATALOG["en"]
+    assert de.keys() == en.keys()
+    for key in de:
+        fields = [{name for _, name, _, _ in string.Formatter().parse(text) if name} for text in (de[key], en[key])]
+        assert fields[0] == fields[1], key
+
+
+@pytest.mark.parametrize("primary,expected", [(0x0407, "de"), (0x0409, "en"), (0x0809, "en"), (0x040C, "de")])
+def test_system_language_follows_windows_with_german_fallback(
+    monkeypatch: pytest.MonkeyPatch, primary: int, expected: str
+) -> None:
+    monkeypatch.undo()
+    if sys.platform != "win32":
+        pytest.skip("Windows display language")
+    import ctypes
+
+    monkeypatch.setattr(ctypes.windll.kernel32, "GetUserDefaultUILanguage", lambda: primary)
+    assert i18n.system_language() == expected
+
+
+def test_ui_language_setting_persists_and_switches_backend_messages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = Controller(tmp_path)
+    assert controller.snapshot()["ui"] == {"setting": "system", "language": "de", "system": "de"}
+    assert Bridge(controller).set_ui_language("en") == {"setting": "en", "language": "en"}
+    with pytest.raises(ValueError, match="exam code"):
+        validate_exam_code("nope")
+    with pytest.raises(ValueError):
+        controller.set_ui_language("fr")
+    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    restarted = Controller(tmp_path)
+    assert restarted.snapshot()["ui"]["language"] == "en"
+    job = restarted.start(URL, "de")
+    restarted._reader.join(timeout=3)
+    assert json.loads((restarted.jobs_root / job["id"] / "request.json").read_text())["uiLanguage"] == "en"
+    restarted.set_ui_language("system")
+    assert Controller(tmp_path).snapshot()["ui"] == {"setting": "system", "language": "de", "system": "de"}
+
+
+def test_close_prompt_is_translated() -> None:
+    asked: list[str] = []
+    i18n.set_language("en")
+    assert not close_allowed("GH-200 · Actions", lambda message: asked.append(message) or False)
+    assert "“GH-200 · Actions” is being produced" in asked[0]
+    assert asked[0].endswith("Close CarLearn Studio anyway?")

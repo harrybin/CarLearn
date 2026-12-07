@@ -15,6 +15,8 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from carlearn_desktop.i18n import tr
+
 MAX_ENTRIES = 2000
 MAX_JSON = 4 * 1024 * 1024
 MAX_MEDIA = 200 * 1024 * 1024
@@ -30,13 +32,13 @@ class PreviewError(ValueError):
 
 def _text(value: object, limit: int = 20_000) -> str:
     if not isinstance(value, str) or len(value) > limit or MARKUP.search(value):
-        raise PreviewError("Paket enthält ungültigen Text")
+        raise PreviewError(tr("preview.text"))
     return value
 
 
 def _int(value: object) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise PreviewError("Paket enthält ungültige Zeitmarken")
+        raise PreviewError(tr("preview.timestamps"))
     return value
 
 
@@ -47,19 +49,19 @@ class VerifiedPackage:
         self._archive = zipfile.ZipFile(path)
         try:
             if len(self._archive.infolist()) > MAX_ENTRIES:
-                raise PreviewError("Paket enthält zu viele Dateien")
+                raise PreviewError(tr("preview.tooMany"))
             manifest_bytes = self._read_raw("manifest.json", MAX_JSON)
             try:
                 signature = base64.b64decode(self._read_raw("signature.ed25519", 1024), validate=True)
                 public_key.verify(signature, hashlib.sha256(manifest_bytes).digest())
             except (InvalidSignature, ValueError):
-                raise PreviewError("Signatur ungültig: Paket stammt nicht von diesem Studio") from None
+                raise PreviewError(tr("preview.signature")) from None
             manifest = json.loads(manifest_bytes)
             if not isinstance(manifest, dict) or manifest.get("formatVersion") != 1:
-                raise PreviewError("Unbekanntes Paketformat")
+                raise PreviewError(tr("preview.format"))
             files = manifest.get("files")
             if not isinstance(files, dict):
-                raise PreviewError("Paket ohne Prüfsummen")
+                raise PreviewError(tr("preview.noChecksums"))
             self.manifest: dict[str, Any] = manifest
             self._files: dict[str, str] = {str(key): str(value) for key, value in files.items()}
         except BaseException:
@@ -79,34 +81,34 @@ class VerifiedPackage:
         try:
             info = self._archive.getinfo(name)
         except KeyError:
-            raise PreviewError(f"Datei fehlt im Paket: {name}") from None
+            raise PreviewError(tr("preview.fileMissing", name=name)) from None
         if info.file_size > limit:
-            raise PreviewError(f"Datei zu groß: {name}")
+            raise PreviewError(tr("preview.tooLarge", name=name))
         with self._archive.open(info) as source:
             data = source.read(limit + 1)
         if len(data) > limit:
-            raise PreviewError(f"Datei zu groß: {name}")
+            raise PreviewError(tr("preview.tooLarge", name=name))
         return data
 
     def read(self, name: str, limit: int = MAX_MEDIA) -> bytes:
         expected = self._files.get(name)
         if expected is None:
-            raise PreviewError(f"Datei nicht im signierten Manifest: {name}")
+            raise PreviewError(tr("preview.notSigned", name=name))
         data = self._read_raw(name, limit)
         if hashlib.sha256(data).hexdigest() != expected:
-            raise PreviewError(f"Prüfsumme stimmt nicht: {name}")
+            raise PreviewError(tr("preview.checksum", name=name))
         return data
 
     def data_url(self, name: object) -> str:
         if not isinstance(name, str) or not MEDIA_PATH.fullmatch(name) or ".." in name.split("/"):
-            raise PreviewError("Ungültiger Medienpfad im Paket")
+            raise PreviewError(tr("preview.mediaPath"))
         mime = MIME[name.rsplit(".", 1)[1]]
         return f"data:{mime};base64," + base64.b64encode(self.read(name)).decode("ascii")
 
     def cues(self) -> dict[str, Any]:
         cues = json.loads(self.read("cues.json", MAX_JSON))
         if not isinstance(cues, dict) or not isinstance(cues.get("chapters"), dict):
-            raise PreviewError("cues.json ist ungültig")
+            raise PreviewError(tr("preview.cues"))
         return cues
 
 
@@ -116,7 +118,7 @@ def outline(package: VerifiedPackage) -> dict[str, Any]:
     chapters = []
     for chapter in manifest.get("chapters") or []:
         if not isinstance(chapter, dict) or not ID.fullmatch(str(chapter.get("id"))):
-            raise PreviewError("Ungültiges Kapitel im Paket")
+            raise PreviewError(tr("preview.chapter"))
         chapters.append(
             {
                 "id": chapter["id"],
@@ -136,7 +138,7 @@ def outline(package: VerifiedPackage) -> dict[str, Any]:
             }
         )
     if not chapters:
-        raise PreviewError("Paket enthält keine Kapitel")
+        raise PreviewError(tr("preview.noChapters"))
     return {
         "title": _text(manifest.get("title"), 500),
         "examCode": str(manifest.get("examCode") or ""),
@@ -149,11 +151,11 @@ def outline(package: VerifiedPackage) -> dict[str, Any]:
 def chapter_media(package: VerifiedPackage, chapter_id: str) -> dict[str, Any]:
     """Audio, cue list and the phone visuals referenced by one chapter's cues."""
     if not ID.fullmatch(chapter_id):
-        raise PreviewError("Ungültige Kapitel-ID")
+        raise PreviewError(tr("preview.chapterId"))
     chapters = [item for item in package.manifest.get("chapters") or [] if isinstance(item, dict)]
     chapter = next((item for item in chapters if item.get("id") == chapter_id), None)
     if chapter is None:
-        raise PreviewError("Kapitel nicht gefunden")
+        raise PreviewError(tr("preview.chapterNotFound"))
     duration = _int(chapter.get("durationMs"))
     raw_cues = package.cues()["chapters"].get(chapter_id) or []
     visuals = {
@@ -165,10 +167,10 @@ def chapter_media(package: VerifiedPackage, chapter_id: str) -> dict[str, Any]:
         visual_id = str(cue.get("visualId")) if isinstance(cue, dict) else ""
         visual = visuals.get(visual_id)
         if visual is None:
-            raise PreviewError("Cue verweist auf ein unbekanntes Visual")
+            raise PreviewError(tr("preview.unknownVisual"))
         start, end = _int(cue.get("startMs")), _int(cue.get("endMs"))
         if not start < end <= duration:
-            raise PreviewError("Cue liegt außerhalb des Kapitels")
+            raise PreviewError(tr("preview.cueOutside"))
         cues.append({"visualId": visual_id, "startMs": start, "endMs": end})
         if visual_id not in images:
             images[visual_id] = {

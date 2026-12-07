@@ -7,16 +7,22 @@ import {
     productionState,
     runningFor,
     stageStatus,
-    stateLabels,
+    stateLabel,
 } from "./production";
+import { t, type MessageKey } from "./i18n";
 
-export const stageNames: Record<string, string> = {
-    start: "Vorbereitung",
-    crawl: "Quellen lesen",
-    structure: "Kapitel schreiben",
-    media: "Audio & Visuals",
-    completed: "Paket bereit",
+const stageKeys: Record<string, MessageKey> = {
+    start: "stage.start",
+    crawl: "stage.crawl",
+    structure: "stage.structure",
+    media: "stage.media",
+    completed: "stage.completed",
 };
+
+export function stageName(stage: string): string {
+    const key = stageKeys[stage];
+    return key ? t(key) : stage;
+}
 
 type Props = {
     job: Job | undefined;
@@ -57,13 +63,13 @@ export function ProductionCard({
             aria-busy={running}
         >
             <div className="production-head">
-                <p className="eyebrow">02 / PRODUKTION</p>
+                <p className="eyebrow">{t("card.eyebrow")}</p>
                 {state ? (
                     <span className={`state-badge ${state}`} role="status">
                         {running ? (
                             <span className="spinner" aria-hidden="true" />
                         ) : null}
-                        {stateLabels[state]}
+                        {stateLabel(state)}
                     </span>
                 ) : null}
             </div>
@@ -74,29 +80,27 @@ export function ProductionCard({
             ) : null}
             {job?.instructions ? (
                 <p className="card-notes" title={job.instructions}>
-                    Hinweise: {job.instructions}
+                    {t("card.notes", { notes: job.instructions })}
                 </p>
             ) : null}
-            <h2>
-                {job
-                    ? (stageNames[job.stage] ?? job.stage)
-                    : "Bereit, wenn du es bist."}
-            </h2>
+            <h2>{job ? stageName(job.stage) : t("card.idle")}</h2>
             <div className="progress-number">
                 {job ? `${job.progress}%` : "—"}
                 <span>
                     {running && job
-                        ? `läuft seit ${formatElapsed(runningFor(job, now))}`
+                        ? t("card.runningFor", {
+                              elapsed: formatElapsed(runningFor(job, now)),
+                          })
                         : state === "done"
-                          ? "abgeschlossen"
-                          : "Fortschritt"}
+                          ? t("card.finished")
+                          : t("card.progress")}
                 </span>
             </div>
             <div className={running ? "bar running" : "bar"}>
                 <progress
                     max={100}
                     value={job?.progress ?? 0}
-                    aria-label="Gesamtfortschritt"
+                    aria-label={t("card.progressLabel")}
                 />
             </div>
             {job && (state === "interrupted" || state === "failed") ? (
@@ -106,14 +110,14 @@ export function ProductionCard({
                         disabled={busy}
                         onClick={() => onResume(job.id)}
                     >
-                        Produktion fortsetzen ↻
+                        {t("card.resume")}
                     </button>
                     <button
                         className="secondary"
                         disabled={busy}
                         onClick={() => onDiscard(job.id)}
                     >
-                        Verwerfen / neu starten
+                        {t("card.discard")}
                     </button>
                     {onDelete ? (
                         <button
@@ -121,13 +125,10 @@ export function ProductionCard({
                             disabled={busy}
                             onClick={() => onDelete(job)}
                         >
-                            Löschen
+                            {t("common.delete")}
                         </button>
                     ) : null}
-                    <p className="hint">
-                        Fertige Kapiteltexte und Audiodateien werden
-                        wiederverwendet.
-                    </p>
+                    <p className="hint">{t("card.reuseHint")}</p>
                 </div>
             ) : null}
             <ol className="stages">
@@ -143,7 +144,7 @@ export function ProductionCard({
                                     ? "✓"
                                     : String(index + 1).padStart(2, "0")}
                             </span>
-                            {stageNames[stage]}
+                            {stageName(stage)}
                         </li>
                     );
                 })}
@@ -152,7 +153,7 @@ export function ProductionCard({
                 <div className="job-detail" aria-live="polite">
                     {job.currentTitle ? (
                         <p className="current-title" title={job.currentTitle}>
-                            <span>{counter ?? "Aktuell"}</span>
+                            <span>{counter ?? t("card.current")}</span>
                             {job.currentTitle}
                         </p>
                     ) : counter ? (
@@ -160,11 +161,7 @@ export function ProductionCard({
                     ) : null}
                     <p className="last-message">{job.message}</p>
                     {stalled ? (
-                        <p className="stall-hint">
-                            Arbeitet noch … seit über einer Minute keine neue
-                            Meldung. Lange Kapitel brauchen beim Vertonen etwas
-                            Zeit.
-                        </p>
+                        <p className="stall-hint">{t("card.stalled")}</p>
                     ) : null}
                     {state === "done" && onSend ? (
                         <div className="send-row">
@@ -174,8 +171,8 @@ export function ProductionCard({
                                 onClick={() => onSend(job.id)}
                             >
                                 {job.delivery?.state === "received"
-                                    ? "Erneut senden"
-                                    : "An Handy senden"}{" "}
+                                    ? t("send.again")
+                                    : t("send.button")}{" "}
                                 <span>→</span>
                             </button>
                             {delivery ? (
@@ -192,8 +189,8 @@ export function ProductionCard({
                             onClick={() => onCancel(job.id)}
                         >
                             {job.status === "cancelling"
-                                ? "Wird angehalten …"
-                                : "Anhalten"}
+                                ? t("card.cancelling")
+                                : t("card.cancel")}
                         </button>
                     ) : null}
                     {running && onDelete ? (
@@ -202,14 +199,12 @@ export function ProductionCard({
                             disabled={busy}
                             onClick={() => onDelete(job)}
                         >
-                            Löschen
+                            {t("common.delete")}
                         </button>
                     ) : null}
                 </div>
             ) : (
-                <p className="hint">
-                    Während der Erstellung kannst du hier jede Phase verfolgen.
-                </p>
+                <p className="hint">{t("card.empty")}</p>
             )}
         </section>
     );

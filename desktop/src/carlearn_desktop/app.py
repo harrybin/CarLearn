@@ -36,10 +36,11 @@ def main() -> None:
     import webview
 
     from carlearn_desktop.controller import Bridge, Controller, close_allowed
+    from carlearn_desktop.i18n import tr
 
     page = Path(str(files("carlearn_desktop").joinpath("web", "index.html")))
     if not page.is_file():
-        raise RuntimeError("UI fehlt. Bitte in desktop zuerst npm ci und npm run build ausführen.")
+        raise RuntimeError(tr("app.uiMissing"))
     if args.smoke:
         import lameenc
         import onnxruntime  # noqa: F401
@@ -94,7 +95,7 @@ def main() -> None:
             background_color="#0C0E16",
         )
         if window is None:
-            raise RuntimeError("WebView2 window could not be created")
+            raise RuntimeError(tr("app.windowFailed"))
 
         def ask(message: str) -> bool:
             if sys.platform != "win32":
@@ -116,11 +117,11 @@ def main() -> None:
     except Exception as error:
         from carlearn_desktop.worker import safe_message
 
-        message = "CarLearn Studio läuft bereits." if isinstance(error, Timeout) else safe_message(str(error))
+        message = tr("app.running") if isinstance(error, Timeout) else safe_message(str(error))
         if sys.platform == "win32":
             import ctypes
 
-            ctypes.windll.user32.MessageBoxW(None, message, "CarLearn Studio - Startfehler", 0x10)
+            ctypes.windll.user32.MessageBoxW(None, message, tr("app.startError"), 0x10)
         else:
             raise
     finally:

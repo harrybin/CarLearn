@@ -21,7 +21,9 @@ import psutil
 from carlearn_studio.allowlist import is_allowed_url
 from carlearn_studio.state import signing_key
 
-from carlearn_desktop import credentials
+from carlearn_desktop import credentials, i18n
+from carlearn_desktop.i18n import language as current_language
+from carlearn_desktop.i18n import read_setting, resolve, set_language, tr, write_setting
 from carlearn_desktop.network import candidate_hosts
 from carlearn_desktop.pairing import PairingServer
 from carlearn_desktop.preview import VerifiedPackage, chapter_media, outline
@@ -43,10 +45,10 @@ def validate_title(value: str | None) -> str | None:
     if value is None:
         return None
     if any(ord(char) < 32 or ord(char) == 127 for char in value.replace("\t", " ")):
-        raise ValueError("Der Kurstitel darf keine Steuerzeichen enthalten")
+        raise ValueError(tr("title.control"))
     value = " ".join(value.split())
     if len(value) > 200:
-        raise ValueError("Der Kurstitel darf höchstens 200 Zeichen lang sein")
+        raise ValueError(tr("title.length"))
     return value or None
 
 
@@ -56,7 +58,7 @@ def validate_exam_code(value: str | None) -> str | None:
         return None
     value = value.strip().upper()
     if value and not EXAM_CODE.fullmatch(value):
-        raise ValueError("Prüfungscode im Format GH-200 oder AB-730 angeben (oder leer lassen)")
+        raise ValueError(tr("code.format"))
     return value
 
 
@@ -66,11 +68,11 @@ def validate_instructions(value: str | None) -> str:
         return ""
     value = value.replace("\r\n", "\n").strip()
     if any((ord(char) < 32 and char not in "\n\t") or ord(char) == 127 for char in value):
-        raise ValueError("Die Hinweise dürfen keine Steuerzeichen enthalten")
+        raise ValueError(tr("notes.control"))
     if len(value) > MAX_INSTRUCTIONS:
-        raise ValueError(f"Die Hinweise dürfen höchstens {MAX_INSTRUCTIONS} Zeichen lang sein")
+        raise ValueError(tr("notes.length", max=MAX_INSTRUCTIONS))
     if "<<<" in value or ">>>" in value or re.search(r"<\s*/?\s*[A-Za-z!?]|```", value):
-        raise ValueError("Die Hinweise dürfen kein Markup, keinen Code und keine <<< / >>> enthalten")
+        raise ValueError(tr("notes.markup"))
     return value
 
 
@@ -84,7 +86,7 @@ def validate_source_url(value: str) -> str:
         or not parsed.hostname
         or any(char.isspace() or ord(char) < 32 or ord(char) == 127 or char in "\"'<>\\`" for char in value)
     ):
-        raise ValueError("Bitte eine gültige https-Adresse angeben")
+        raise ValueError(tr("url.invalid"))
     return value
 
 
@@ -92,12 +94,7 @@ def close_allowed(active_title: str | None, ask: Callable[[str], bool]) -> bool:
     """Closing stops a running production, so it needs an explicit yes."""
     if active_title is None:
         return True
-    return ask(
-        f"„{active_title}“ wird gerade erzeugt.\n\n"
-        "Beim Schließen wird die Produktion angehalten. Fertige Kapitel bleiben erhalten; "
-        "mit „Produktion fortsetzen“ geht es später weiter.\n\n"
-        "CarLearn Studio trotzdem schließen?"
-    )
+    return ask(tr("close.prompt", title=active_title))
 
 
 def desktop_home() -> Path:
@@ -116,9 +113,9 @@ def worker_command(*args: str) -> list[str]:
 def validate_request(url: str, language: str) -> tuple[str, str]:
     url = url.strip()
     if len(url) > 2048 or not is_allowed_url(url):
-        raise ValueError("Only https://learn.microsoft.com course or unit URLs are supported")
+        raise ValueError(tr("request.url"))
     if language not in {"de", "en"}:
-        raise ValueError("Choose German or English")
+        raise ValueError(tr("request.language"))
     return url, language
 
 
@@ -157,6 +154,8 @@ class Controller:
         self._jobs: dict[str, dict[str, Any]] = {}
         self._logs: list[str] = []
         self._phone: dict[str, Any] = self._load_phone()
+        self._language_setting = read_setting(self.root)
+        set_language(resolve(self._language_setting))
         for path in sorted(self.jobs_root.glob("*/status.json")):
             job = json.loads(path.read_text(encoding="utf-8"))
             if job["id"] != path.parent.name or not re.fullmatch(r"[a-f0-9]{32}", job["id"]):
@@ -164,11 +163,11 @@ class Controller:
             if job["status"] in ACTIVE:
                 job.update(
                     status="interrupted",
-                    message="Produktion unterbrochen (App beendet). Fertige Kapitel werden beim Fortsetzen übernommen.",
+                    message=tr("job.interrupted"),
                 )
                 self._save(job)
             if job["status"] == "completed" and not (path.parent / "course.clpkg").is_file():
-                job.update(status="failed", message="Paketdatei fehlt. Bitte erneut erzeugen.")
+                job.update(status="failed", message=tr("job.packageMissing"))
                 self._save(job)
             delivery = job.get("delivery")
             if isinstance(delivery, dict) and delivery.get("state") == "transferring":
@@ -197,7 +196,7 @@ class Controller:
         with self._lock:
             for job in self._jobs.values():
                 if job["status"] in ACTIVE:
-                    return str(job.get("courseTitle") or job.get("title") or "Lernkurs")
+                    return str(job.get("courseTitle") or job.get("title") or tr("job.defaultTitle"))
             return None
 
     def _save(self, job: dict[str, Any]) -> None:
@@ -235,7 +234,21 @@ class Controller:
                 "logs": self._logs.copy(),
                 "pairing": pairing,
                 "libraryPath": str(self.jobs_root),
+                "ui": {
+                    "setting": self._language_setting,
+                    "language": current_language(),
+                    "system": i18n.system_language(),
+                },
             }
+
+    def set_ui_language(self, setting: str) -> dict[str, str]:
+        """Persist the display language; the backend switches its own messages too."""
+        with self._lock:
+            write_setting(self.root, setting)
+            self._language_setting = setting
+            language = set_language(resolve(setting))
+            self._log(tr("log.language", language=language))
+            return {"setting": setting, "language": language}
 
     def start(
         self,
@@ -254,18 +267,18 @@ class Controller:
             if self._closing:
                 raise RuntimeError("App is closing")
             if any(existing["status"] in ACTIVE for existing in self._jobs.values()):
-                raise ValueError("Ein Kurs wird bereits erzeugt. Bitte zuerst abbrechen.")
+                raise ValueError(tr("job.alreadyRunning"))
             if resume_id:
                 job = self._jobs[resume_id]
                 if job["status"] in ACTIVE | {"completed"}:
-                    raise ValueError("Dieser Auftrag kann nicht fortgesetzt werden")
+                    raise ValueError(tr("job.notResumable"))
             else:
                 job = {
                     "id": uuid.uuid4().hex,
                     "url": url,
                     "language": language,
                     "created": datetime.now(UTC).isoformat(),
-                    "title": "Neuer Lernkurs",
+                    "title": tr("job.newTitle"),
                     "chapterCount": 0,
                     "durationMs": 0,
                     "sha256": "",
@@ -278,7 +291,7 @@ class Controller:
                     job["title"] = title
                 if exam_code is not None:
                     job["examCode"] = exam_code
-            request: dict[str, str] = {"url": url, "language": language}
+            request: dict[str, str] = {"url": url, "language": language, "uiLanguage": current_language()}
             if job.get("titleOverride"):
                 request["title"] = job["titleOverride"]
             if job.get("examCodeOverride") is not None:
@@ -296,7 +309,7 @@ class Controller:
                 stage="start",
                 completed=0,
                 total=0,
-                message="Studio startet …",
+                message=tr("job.starting"),
                 currentTitle="",
                 startedAt=now,
                 updatedAt=now,
@@ -320,7 +333,7 @@ class Controller:
                 raise
             self._reader = threading.Thread(target=self._read, args=(job["id"], self._process), daemon=True)
             self._reader.start()
-            self._log("Auftrag gestartet: " + job["id"])
+            self._log(tr("log.started", id=job["id"]))
             return job.copy()
 
     def resume(self, job_id: str) -> dict[str, Any]:
@@ -364,9 +377,9 @@ class Controller:
                         self._save(job)
                     except OSError as error:
                         # Persisted progress is best effort; the worker keeps running.
-                        self._log(f"Status konnte nicht gespeichert werden: {error}")
+                        self._log(tr("log.saveFailed", error=error))
         except (ValueError, TypeError, KeyError, OSError) as error:
-            failure = safe_message(f"Worker-Protokollfehler: {error}")
+            failure = safe_message(tr("worker.protocol", error=error))
             terminate_worker(process)
         finally:
             process.stdout.close()
@@ -378,7 +391,7 @@ class Controller:
                 job = self._jobs.get(job_id) or {}
                 if job:
                     if job["status"] == "cancelling":
-                        job.update(status="cancelled", message="Abgebrochen. Entwürfe bleiben zum Fortsetzen erhalten.")
+                        job.update(status="cancelled", message=tr("job.cancelled"))
                     elif code == 0 and result is not None and (self.jobs_root / job_id / "course.clpkg").is_file():
                         original_url = str(result.pop("originalUrl", "") or "")
                         notes = str(result.pop("authoringNotes", "") or "")
@@ -387,11 +400,9 @@ class Controller:
                             job["url"] = original_url
                         if notes and not job.get("instructions"):
                             job["instructions"] = notes
-                        job.update(status="completed", progress=100, stage="completed", message="Paket bereit")
+                        job.update(status="completed", progress=100, stage="completed", message=tr("job.ready"))
                     else:
-                        job.update(
-                            status="failed", message=failure or f"Worker beendet (Exit {code}); bitte fortsetzen."
-                        )
+                        job.update(status="failed", message=failure or tr("job.workerExit", code=code))
                     self._log(job["message"])
                     self._save(job)
 
@@ -399,10 +410,10 @@ class Controller:
         with self._lock:
             job = self._jobs[job_id]
             if job["status"] not in ACTIVE or self._process is None:
-                raise ValueError("Auftrag läuft nicht")
+                raise ValueError(tr("job.notRunning"))
             if job["status"] == "cancelling":
                 return
-            job.update(status="cancelling", message="Abbruch angefordert; laufender Schritt wird beendet …")
+            job.update(status="cancelling", message=tr("job.cancelRequested"))
             self._save(job)
             (self.jobs_root / job_id / "cancel.request").touch()
 
@@ -411,10 +422,10 @@ class Controller:
         with self._lock:
             job = self._jobs[job_id]
             if job["status"] in ACTIVE | {"completed"}:
-                raise ValueError("Nur unterbrochene oder fehlgeschlagene Aufträge können verworfen werden")
+                raise ValueError(tr("job.discardOnly"))
             shutil.rmtree(self.jobs_root / job_id, ignore_errors=True)
             del self._jobs[job_id]
-            self._log("Auftrag verworfen: " + job_id)
+            self._log(tr("log.discarded", id=job_id))
             return {"url": job["url"], "language": job["language"]}
 
     def delete(self, job_id: str, stop_running: bool = False) -> None:
@@ -425,13 +436,13 @@ class Controller:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
-                raise ValueError("Kurs nicht gefunden")
+                raise ValueError(tr("course.notFound"))
             running = job["status"] in ACTIVE
             if running and not stop_running:
-                raise ValueError("Produktion läuft noch. Erst anhalten oder Löschen bestätigen.")
+                raise ValueError(tr("delete.running"))
             process, reader = (self._process, self._reader) if running else (None, None)
             if running:
-                self._log("Laufende Produktion wird zum Löschen beendet: " + job["title"])
+                self._log(tr("log.deleteStopping", title=job["title"]))
         if process is not None and process.poll() is None:
             terminate_worker(process)
         if reader is not None:
@@ -441,29 +452,26 @@ class Controller:
             directory = self.jobs_root / job_id
             shutil.rmtree(directory, ignore_errors=True)
             if directory.exists():
-                raise ValueError("Dateien sind noch in Benutzung; bitte später erneut löschen")
+                raise ValueError(tr("delete.inUse"))
             if self._pairing:
                 self._pairing.update(list(self._jobs.values()), self.jobs_root)
-            self._log(f"Gelöscht: {job['title']} (auf dem Handy bleibt der Kurs erhalten)")
+            self._log(tr("log.deleted", title=job["title"]))
 
     def start_pairing(self, host: str = "") -> None:
         with self._lock:
             if self._pairing:
-                raise ValueError("Kopplung läuft bereits. Für neuen QR-Code zuerst stoppen.")
+                raise ValueError(tr("pair.running"))
             host = host.strip()
             if not host:
                 hosts = [item["address"] for item in candidate_hosts()]
                 if not hosts:
-                    raise ValueError(
-                        "Keine private WLAN- oder LAN-Adresse gefunden. PC mit dem Heimnetz verbinden "
-                        "oder unter „Erweitert“ eine Adresse eingeben."
-                    )
+                    raise ValueError(tr("pair.noHost"))
                 # A paired phone remembers the address from its QR code; keep it while it is still ours.
                 remembered = self._phone.get("host")
                 host = remembered if isinstance(remembered, str) and remembered in hosts else hosts[0]
             self._pairing = PairingServer(self.root, host, on_event=self._pairing_event)
             self._pairing.update(list(self._jobs.values()), self.jobs_root)
-            self._log(f"HTTPS-Freigabe gestartet ({self._pairing.address}).")
+            self._log(tr("log.pairStarted", address=self._pairing.address))
 
     def _pairing_event(self, kind: str, job_id: str = "", sent: int = 0, size: int = 0) -> None:
         """Called from HTTPS handler threads without holding server locks."""
@@ -472,7 +480,7 @@ class Controller:
             if kind == "paired" and self._pairing:
                 self._phone = {"host": self._pairing.host, "pairedAt": now, "lastSeen": now}
                 self._store_phone()
-                self._log("Handy gekoppelt.")
+                self._log(tr("log.phonePaired"))
                 return
             if kind == "seen":
                 if self._phone:
@@ -495,7 +503,7 @@ class Controller:
                 delivery = {**delivery, "state": "waiting", "progress": 0}
             elif kind == "received":
                 delivery = {**delivery, "state": "received", "progress": 100, "receivedAt": now}
-                self._log(f"Auf dem Handy: {job['title']}")
+                self._log(tr("log.received", title=job["title"]))
             else:
                 return
             job["delivery"] = delivery
@@ -509,14 +517,14 @@ class Controller:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] != "completed" or not (self.jobs_root / job_id / "course.clpkg").is_file():
-                raise ValueError("Nur fertige Hörkurse können gesendet werden")
+                raise ValueError(tr("send.onlyFinished"))
             job["delivery"] = {"state": "waiting", "progress": 0, "requestedAt": datetime.now(UTC).isoformat()}
             self._save(job)
             if not self._pairing:
                 self.start_pairing()
             elif self._pairing:
                 self._pairing.update(list(self._jobs.values()), self.jobs_root)
-            self._log(f"An Handy senden: {job['title']}")
+            self._log(tr("log.send", title=job["title"]))
             return {"phonePaired": bool(self._phone)}
 
     def forget_phone(self) -> None:
@@ -526,7 +534,7 @@ class Controller:
             (self.root / "phone.json").unlink(missing_ok=True)
             (self.root / "access.token").unlink(missing_ok=True)
             self._phone = {}
-            self._log("Kopplung aufgehoben; Zugangstoken widerrufen.")
+            self._log(tr("log.unpaired"))
 
     def _identity_task(self, task: str, payload: dict[str, Any], job: Path | None = None) -> dict[str, Any]:
         args = ["--identity", task] + (["--job", str(job)] if job else [])
@@ -542,9 +550,7 @@ class Controller:
         )
         events = [json.loads(line) for line in result.stdout.splitlines() if line.strip().startswith("{")]
         if result.returncode or not events or events[-1]["kind"] == "error":
-            raise RuntimeError(
-                events[-1].get("message", "Studio-Aufgabe fehlgeschlagen") if events else "Worker fehlgeschlagen"
-            )
+            raise RuntimeError(events[-1].get("message", tr("task.failed")) if events else tr("worker.failed"))
         return dict(events[-1])
 
     def detect_course(self, url: str, language: str) -> dict[str, str]:
@@ -565,9 +571,9 @@ class Controller:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] != "completed":
-                raise ValueError("Nur fertige Hörkurse können umbenannt werden")
+                raise ValueError(tr("rename.onlyFinished"))
             if (job.get("delivery") or {}).get("state") == "transferring":
-                raise ValueError("Der Kurs wird gerade übertragen. Bitte danach umbenennen.")
+                raise ValueError(tr("rename.transferring"))
         payload: dict[str, Any] = {"title": title, "examCode": exam_code}
         if source_url:
             payload["sourceUrl"] = source_url
@@ -590,7 +596,7 @@ class Controller:
                 # The phone holds the old file; it replaces it (keeping progress) after a new send.
                 job["delivery"] = {**job["delivery"], "state": "outdated"}
             self._save(job)
-            self._log(f"Umbenannt: {job['title']}")
+            self._log(tr("log.renamed", title=job["title"]))
             return job.copy()
 
     def open_source(self, job_id: str, opener: Callable[[str], object] = webbrowser.open) -> str:
@@ -598,7 +604,7 @@ class Controller:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or not job.get("url"):
-                raise ValueError("Für diesen Kurs ist keine Original-Adresse gespeichert")
+                raise ValueError(tr("source.missing"))
             url = validate_source_url(str(job["url"]))
         opener(url)
         return url
@@ -607,10 +613,10 @@ class Controller:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] != "completed":
-                raise ValueError("Nur fertige Hörkurse können abgespielt werden")
+                raise ValueError(tr("play.onlyFinished"))
         path = self.jobs_root / job_id / "course.clpkg"
         if not path.is_file():
-            raise ValueError("Paketdatei fehlt")
+            raise ValueError(tr("package.missing"))
         return VerifiedPackage(path, signing_key(self.root).public_key())
 
     def preview_course(self, job_id: str) -> dict[str, Any]:
@@ -627,7 +633,7 @@ class Controller:
             if self._pairing:
                 self._pairing.close()
                 self._pairing = None
-                self._log("HTTPS-Freigabe gestoppt.")
+                self._log(tr("log.pairStopped"))
 
     def close(self) -> None:
         with self._lock:
@@ -687,6 +693,9 @@ class Bridge:
     def forget_phone(self) -> None:
         self._controller.forget_phone()
 
+    def set_ui_language(self, setting: str) -> dict[str, str]:
+        return self._controller.set_ui_language(setting)
+
     def cancel_build(self, job_id: str) -> None:
         self._controller.cancel(job_id)
 
@@ -717,16 +726,14 @@ class Bridge:
         )
         events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
         if result.returncode or not events or events[-1]["kind"] != "auth":
-            message = (
-                events[-1].get("message", "Copilot-Anmeldung fehlgeschlagen") if events else "Worker fehlgeschlagen"
-            )
+            message = events[-1].get("message", tr("auth.failed")) if events else tr("worker.failed")
             raise RuntimeError(message)
         return dict(events[-1])
 
     def login(self) -> None:
         executable = shutil.which("copilot")
         if executable is None:
-            raise RuntimeError("Copilot CLI fehlt. Bitte CLI installieren oder einen Token hinterlegen.")
+            raise RuntimeError(tr("copilot.missing"))
         subprocess.Popen(  # noqa: S603
             [executable, "login"],
             creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == "win32" else 0,
@@ -743,5 +750,5 @@ class Bridge:
 
     def open_library(self) -> None:
         if sys.platform != "win32":
-            raise RuntimeError("Explorer is available only on Windows")
+            raise RuntimeError(tr("explorer.windowsOnly"))
         os.startfile(self._controller.jobs_root)  # noqa: S606

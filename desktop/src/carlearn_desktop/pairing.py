@@ -18,6 +18,8 @@ import qrcode
 from carlearn_studio.server import StudioService, handler_for, tls_identity
 from carlearn_studio.state import signing_key
 
+from carlearn_desktop.i18n import tr
+
 
 def validate_host(host: str) -> str:
     address = ipaddress.IPv4Address(host)
@@ -28,7 +30,7 @@ def validate_host(host: str) -> str:
         or address.is_link_local
         or address.is_multicast
     ):
-        raise ValueError("Choose this PC's private Wi-Fi IPv4 address (for example 192.168.1.20)")
+        raise ValueError(tr("pair.host"))
     return str(address)
 
 
@@ -57,7 +59,7 @@ class PairingServer:
         self.host = host
         self._notify: PairingEvent = on_event or (lambda *args, **kwargs: None)
         if not 1024 <= port <= 65535:
-            raise ValueError("Port must be 1024-65535")
+            raise ValueError(tr("pair.port"))
         signing_key(root)
         cert, key, fingerprint = tls_identity(root, host)
         self._service = StudioService(root)

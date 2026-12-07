@@ -17,6 +17,7 @@ import {
     productionState,
     stageStatus,
 } from "./production";
+import { catalogs, setLanguage, type MessageKey } from "./i18n";
 
 const state: Snapshot = {
     jobs: [],
@@ -117,6 +118,7 @@ function installBridge(snapshot = state) {
         }),
         send_to_phone: vi.fn().mockResolvedValue({ phonePaired: true }),
         forget_phone: vi.fn().mockResolvedValue(undefined),
+        set_ui_language: vi.fn().mockResolvedValue(undefined),
     };
     window.pywebview = { api };
     return api;
@@ -203,7 +205,7 @@ describe("desktop actions", () => {
         const api = installBridge();
         render(<App />);
         await screen.findByText("Studio verbunden");
-        fireEvent.click(screen.getByRole("button", { name: /Copilot & Logs/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Einstellungen/ }));
         fireEvent.change(screen.getByLabelText("GitHub-Token"), {
             target: { value: "test-only-secret" },
         });
@@ -382,7 +384,7 @@ describe("background production and phone delivery", () => {
         for (const name of [
             /Bibliothek/,
             /Handy koppeln/,
-            /Copilot & Logs/,
+            /Einstellungen/,
             /Kurs erstellen/,
         ]) {
             fireEvent.click(screen.getByRole("button", { name }));
@@ -766,5 +768,63 @@ describe("delete", () => {
                 false,
             ),
         );
+    });
+});
+
+describe("languages", () => {
+    it("keeps German and English catalogs in sync, including placeholders", () => {
+        const placeholders = (text: string) =>
+            [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+        expect(Object.keys(catalogs.en).sort()).toEqual(
+            Object.keys(catalogs.de).sort(),
+        );
+        for (const key of Object.keys(catalogs.de) as MessageKey[]) {
+            expect(catalogs.en[key].trim(), key).not.toBe("");
+            expect(placeholders(catalogs.en[key]), key).toEqual(
+                placeholders(catalogs.de[key]),
+            );
+        }
+    });
+
+    it("renders in English and switches the language from settings", async () => {
+        const api = installBridge({
+            ...state,
+            ui: { setting: "en", language: "en", system: "de" },
+        });
+        try {
+            render(<App />);
+            await screen.findByText("Studio connected");
+            expect(document.documentElement.lang).toBe("en");
+            expect(screen.getByLabelText("Audio course language")).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+            const select = screen.getByLabelText("Display language");
+            expect(
+                screen.getByRole("option", {
+                    name: "Windows language (Deutsch)",
+                }),
+            ).toBeTruthy();
+            fireEvent.change(select, { target: { value: "de" } });
+            await waitFor(() =>
+                expect(api.set_ui_language).toHaveBeenCalledWith("de"),
+            );
+        } finally {
+            setLanguage("de");
+        }
+    });
+
+    it("formats chapter counters in the active language", () => {
+        const job = {
+            status: "running",
+            stage: "media",
+            completed: 0,
+            total: 8,
+        } as Job;
+        try {
+            setLanguage("en");
+            expect(chapterCounter(job)).toBe("Chapter 1 of 8");
+        } finally {
+            setLanguage("de");
+        }
+        expect(chapterCounter(job)).toBe("Kapitel 1 von 8");
     });
 });
