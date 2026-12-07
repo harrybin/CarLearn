@@ -52,7 +52,7 @@ class StudioWorker(
             ) {
                 "Studio-Signaturschlüssel geändert. Auftrag bitte erneut starten."
             }
-            setForeground(notification("Auftrag wird vorbereitet", null))
+            showStatus(notification("Auftrag wird vorbereitet", null))
             val graph = withContext(Dispatchers.IO) { CarLearnGraph.get(applicationContext) }
             if (source != null) {
                 report("Signiertes Lernpaket wird geprüft", null)
@@ -128,8 +128,29 @@ class StudioWorker(
         progress: Float?,
     ) {
         setProgress(workDataOf("message" to message, "progress" to (progress ?: -1f)))
-        setForeground(notification(message, progress))
+        showStatus(notification(message, progress))
     }
+
+    // Android 12+ forbids starting a foreground service while the app is in the background
+    // (e.g. on a WorkManager retry). The job must keep running, so fall back to a plain notification.
+    private suspend fun showStatus(info: ForegroundInfo) {
+        if (foregroundAllowed) {
+            try {
+                setForeground(info)
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IllegalStateException) {
+                foregroundAllowed = false
+            }
+        }
+        val manager = applicationContext.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT < 33 || manager.areNotificationsEnabled()) {
+            manager.notify(info.notificationId, info.notification)
+        }
+    }
+
+    private var foregroundAllowed = true
 
     private fun notification(
         message: String,
