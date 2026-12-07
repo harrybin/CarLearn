@@ -3,16 +3,18 @@ import json
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
 import httpx
+import psutil
 import pytest
 from carlearn_studio.pipeline import BuildResult, ProgressEvent
 
 from carlearn_desktop import credentials, worker
-from carlearn_desktop.controller import Bridge, Controller, validate_request
+from carlearn_desktop.controller import Bridge, Controller, terminate_worker, validate_request
 from carlearn_desktop.pairing import PairingServer, validate_host
 
 URL = "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/2-introduction-cloud-compute"
@@ -81,7 +83,7 @@ def test_worker_uses_vault_token_and_redacts_failure(
     monkeypatch.setattr("carlearn_studio.pipeline.build_package", fail)
     monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "")
     assert worker.run_worker(tmp_path) == 1
-    event = json.loads(capsys.readouterr().out)
+    event = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert event["kind"] == "error"
     assert secret not in event["message"]
     assert "other-secret" not in event["message"]
@@ -102,7 +104,8 @@ def test_worker_emits_chapter_progress_and_completed_metadata(
 
     monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
     assert worker.run_worker(tmp_path) == 0
-    progress, result = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    start, progress, result = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert start["stage"] == "start"
     assert (progress["completed"], progress["total"], progress["stage"]) == (1, 2, "media")
     assert (result["title"], result["chapterCount"]) == ("Cloud", 2)
 
@@ -168,6 +171,29 @@ def test_worker_exit_without_result_is_not_success(monkeypatch: pytest.MonkeyPat
     controller.start(URL, "en")
     controller._reader.join(timeout=3)
     assert controller.snapshot()["jobs"][0]["status"] == "failed"
+
+
+def test_shutdown_terminates_only_dedicated_worker_descendants() -> None:
+    child_script = "import time; time.sleep(60)"
+    parent_script = (
+        "import subprocess,sys,time; "
+        f"child=subprocess.Popen([sys.executable, '-c', {child_script!r}]); "
+        "print(child.pid, flush=True); time.sleep(60)"
+    )
+    process = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", parent_script], stdout=subprocess.PIPE, text=True
+    )
+    assert process.stdout is not None
+    try:
+        child_id = int(process.stdout.readline())
+        assert psutil.pid_exists(child_id)
+        terminate_worker(process)
+        assert process.wait(timeout=5) != 0
+        assert not psutil.pid_exists(child_id)
+    finally:
+        if process.poll() is None:
+            terminate_worker(process)
+        process.stdout.close()
 
 
 def test_finished_package_survives_restart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

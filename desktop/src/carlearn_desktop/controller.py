@@ -8,10 +8,12 @@ import subprocess
 import sys
 import threading
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import psutil
 from carlearn_studio.allowlist import is_allowed_url
 
 from carlearn_desktop import credentials
@@ -41,6 +43,28 @@ def validate_request(url: str, language: str) -> tuple[str, str]:
     if language not in {"de", "en"}:
         raise ValueError("Choose German or English")
     return url, language
+
+
+def terminate_worker(process: subprocess.Popen[str]) -> None:
+    """Include the Windows venv launcher child and any dedicated SDK child."""
+    try:
+        parent = psutil.Process(process.pid)
+        descendants = parent.children(recursive=True)
+    except psutil.NoSuchProcess:
+        return
+    for child in reversed(descendants):
+        try:
+            child.terminate()
+        except psutil.NoSuchProcess:
+            continue
+    with suppress(psutil.NoSuchProcess):
+        parent.terminate()
+    _, alive = psutil.wait_procs([*descendants, parent], timeout=5)
+    for child in alive:
+        try:
+            child.kill()
+        except psutil.NoSuchProcess:
+            continue
 
 
 class Controller:
@@ -169,9 +193,9 @@ class Controller:
                         case _:
                             raise ValueError("Unknown worker event")
                     self._save(job)
-        except (ValueError, KeyError, OSError) as error:
+        except (ValueError, TypeError, KeyError, OSError) as error:
             failure = safe_message(f"Worker-Protokollfehler: {error}")
-            process.terminate()
+            terminate_worker(process)
         finally:
             process.stdout.close()
             code = process.wait()
@@ -231,7 +255,7 @@ class Controller:
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                process.terminate()
+                terminate_worker(process)
                 process.wait(timeout=10)
         if reader:
             reader.join(timeout=12)

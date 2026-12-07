@@ -17,6 +17,7 @@ Invoke-Checked uv @(
     '--collect-all', 'webview', '--collect-all', 'copilot',
     '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
     '--collect-all', 'keyring', '--hidden-import', 'keyring.backends.Windows',
+    '--recursive-copy-metadata', 'carlearn-desktop',
     '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
     'src\carlearn_desktop\app.py'
 )

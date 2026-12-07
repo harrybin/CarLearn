@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 
@@ -21,7 +22,7 @@ def main() -> None:
 
     from carlearn_desktop.controller import Bridge, Controller
 
-    page = Path(__file__).parent / "web" / "index.html"
+    page = Path(str(files("carlearn_desktop").joinpath("web", "index.html")))
     if not page.is_file():
         raise RuntimeError("UI fehlt. Bitte in desktop zuerst npm ci und npm run build ausführen.")
     if args.smoke:
@@ -43,23 +44,44 @@ def main() -> None:
             )
         )
         return
-    controller = Controller()
-    window = webview.create_window(
-        "CarLearn Studio",
-        str(page),
-        js_api=Bridge(controller),
-        width=1280,
-        height=900,
-        min_size=(960, 720),
-        background_color="#0C0E16",
-    )
-    if window is None:
-        raise RuntimeError("WebView2 window could not be created")
-    window.events.closed += controller.close
+    from filelock import FileLock, Timeout
+
+    from carlearn_desktop.controller import desktop_home
+
+    root = desktop_home()
+    root.mkdir(parents=True, exist_ok=True)
+    instance = FileLock(root / "desktop.lock", timeout=0)
+    controller: Controller | None = None
     try:
+        instance.acquire()
+        controller = Controller(root)
+        window = webview.create_window(
+            "CarLearn Studio",
+            str(page),
+            js_api=Bridge(controller),
+            width=1280,
+            height=900,
+            min_size=(960, 720),
+            background_color="#0C0E16",
+        )
+        if window is None:
+            raise RuntimeError("WebView2 window could not be created")
+        window.events.closed += controller.close
         webview.start(gui="edgechromium", debug=False, private_mode=True)
+    except Exception as error:
+        from carlearn_desktop.worker import safe_message
+
+        message = "CarLearn Studio läuft bereits." if isinstance(error, Timeout) else safe_message(str(error))
+        if sys.platform == "win32":
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, "CarLearn Studio - Startfehler", 0x10)
+        else:
+            raise
     finally:
-        controller.close()
+        if controller:
+            controller.close()
+        instance.release()
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ dependencies = [
     "carlearn-studio",
     "pywebview>=6.1,<7",
     "keyring>=25.6,<26",
+    "psutil>=7,<9",
 ]
 
 [project.scripts]
@@ -16,7 +17,7 @@ carlearn-desktop = "carlearn_desktop.app:main"
 carlearn-studio = { path = "../studio", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13", "pyinstaller>=6.17", "types-qrcode"]
+dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13", "pyinstaller>=6.17", "types-qrcode", "types-psutil"]
 
 [build-system]
 requires = ["hatchling>=1.25"]

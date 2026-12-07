@@ -31,6 +31,7 @@ jobs:
       - run: uv run ruff format --check src tests
       - run: uv run mypy
       - run: npm run lint
+      - run: npm run format:check
       - run: uv run pytest
       - run: npm test
       - run: .\build.ps1

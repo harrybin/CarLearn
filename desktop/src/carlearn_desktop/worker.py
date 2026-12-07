@@ -59,6 +59,16 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
             if directory is None:
                 raise ValueError("Build directory required")
             request = json.loads((directory / "request.json").read_text(encoding="utf-8"))
+            emit(
+                {
+                    "kind": "progress",
+                    "stage": "start",
+                    "progress": 0,
+                    "completed": 0,
+                    "total": 0,
+                    "message": "Studio-Bibliotheken werden geladen …",
+                }
+            )
             threading.Thread(target=listen, daemon=True).start()
 
             def progress(event: ProgressEvent) -> None:
