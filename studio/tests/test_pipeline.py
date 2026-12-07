@@ -4,6 +4,7 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -35,12 +36,16 @@ class FakeClient:
 
 class FakeAI:
     calls = 0
+    instructions: ClassVar[list[str]] = []
 
     def __init__(self, client: object, *, model: str = "auto") -> None:
         pass
 
-    async def generate(self, unit: UnitSource, language: str, skills: str, prefix: str) -> ChapterDraft:
+    async def generate(
+        self, unit: UnitSource, language: str, skills: str, prefix: str, instructions: str = ""
+    ) -> ChapterDraft:
         type(self).calls += 1
+        type(self).instructions.append(instructions)
         return ChapterDraft.model_validate(
             {
                 "title": unit.title,
@@ -78,6 +83,8 @@ def fake_media(
     cancel: threading.Event | None,
     exam_code: str | None = None,
     official_title: str | None = None,
+    original_url: str | None = None,
+    authoring_notes: str = "",
 ) -> Path:
     return package_media(
         source_url,
@@ -91,6 +98,8 @@ def fake_media(
         cancel=cancel,
         exam_code=exam_code,
         official_title=official_title,
+        original_url=original_url,
+        authoring_notes=authoring_notes,
     )
 
 
@@ -189,6 +198,41 @@ def test_public_api_produces_signed_package_and_reuses_validated_drafts(
     cached = build_package(URL, "de", tmp_path / "output")
     assert cached.chapter_count == result.chapter_count
     assert FakeAI.calls == 1
+
+
+def test_original_url_and_authoring_notes_are_kept_and_key_the_draft_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    monkeypatch.setattr(FakeAI, "calls", 0)
+    monkeypatch.setattr(FakeAI, "instructions", [])
+    entered = URL + "?practice-assessment-type=certification#certification-prepare-for-the-exam"
+    plain = build_package(entered, "de", tmp_path / "plain")
+    manifest = read_manifest(plain.package_path)
+    assert manifest["originalUrl"] == entered
+    assert plain.original_url == entered
+    assert "authoringNotes" not in manifest
+    noted = build_package(entered, "de", tmp_path / "noted", instructions="  Fokus auf Prüfungsfragen  ")
+    assert read_manifest(noted.package_path)["authoringNotes"] == "Fokus auf Prüfungsfragen"
+    assert noted.authoring_notes == "Fokus auf Prüfungsfragen"
+    build_package(entered, "de", tmp_path / "again", instructions="Fokus auf Prüfungsfragen")
+    build_package(entered, "de", tmp_path / "changed", instructions="Kurze Kapitel")
+    build_package(entered, "de", tmp_path / "none", instructions="   ")
+    assert FakeAI.instructions == ["", "Fokus auf Prüfungsfragen", "Kurze Kapitel"]
+
+
+@pytest.mark.parametrize(
+    ("notes", "message"),
+    [("x" * 2001, "2000"), ("<<<SOURCE_UNIT", "delimiters"), ("<script>alert(1)</script>", "markup")],
+)
+def test_unsafe_authoring_notes_fail_before_crawling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, notes: str, message: str
+) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    monkeypatch.setattr(FakeAI, "calls", 0)
+    with pytest.raises(ValueError, match=message):
+        build_package(URL, "de", tmp_path / "out", instructions=notes)
+    assert FakeAI.calls == 0
 
 
 def test_cancelled_build_never_generates_package(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

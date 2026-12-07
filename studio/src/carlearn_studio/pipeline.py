@@ -41,6 +41,8 @@ class BuildResult:
     chapter_count: int
     exam_code: str | None = None
     official_title: str = ""
+    original_url: str = ""
+    authoring_notes: str = ""
 
 
 def display_title(title: str, exam_code: str | None) -> str:
@@ -70,8 +72,12 @@ def build_package(
     ui_language: str | None = None,
     title: str | None = None,
     exam_code: str | None = None,
+    instructions: str | None = None,
 ) -> BuildResult:
-    """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code."""
+    """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code.
+
+    `instructions` are optional authoring notes (max. 2000 characters) passed to the model as user guidance.
+    """
     from carlearn_studio.builder import run_build
 
     return run_build(
@@ -84,6 +90,7 @@ def build_package(
         ui_language=ui_language,
         title=title,
         exam_code=exam_code,
+        instructions=instructions,
     )
 
 

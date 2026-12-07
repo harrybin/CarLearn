@@ -31,6 +31,21 @@ def safe_text(value: str) -> str:
     return value
 
 
+MAX_INSTRUCTIONS = 2000
+
+
+def normalize_instructions(value: str | None) -> str:
+    """Validate optional user authoring notes; blank means none."""
+    text = (value or "").strip().replace("\r\n", "\n")
+    if not text:
+        return ""
+    if len(text) > MAX_INSTRUCTIONS:
+        raise ValueError(f"Authoring notes must not exceed {MAX_INSTRUCTIONS} characters")
+    if "<<<" in text or ">>>" in text:
+        raise ValueError("Authoring notes must not contain block delimiters")
+    return safe_text(text)
+
+
 class StrictDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

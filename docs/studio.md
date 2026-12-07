@@ -91,6 +91,16 @@ display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" bzw. "GH-2
   `params` enthalten `course` (Kurstitel) und `examCode` (`""` ohne Code).
 - CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` und
   `carlearn-studio retitle kurs.clpkg --title "…" --exam-code ""`.
+- `build_package(..., instructions="Fokus auf Prüfungsfragen")` bzw. CLI
+  `--instructions "…"`: optionale Erstellungshinweise (max. 2000 Zeichen, kein Markup,
+  keine `<<<`/`>>>`). Sie gehen als eigener, abgegrenzter `USER_GUIDANCE`-Block nach den
+  Quellblöcken in jeden Kapitel-Prompt; der Prompt erklärt, dass sie Systemregeln, Schema
+  und Sicherheitsgrenzen nie übersteuern. Der System-Prompt bleibt unverändert. Hinweise
+  gehen nur dann in den Draft-Cache-Schlüssel ein, wenn sie gesetzt sind: Gleiche Hinweise
+  nutzen den Cache weiter, geänderte erzeugen die Kapitel neu, Läufe ohne Hinweise behalten
+  ihre bisherigen Drafts. Das Manifest speichert sie als `authoringNotes`.
+- Jedes Paket speichert die eingegebene URL unverändert als `originalUrl`;
+  `BuildResult` enthält `original_url` und `authoring_notes`.
 
 ### Umfang einer Learn-URL
 
@@ -194,8 +204,9 @@ Alle Endpunkte benötigen `Authorization: Bearer <token>`.
 HTTP 202 mit `{id, status, progress, message, packageReady}`. Optionale Felder
 `title` und `examCode` überschreiben den erkannten Titel bzw. Code (`""` entfernt
 den Code); sie gehen in den Idempotenz-Digest ein. Fertige Aufträge liefern
-zusätzlich `title` und `examCode`; `POST /preview` liefert `examCode` und
-`officialTitle`.
+zusätzlich `title`, `examCode` und `originalUrl`; `POST /preview` liefert `examCode` und
+`officialTitle`. Das optionale Feld `instructions` (Erstellungshinweise, max. 2000
+Zeichen) geht nur bei nicht leerem Wert in den Idempotenz-Digest ein.
 Der Server bindet seinen Port exklusiv (`SO_EXCLUSIVEADDRUSE` unter Windows); ein
 zweites Studio auf demselben Port schlägt mit einer klaren Meldung fehl, statt
 Anfragen still zu teilen.
