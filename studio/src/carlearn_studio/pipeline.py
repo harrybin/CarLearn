@@ -94,8 +94,13 @@ def build_package(
     )
 
 
-def retitle_package(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
-    """Rename a finished package in place and re-sign it with this Studio's key; audio stays untouched."""
+def retitle_package(
+    path: Path, *, title: str | None = None, exam_code: str | None = None, source_url: str | None = None
+) -> BuildResult:
+    """Rename a finished package in place and re-sign it with this Studio's key; audio stays untouched.
+
+    `source_url` (https, <= 2048 chars) replaces the manifest `originalUrl`; "" removes it.
+    """
     from carlearn_studio.builder import retitle
 
-    return retitle(path, title=title, exam_code=exam_code)
+    return retitle(path, title=title, exam_code=exam_code, source_url=source_url)

@@ -91,6 +91,7 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             }
     }
     var showHermes by rememberSaveable { mutableStateOf(false) }
+    var hermesUrl by rememberSaveable { mutableStateOf("") }
     val hermes = remember(g) { (context.applicationContext as CarLearnApplication).hermes(g) }
     val hermesState by hermes.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -105,7 +106,7 @@ private fun CarLearnRoot(studio: StudioViewModel) {
 
     if (showHermes) {
         BackHandler { showHermes = false }
-        HermesScreen(state = hermesState, actions = hermes, onBack = { showHermes = false })
+        HermesScreen(state = hermesState, actions = hermes, onBack = { showHermes = false }, initialUrl = hermesUrl)
     } else if (showStudio) {
         BackHandler { showStudio = false }
         StudioScreen(
@@ -130,6 +131,12 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             onCancel = studio::cancel,
             onRetry = studio::retry,
             onBack = { showStudio = false },
+            onDelegateHermes = {
+                hermesUrl = studioState.url.trim()
+                showStudio = false
+                showHermes = true
+                if (hermesState.connected) hermes.refresh()
+            },
         )
     } else if (showPlayer) {
         BackHandler { showPlayer = false }
@@ -167,9 +174,18 @@ private fun CarLearnRoot(studio: StudioViewModel) {
             },
             message = libraryMessage,
             onHermes = {
+                hermesUrl = ""
                 showHermes = true
                 if (hermesState.connected) hermes.refresh()
             },
+            onOpenFile = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/vnd.carlearn.package")) },
+            pcStatus = studioState.pairedHost?.let { "Gekoppelt mit $it" } ?: "Nicht gekoppelt – QR-Code im Studio scannen",
+            hermesStatus =
+                if (hermesState.connected) {
+                    "Verbunden mit ${hermesState.baseUrl?.removePrefix("https://")?.removeSuffix("/")}"
+                } else {
+                    "Nicht verbunden – Adresse und Zugang eingeben"
+                },
         )
     }
 }

@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -66,8 +68,34 @@ fun LibraryScreen(
     onDelete: (courseId: String) -> Unit = {},
     message: String? = null,
     onHermes: (() -> Unit)? = null,
+    onOpenFile: (() -> Unit)? = null,
+    pcStatus: String = "Nicht gekoppelt – QR-Code im Studio scannen",
+    hermesStatus: String = "Nicht verbunden",
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosingTarget by rememberSaveable { mutableStateOf(false) }
+    if (choosingTarget) {
+        CreateCourseDialog(
+            pcStatus = pcStatus,
+            hermesStatus = hermesStatus.takeIf { onHermes != null },
+            onPc = {
+                choosingTarget = false
+                onImport()
+            },
+            onHermes = {
+                choosingTarget = false
+                onHermes?.invoke()
+            },
+            onOpenFile =
+                onOpenFile?.let { open ->
+                    {
+                        choosingTarget = false
+                        open()
+                    }
+                },
+            onDismiss = { choosingTarget = false },
+        )
+    }
     pendingDelete?.let { id ->
         val title = courses.firstOrNull { it.id == id }?.manifest?.title ?: id
         AlertDialog(
@@ -106,9 +134,10 @@ fun LibraryScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onImport,
-                icon = { Icon(Icons.Filled.FileOpen, null) },
-                text = { Text("Studio & Import") },
+                onClick = { choosingTarget = true },
+                icon = { Icon(Icons.Filled.Add, null) },
+                text = { Text("Kurs erstellen") },
+                modifier = Modifier.testTag("createCourse"),
             )
         },
     ) { padding ->
@@ -139,6 +168,65 @@ fun LibraryScreen(
                 CourseCard(course, listening, resolveImage(course.id, course.coverArtwork()), { pendingDelete = course.id }) { chapterId ->
                     onPlay(course.id, chapterId)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreateCourseDialog(
+    pcStatus: String,
+    hermesStatus: String?,
+    onPc: () -> Unit,
+    onHermes: () -> Unit,
+    onOpenFile: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wo soll der Kurs entstehen?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TargetCard(Icons.Filled.Computer, "PC (CarLearn Studio)", pcStatus, "target-pc", onPc)
+                if (hermesStatus != null) {
+                    TargetCard(Icons.Filled.CloudDownload, "Hermes (NAS)", hermesStatus, "target-hermes", onHermes)
+                }
+                if (onOpenFile != null) {
+                    TargetCard(
+                        Icons.Filled.FileOpen,
+                        "Datei öffnen …",
+                        "Vorhandenes .clpkg-Lernpaket importieren",
+                        "target-file",
+                        onOpenFile,
+                    )
+                }
+                Text(
+                    "Beide Ziele bleiben gespeichert; ein Wechsel löscht die andere Kopplung nicht.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun TargetCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    status: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

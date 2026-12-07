@@ -174,6 +174,20 @@ def test_retitle_rewrites_and_resigns_without_rebuilding(monkeypatch: pytest.Mon
     assert "examCode" not in read_manifest(cleared.package_path)
 
 
+def test_retitle_sets_validates_and_removes_original_url(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
+    package = build_package(URL, "de", tmp_path / "out").package_path
+    link = "https://example.org/kurs?x=1"
+    retitle_package(package, source_url=f"  {link} ")
+    assert read_manifest(package)["originalUrl"] == link
+    for bad in ("http://example.org/", "javascript:alert(1)", "https://example.org/a b", "https://x.org/" + "a" * 2048):
+        with pytest.raises(ValueError, match="Original URL"):
+            retitle_package(package, source_url=bad)
+    assert read_manifest(package)["originalUrl"] == link
+    retitle_package(package, source_url="")
+    assert "originalUrl" not in read_manifest(package)
+
+
 def test_retitle_rejects_foreign_packages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
     package = build_package(URL, "de", tmp_path / "out").package_path

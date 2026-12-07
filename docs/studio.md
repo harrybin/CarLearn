@@ -88,13 +88,14 @@ display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" bzw. "GH-2
   oder Modul-/Unit-Seiten liefern `exam_code=None`.
 - `build_package(..., title=None, exam_code=None)`: `None` übernimmt den erkannten
   Wert, `exam_code=""` lässt den Code weg. Ungültige Werte schlagen vor dem Crawl fehl.
-- `retitle_package(path, *, title=None, exam_code=None)` ändert ein fertiges Paket
+- `retitle_package(path, *, title=None, exam_code=None, source_url=None)` ändert ein fertiges Paket
+  (`source_url`: nur https, ≤ 2048 Zeichen, setzt `originalUrl`; `""` entfernt sie)
   ohne neue Produktion: Signaturprüfung mit dem lokalen Studio-Schlüssel (fremde Pakete
   werden abgelehnt), Cover neu rendern, Manifest neu hashen und signieren, atomar ersetzen.
 - `BuildResult` enthält zusätzlich `exam_code` und `official_title`; Fortschritts-
   `params` enthalten `course` (Kurstitel) und `examCode` (`""` ohne Code).
 - CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` und
-  `carlearn-studio retitle kurs.clpkg --title "…" --exam-code ""`.
+  `carlearn-studio retitle kurs.clpkg --title "…" --exam-code "" --source-url "https://…"`.
 - `build_package(..., instructions="Fokus auf Prüfungsfragen")` bzw. CLI
   `--instructions "…"`: optionale Erstellungshinweise (max. 2000 Zeichen, kein Markup,
   keine `<<<`/`>>>`). Sie gehen als eigener, abgegrenzter `USER_GUIDANCE`-Block nach den

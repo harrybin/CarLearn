@@ -50,6 +50,7 @@ fun HermesScreen(
     state: HermesUiState,
     actions: HermesController,
     onBack: () -> Unit,
+    initialUrl: String = "",
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -78,7 +79,7 @@ fun HermesScreen(
                         onDisconnect = actions::disconnect,
                     )
                 }
-                item { NewPackageCard(enabled = !state.busy, onCreate = actions::createPackage) }
+                item { NewPackageCard(enabled = !state.busy, initialUrl = initialUrl, onCreate = actions::createPackage) }
                 state.activeJob?.let { job -> item { JobCard(job, onCancel = actions::cancelJob) } }
                 item { Text("Lernpakete auf Hermes", style = MaterialTheme.typography.titleMedium) }
                 if (state.packages.isEmpty()) item { Text("Noch keine Pakete. Schick Hermes eine Microsoft-Learn-URL.") }
@@ -165,9 +166,10 @@ private fun ConnectionCard(
 @Composable
 private fun NewPackageCard(
     enabled: Boolean,
+    initialUrl: String,
     onCreate: (String, String?, String?) -> Unit,
 ) {
-    var url by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var notes by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val detected = HermesLanguages.detect(url)

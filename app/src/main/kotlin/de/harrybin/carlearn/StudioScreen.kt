@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ fun StudioScreen(
     onCancel: (UUID) -> Unit,
     onRetry: (StudioWork) -> Unit,
     onBack: () -> Unit,
+    onDelegateHermes: (() -> Unit)? = null,
 ) {
     Scaffold { padding ->
         Column(
@@ -56,7 +58,12 @@ fun StudioScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             TextButton(onClick = onBack) { Text("Zur Bibliothek") }
-            Text("Lernpaket hinzufügen", style = MaterialTheme.typography.headlineMedium)
+            Text("Kurs am PC erstellen", style = MaterialTheme.typography.headlineMedium)
+            if (onDelegateHermes != null) {
+                OutlinedButton(onClick = onDelegateHermes, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Stattdessen an Hermes (NAS) delegieren")
+                }
+            }
             Text(
                 "CarLearn Studio auf dem PC im selben WLAN starten und den angezeigten QR-Code direkt hier scannen. " +
                     "Eine separate Scanner-App ist nicht nötig.",

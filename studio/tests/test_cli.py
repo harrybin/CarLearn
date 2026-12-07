@@ -92,7 +92,8 @@ def test_build_and_retitle_pass_identity_overrides(
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
-    def retitle(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
+    def retitle(path: Path, *, title: str | None = None, exam_code: str | None = None, **kwargs: object) -> BuildResult:
+        seen.update(kwargs)
         return BuildResult(path, "b" * 64, title or "Alt", "de-DE", 1000, 1, exam_code=exam_code or None)
 
     monkeypatch.setattr("carlearn_studio.cli.build_package", build)
@@ -103,3 +104,5 @@ def test_build_and_retitle_pass_identity_overrides(
     assert main(["retitle", str(output)]) == EXIT_USAGE
     assert main(["retitle", str(output), "--title", "Neu", "--exam-code", "AB-730"]) == 0
     assert "AB-730 · Neu" in capsys.readouterr().out
+    assert main(["retitle", str(output), "--source-url", "https://example.org/k"]) == 0
+    assert seen["source_url"] == "https://example.org/k"

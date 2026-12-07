@@ -58,8 +58,10 @@ def _result(path: Path) -> BuildResult:
     )
 
 
-def retitle(path: Path, *, title: str | None = None, exam_code: str | None = None) -> BuildResult:
-    retitle_signed(path, signing_key(state_directory()), title=title, exam_code=exam_code)
+def retitle(
+    path: Path, *, title: str | None = None, exam_code: str | None = None, source_url: str | None = None
+) -> BuildResult:
+    retitle_signed(path, signing_key(state_directory()), title=title, exam_code=exam_code, source_url=source_url)
     return _result(path)
 
 

@@ -45,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     retitle.add_argument("package", help="path to a .clpkg built by this Studio")
     retitle.add_argument("--title", help="new course title")
     retitle.add_argument("--exam-code", help='new exam code such as GH-200 ("" removes it)')
+    retitle.add_argument("--source-url", help='original https URL stored as originalUrl ("" removes it)')
 
     server = sub.add_parser("serve", help="Serve the pairing/job API for the phone app on the local network")
     server.add_argument("--host", default="127.0.0.1", help="specific private LAN IPv4 address")
@@ -110,11 +111,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "selfcheck":
         return selfcheck()
     if args.command == "retitle":
-        if args.title is None and args.exam_code is None:
-            print("error: specify --title and/or --exam-code", file=sys.stderr)
+        if args.title is None and args.exam_code is None and args.source_url is None:
+            print("error: specify --title, --exam-code and/or --source-url", file=sys.stderr)
             return EXIT_USAGE
         try:
-            result = retitle_package(Path(args.package).resolve(), title=args.title, exam_code=args.exam_code)
+            result = retitle_package(
+                Path(args.package).resolve(), title=args.title, exam_code=args.exam_code, source_url=args.source_url
+            )
         except (ValueError, RuntimeError, OSError) as error:
             print(f"error: {error}", file=sys.stderr)
             return EXIT_FAILURE
