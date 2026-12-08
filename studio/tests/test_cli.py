@@ -50,6 +50,7 @@ def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path:
     def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
         assert url == AB730
         assert language == "de"
+        assert kwargs["chapter_parallelism"] == 2
         path = out_dir / "course.clpkg"
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
@@ -58,6 +59,20 @@ def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path:
     output = tmp_path / "test.clpkg"
     assert main(["build", AB730, "-o", str(output)]) == 0
     assert output.read_bytes() == b"package"
+
+
+def test_cli_passes_selected_parallelism(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
+        assert kwargs["chapter_parallelism"] == 5
+        path = out_dir / "course.clpkg"
+        path.write_bytes(b"package")
+        return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
+
+    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    assert main(["build", AB730, "--chapter-parallelism", "5", "-o", str(tmp_path / "test.clpkg")]) == 0
+    with pytest.raises(SystemExit) as exc:
+        main(["build", AB730, "--chapter-parallelism", "6"])
+    assert exc.value.code == EXIT_USAGE
 
 
 def test_serve_uses_local_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:

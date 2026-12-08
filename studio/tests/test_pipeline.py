@@ -1,3 +1,4 @@
+import asyncio
 import json
 import threading
 import zipfile
@@ -5,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -86,6 +88,7 @@ def fake_media(
     official_title: str | None = None,
     original_url: str | None = None,
     authoring_notes: str = "",
+    chapter_parallelism: int = 2,
 ) -> Path:
     return package_media(
         source_url,
@@ -93,7 +96,7 @@ def fake_media(
         drafts,
         output,
         key,
-        voice=FakeVoice(),
+        model_cache=model_cache,
         language=language,
         progress=progress,
         cancel=cancel,
@@ -102,6 +105,7 @@ def fake_media(
         official_title=official_title,
         original_url=original_url,
         authoring_notes=authoring_notes,
+        chapter_parallelism=chapter_parallelism,
     )
 
 
@@ -113,6 +117,7 @@ def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: Cours
         source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
     monkeypatch.setattr("carlearn_studio.builder.LearnCrawler.crawl", lambda self, url: source)
     monkeypatch.setattr("carlearn_studio.builder.package_media", fake_media)
+    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: FakeVoice())
 
 
 def read_manifest(path: Path) -> dict[str, object]:
@@ -265,6 +270,101 @@ def test_missing_authentication_is_reported_exactly(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(FakeClient, "authenticated", False)
     with pytest.raises(RuntimeError, match="Copilot authentication failed: Not logged in"):
         build_package(URL, "de", tmp_path / "output")
+
+
+@pytest.mark.parametrize("parallelism", [2, 3, 4, 5])
+def test_parallel_drafts_are_bounded_isolated_and_ordered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parallelism: int
+) -> None:
+    source = CourseSource(URL, "Kurs", "", [UnitSource(URL + str(i), f"Kapitel {i}", f"Inhalt {i}") for i in range(7)])
+    install_fakes(monkeypatch, tmp_path, source)
+    media = Mock(wraps=fake_media)
+    monkeypatch.setattr("carlearn_studio.builder.package_media", media)
+    active = peak = 0
+    finished: list[str] = []
+    instances: list[FakeAI] = []
+
+    class ConcurrentAI(FakeAI):
+        async def generate(
+            self, unit: UnitSource, language: str, skills: str, prefix: str, instructions: str = ""
+        ) -> ChapterDraft:
+            nonlocal active, peak
+            instances.append(self)
+            active += 1
+            peak = max(peak, active)
+            try:
+                # First wave must overlap, then deliberately complete chapter 2 before chapter 1.
+                async with asyncio.timeout(3):
+                    while len(instances) < parallelism or (prefix == "c1" and "c2" not in finished):
+                        await asyncio.sleep(0)
+                draft = await super().generate(unit, language, skills, prefix, instructions)
+                finished.append(prefix)
+                return draft
+            finally:
+                active -= 1
+
+    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", ConcurrentAI)
+    events: list[ProgressEvent] = []
+    result = build_package(URL, "de", tmp_path / "out", chapter_parallelism=parallelism, progress=events.append)
+    assert media.call_args.kwargs["chapter_parallelism"] == parallelism
+    assert peak == parallelism
+    assert active == 0
+    assert len({id(instance) for instance in instances}) == 7
+    assert finished.index("c2") < finished.index("c1")
+    manifest = read_manifest(result.package_path)
+    chapters = manifest["chapters"]
+    assert isinstance(chapters, list)
+    assert [item["title"] for item in chapters] == [unit.title for unit in source.units]
+    for stage in ("structure", "media"):
+        counts = [event.completed for event in events if event.stage == stage]
+        assert counts == sorted(counts)
+        assert counts[-1] == 7
+    assert all(
+        event.params["title"] == "" for event in events if event.stage == "media" and event.completed not in (0, 7)
+    )
+    # The concurrency limit is execution policy, not content: neither draft nor audio cache is invalidated.
+    build_package(URL, "de", tmp_path / "again", chapter_parallelism=5 if parallelism == 2 else 2)
+    assert len(instances) == 7
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_active_ai_requests_are_drained_on_cancel_or_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: bool
+) -> None:
+    source = CourseSource(URL, "Kurs", "", [UnitSource(URL + str(i), f"Kapitel {i}", str(i)) for i in range(2)])
+    install_fakes(monkeypatch, tmp_path, source)
+    stop = threading.Event()
+    active: set[str] = set()
+    drained: set[str] = set()
+
+    class WaitingAI(FakeAI):
+        async def generate(
+            self, unit: UnitSource, language: str, skills: str, prefix: str, instructions: str = ""
+        ) -> ChapterDraft:
+            active.add(prefix)
+            try:
+                if prefix == "c2":
+                    if failure:
+                        raise ValueError("Chapter generation failed")
+                    stop.set()
+                await asyncio.Event().wait()
+                raise AssertionError("Unreachable")
+            finally:
+                drained.add(prefix)
+
+    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", WaitingAI)
+    with pytest.raises(ValueError if failure else RuntimeError, match="failed" if failure else "cancelled"):
+        build_package(URL, "de", tmp_path / "out", cancel=stop)
+    assert active == drained == {"c1", "c2"}
+    assert not (tmp_path / "out" / "course.clpkg").exists()
+    assert not list((tmp_path / "state" / "drafts").glob("*.tmp"))
+
+
+@pytest.mark.parametrize("value", [1, 6, 0, True, 2.5, "3"])
+def test_parallelism_rejected_before_io(tmp_path: Path, value: int) -> None:
+    with pytest.raises(ValueError, match="between 2 and 5"):
+        build_package(URL, "de", tmp_path / "out", chapter_parallelism=value)
+    assert not (tmp_path / "out").exists()
 
 
 STAGES = ["crawl", "structure", "structure", "structure", "media", "media", "completed"]

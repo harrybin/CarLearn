@@ -97,6 +97,16 @@ form, German or English) is independent of the UI language.
 
 ## Creating and resuming a course
 
+Choose **"Parallel chapters"** in the creation form: **2–5**, default **2**.
+The limit applies to both AI chapter writing and local audio/visual generation,
+with a separate speech engine per media worker. More parallel chapters need
+more RAM and CPU; the speedup depends on the PC and Copilot throughput.
+The choice is saved with the job and reused by **"Resume production"**, including
+after restarting Studio (older jobs use 2). The finished course always retains
+the original chapter order. Progress counts completed chapters, which may finish
+out of order. Failure or cancellation stops remaining work without publishing a
+partial package; finished drafts/audio remain cached.
+
 1. Under **"Create course"**, enter an HTTPS URL from `learn.microsoft.com`:
    a certification, learning path, module or single unit.
 2. Choose **Deutsch** or **English** as the **"Audio course language"**. When

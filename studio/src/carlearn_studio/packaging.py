@@ -12,6 +12,8 @@ import threading
 import uuid
 import zipfile
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -94,6 +96,19 @@ def _json(value: object) -> bytes:
 
 
 EXAM_CODE_PATTERN = re.compile(r"[A-Z]{2,5}-\d{2,4}")
+
+
+@dataclass
+class _ChapterMedia:
+    files: dict[str, bytes]
+    chapter: dict[str, Any]
+    visuals: list[dict[str, Any]]
+    cues: list[dict[str, str | int]]
+
+
+class _WorkerVoice(threading.local):
+    def __init__(self) -> None:
+        self.voice: Voice | None = None
 
 
 def validate_identity(title: str, exam_code: str | None, official_title: str | None = None) -> None:
@@ -207,11 +222,14 @@ def build_package(
     official_title: str | None = None,
     original_url: str | None = None,
     authoring_notes: str = "",
+    chapter_parallelism: int = 1,
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
     IDs from individual chapter drafts are namespaced by chapter index so the
     language model may safely reuse its local segment/node/visual identifiers.
+    The low-level default stays sequential for injected voices; the public
+    pipeline supplies 2-5 workers, each loading its own engine from model_cache.
     """
     if not is_allowed_url(source_url):
         raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
@@ -228,17 +246,32 @@ def build_package(
         if not is_allowed_url(unit_url):
             raise ValueError("Unit source must be a Microsoft Learn HTTPS URL")
         validated.append((unit_url, ChapterDraft.model_validate(draft.model_dump())))
-    if voice is None:
-        if model_cache is None:
-            raise ValueError("A model_cache directory or an injected voice is required")
-        voice = load_voice(model_cache, language)
-    files: dict[str, bytes] = {}
-    manifest_chapters: list[dict[str, Any]] = []
-    manifest_visuals: list[dict[str, Any]] = []
-    cues: dict[str, list[dict[str, str | int]]] = {}
-    for index, (unit_url, draft) in enumerate(validated, start=1):
-        if cancel is not None and cancel.is_set():
+    if type(chapter_parallelism) is not int or not 1 <= chapter_parallelism <= 5:
+        raise ValueError("Chapter parallelism must be an integer between 1 and 5")
+    if voice is not None and chapter_parallelism > 1:
+        raise ValueError("Parallel media requires worker-owned voices, not an injected shared voice")
+    if voice is None and model_cache is None:
+        raise ValueError("A model_cache directory or an injected voice is required")
+    stop = threading.Event()
+    worker = _WorkerVoice()
+
+    def check_cancelled() -> None:
+        if stop.is_set() or (cancel is not None and cancel.is_set()):
             raise InterruptedError("Package generation cancelled")
+
+    def create_media(index: int, unit_url: str, draft: ChapterDraft) -> _ChapterMedia:
+        check_cancelled()
+        if worker.voice is None:
+            if voice is not None:
+                worker.voice = voice
+            elif model_cache is not None:
+                worker.voice = load_voice(model_cache, language)
+            else:
+                raise ValueError("A model_cache directory or an injected voice is required")
+        check_cancelled()
+        chapter_voice = worker.voice
+        files: dict[str, bytes] = {}
+        visuals: list[dict[str, Any]] = []
         chapter_id = f"c{index}"
         # Sequential IDs avoid overflowing the manifest's 64-character limit.
         segment_ids = {segment.segmentId: f"{chapter_id}-s{i}" for i, segment in enumerate(draft.segments, start=1)}
@@ -250,31 +283,28 @@ def build_package(
             visual["segmentIds"] = [segment_ids[identifier] for identifier in visual["segmentIds"]]
         chapter = ChapterDraft.model_validate(data)
         if audio_cache is None:
-            audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
+            audio = synthesize_chapter(chapter_voice, chapter, language=language, cancel=stop)
         else:
-            audio = cached_synthesize_chapter(voice, chapter, audio_cache, language=language, cancel=cancel)
+            audio = cached_synthesize_chapter(chapter_voice, chapter, audio_cache, language=language, cancel=stop)
         audio_path = f"chapters/{chapter_id}.mp3"
         files[audio_path] = audio.mp3
-        manifest_chapters.append(
-            {
-                "id": chapter_id,
-                "title": chapter.title,
-                "audio": audio_path,
-                "durationMs": audio.duration_ms,
-                "segments": [segment.as_manifest() for segment in audio.segments],
-                "keyTakeaways": chapter.keyTakeaways,
-            }
-        )
+        manifest_chapter = {
+            "id": chapter_id,
+            "title": chapter.title,
+            "audio": audio_path,
+            "durationMs": audio.duration_ms,
+            "segments": [segment.as_manifest() for segment in audio.segments],
+            "keyTakeaways": chapter.keyTakeaways,
+        }
         by_id = {segment.id: segment for segment in audio.segments}
         chapter_cues: list[dict[str, str | int]] = []
         for visual in chapter.visuals:
-            if cancel is not None and cancel.is_set():
-                raise InterruptedError("Package generation cancelled")
+            check_cancelled()
             image_path = f"visuals/{visual.id}.png"
             drive_path = f"visuals/{visual.id}_drive.png"
             files[image_path] = render_phone(visual)
             files[drive_path] = render_drive(visual)
-            manifest_visuals.append(
+            visuals.append(
                 {
                     "id": visual.id,
                     "kind": visual.kind,
@@ -294,9 +324,48 @@ def build_package(
                     "endMs": max(segment.end_ms for segment in referenced),
                 }
             )
-        cues[chapter_id] = sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
-        if progress is not None:
-            progress(index, len(validated))
+        check_cancelled()
+        return _ChapterMedia(
+            files, manifest_chapter, visuals, sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
+        )
+
+    results: dict[int, _ChapterMedia] = {}
+    worker_count = min(chapter_parallelism, len(validated))
+    executor = ThreadPoolExecutor(max_workers=worker_count)
+    remaining = iter(enumerate(validated, start=1))
+    futures = {}
+    try:
+        for _ in range(worker_count):
+            index, (unit_url, draft) = next(remaining)
+            futures[executor.submit(create_media, index, unit_url, draft)] = index
+        while futures:
+            check_cancelled()
+            done, _ = wait(futures, timeout=0.1, return_when=FIRST_COMPLETED)
+            for future in done:
+                results[futures.pop(future)] = future.result()
+                if progress is not None:
+                    progress(len(results), len(validated))
+            check_cancelled()
+            for _ in done:
+                item = next(remaining, None)
+                if item is not None:
+                    index, (unit_url, draft) = item
+                    futures[executor.submit(create_media, index, unit_url, draft)] = index
+        check_cancelled()
+    finally:
+        stop.set()
+        executor.shutdown(wait=True, cancel_futures=True)
+
+    files = {}
+    manifest_chapters: list[dict[str, Any]] = []
+    manifest_visuals: list[dict[str, Any]] = []
+    cues: dict[str, list[dict[str, str | int]]] = {}
+    for index in sorted(results):
+        result = results[index]
+        files.update(result.files)
+        manifest_chapters.append(result.chapter)
+        manifest_visuals.extend(result.visuals)
+        cues[f"c{index}"] = result.cues
     files["visuals/cover.png"] = render_cover(title, exam_code)
     files["cues.json"] = _json({"chapters": cues})
     identity: dict[str, str] = {}

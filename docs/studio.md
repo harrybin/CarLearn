@@ -32,6 +32,17 @@ is a `threading.Event`. `ProgressEvent` provides `stage`, `progress` (0–100),
 Errors and cancellation are reported as exceptions,
 never as a successful result.
 
+`chapter_parallelism=2` controls both chapter-writing and local audio/visual
+generation (integer **2–5**, CLI `--chapter-parallelism 2`).
+The phases run one after another; each has at most that many active chapters.
+Each media worker owns its own Piper engine; higher values use more RAM and CPU,
+so start with 2. Chapter/visual/cue order always follows the source, not completion
+order. Progress counts finished chapters. A failure stops remaining work and
+cancellation interrupts pending AI requests and stops media between speech segments
+(an active native synthesis call must finish first). Only a complete package is
+published; finished validated drafts and audio remain reusable in the cache.
+Changing parallelism does not invalidate either cache.
+
 `BuildResult` provides `package_path`, `sha256`, `title`, `language`,
 `duration_ms` and `chapter_count`.
 The backward-compatible optional keyword `model="auto"` sets the Copilot model ID;
@@ -58,8 +69,11 @@ The CLI selects its message language with the global `--lang de|en`
 operating-system locale, then German. `params` contains the placeholders (`completed`,
 `total`, possibly `count`, `title`), so that clients can build their own translations.
 From the end of the crawl, `params` additionally contains `course` (course title)
-and `examCode`; `media.start` and `media.chapter` carry in `title` the chapter
-currently being voiced. Fully voiced chapters are cached content-addressed under
+and `examCode`; `media.start` names the first chapter in `title`.
+During parallel media production `media.chapter` leaves `title` empty until all
+chapters are finished, because the completion count does not identify an active
+chapter. Single-chapter courses keep their title throughout.
+Fully voiced chapters are cached content-addressed under
 `audio/`, so that resuming does not repeat TTS work.
 Keys and texts are in `carlearn_studio/messages.py`; new
 languages add a complete catalog there.

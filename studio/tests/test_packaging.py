@@ -13,11 +13,143 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from PIL import Image
 
-from carlearn_studio.media import VoiceAudio
+from carlearn_studio.media import ChapterAudio, TimedSegment, Voice, VoiceAudio
 from carlearn_studio.models import ChapterDraft
 from carlearn_studio.packaging import build_package, load_or_create_signing_key, public_key_base64
 
 SOURCE = "https://learn.microsoft.com/de-de/training/"
+
+
+def stub_renderers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("carlearn_studio.packaging.render_phone", lambda visual: visual.id.encode())
+    monkeypatch.setattr("carlearn_studio.packaging.render_drive", lambda visual: visual.id.encode())
+    monkeypatch.setattr("carlearn_studio.packaging.render_cover", lambda *args: b"cover")
+
+
+@pytest.mark.parametrize("parallelism", [2, 3, 4, 5])
+def test_parallel_media_owns_voices_and_merges_in_source_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, parallelism: int
+) -> None:
+    stub_renderers(monkeypatch)
+    barrier = threading.Barrier(parallelism, timeout=5)
+    second_done = threading.Event()
+    lock = threading.Lock()
+    active = peak = 0
+    owners: dict[Voice, int] = {}
+    finished: list[str] = []
+    events: list[tuple[int, int]] = []
+    caller = threading.get_ident()
+
+    def voice(*args: object) -> Voice:
+        instance = FakeVoice()
+        with lock:
+            owners[instance] = threading.get_ident()
+        return instance
+
+    def synthesize(engine: Voice, draft: ChapterDraft, **kwargs: object) -> ChapterAudio:
+        nonlocal active, peak
+        prefix = draft.segments[0].segmentId.split("-")[0]
+        with lock:
+            assert owners[engine] == threading.get_ident()
+            active += 1
+            peak = max(peak, active)
+        try:
+            if int(prefix[1:]) <= parallelism:
+                barrier.wait()
+            if prefix == "c1":
+                assert second_done.wait(timeout=5)
+            with lock:
+                finished.append(prefix)
+            if prefix == "c2":
+                second_done.set()
+            return ChapterAudio(
+                prefix.encode(), [TimedSegment(s.segmentId, s.text, 0, 1000) for s in draft.segments], 1000
+            )
+        finally:
+            with lock:
+                active -= 1
+
+    def progress(done: int, total: int) -> None:
+        assert threading.get_ident() == caller
+        events.append((done, total))
+
+    monkeypatch.setattr("carlearn_studio.packaging.load_voice", voice)
+    monkeypatch.setattr("carlearn_studio.packaging.synthesize_chapter", synthesize)
+    chapters = []
+    for i in range(7):
+        draft = chapter()
+        draft.title = f"Kapitel {i}"
+        chapters.append((SOURCE + str(i), draft))
+    output = tmp_path / "course.clpkg"
+    build_package(
+        SOURCE,
+        "Kurs",
+        chapters,
+        output,
+        Ed25519PrivateKey.generate(),
+        model_cache=tmp_path / "voices",
+        chapter_parallelism=parallelism,
+        progress=progress,
+    )
+    assert peak == parallelism
+    assert len(owners) == parallelism
+    assert active == 0
+    assert finished.index("c2") < finished.index("c1")
+    assert events == [(i, 7) for i in range(1, 8)]
+    with zipfile.ZipFile(output) as package:
+        manifest = json.loads(package.read("manifest.json"))
+        assert [item["title"] for item in manifest["chapters"]] == [draft.title for _, draft in chapters]
+        assert [item["sourceUrl"] for item in manifest["visuals"]] == [url for url, _ in chapters]
+        assert list(json.loads(package.read("cues.json"))["chapters"]) == [f"c{i}" for i in range(1, 8)]
+        for i in range(1, 8):
+            assert package.read(f"chapters/c{i}.mp3") == f"c{i}".encode()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_parallel_media_stops_and_drains_without_publishing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: bool
+) -> None:
+    stub_renderers(monkeypatch)
+    stop = threading.Event()
+    barrier = threading.Barrier(2, timeout=5)
+    started: set[str] = set()
+    drained: set[str] = set()
+    lock = threading.Lock()
+
+    def synthesize(engine: Voice, draft: ChapterDraft, *, cancel: threading.Event, **kwargs: object) -> ChapterAudio:
+        prefix = draft.segments[0].segmentId.split("-")[0]
+        with lock:
+            started.add(prefix)
+        try:
+            barrier.wait()
+            if prefix == "c2":
+                if failure:
+                    raise RuntimeError("Audio failed")
+                stop.set()
+            assert cancel.wait(timeout=5)
+            raise InterruptedError("Package generation cancelled")
+        finally:
+            with lock:
+                drained.add(prefix)
+
+    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("carlearn_studio.packaging.synthesize_chapter", synthesize)
+    output = tmp_path / "course.clpkg"
+    output.write_bytes(b"previous")
+    with pytest.raises(RuntimeError if failure else InterruptedError, match="Audio failed" if failure else "cancelled"):
+        build_package(
+            SOURCE,
+            "Kurs",
+            [(SOURCE, chapter()) for _ in range(5)],
+            output,
+            Ed25519PrivateKey.generate(),
+            model_cache=tmp_path / "voices",
+            chapter_parallelism=2,
+            cancel=stop,
+        )
+    assert started == drained == {"c1", "c2"}
+    assert output.read_bytes() == b"previous"
+    assert not list(tmp_path.glob("*.partial"))
 
 
 class FakeVoice:
