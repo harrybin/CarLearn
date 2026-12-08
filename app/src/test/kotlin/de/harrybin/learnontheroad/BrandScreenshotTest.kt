@@ -1,0 +1,157 @@
+package de.harrybin.learnontheroad
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import com.github.takahirom.roborazzi.captureRoboImage
+import de.harrybin.learnontheroad.core.data.ListeningPosition
+import de.harrybin.learnontheroad.core.data.ListeningState
+import de.harrybin.learnontheroad.core.designsystem.LearnOnTheRoadTheme
+import de.harrybin.learnontheroad.core.model.Course
+import de.harrybin.learnontheroad.core.model.ManifestParser
+import de.harrybin.learnontheroad.feature.library.LibraryScreen
+import de.harrybin.learnontheroad.feature.player.ChapterSnapshotter
+import de.harrybin.learnontheroad.feature.player.PlayerActions
+import de.harrybin.learnontheroad.feature.player.PlayerScreen
+import de.harrybin.learnontheroad.feature.player.PlayerUiState
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipFile
+
+/**
+ * Brand screenshots of the real screens with the bundled sample package (dark default and light scheme).
+ * Record with `./gradlew :app:recordRoborazziDebug`; images land in `app/src/test/screenshots`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "de-w411dp-h891dp-xxhdpi")
+class BrandScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun libraryDark() = capture("library-dark", dark = true) { Library() }
+
+    @Test
+    fun libraryLight() = capture("library-light", dark = false) { Library() }
+
+    @Test
+    fun playerDark() = capture("player-dark", dark = true) { Player() }
+
+    @Test
+    fun playerLight() = capture("player-light", dark = false) { Player() }
+
+    @Test
+    fun playerChipLabelsStayOnOneLine() {
+        compose.setContent { LearnOnTheRoadTheme(darkTheme = true) { Player() } }
+        // At 411 dp the four chips used to squeeze "Nochmal" into a one-letter-wide column.
+        val bounds = compose.onNodeWithText("Nochmal").getUnclippedBoundsInRoot()
+        assertTrue("label wrapped: $bounds", bounds.height <= 40.dp && bounds.width >= 80.dp)
+    }
+
+    @Composable
+    private fun Library() {
+        val chapter = course.manifest.chapters[1]
+        LibraryScreen(
+            courses = listOf(course),
+            listening = ListeningState(listOf(ListeningPosition(course.id, chapter.id, chapter.durationMs / 3, updatedAt = 1))),
+            resolveImage = { _, path -> path?.let { File(unpacked, it) } },
+            onPlay = { _, _ -> },
+            onImport = {},
+        )
+    }
+
+    @Composable
+    private fun Player() {
+        val chapter = course.manifest.chapters.first()
+        val position =
+            course.cues
+                .forChapter(chapter.id)
+                .first()
+                .startMs + 1_500
+        val snapshot = ChapterSnapshotter().snapshot(course, chapter.id, position)
+        PlayerScreen(
+            state =
+                PlayerUiState(
+                    connected = true,
+                    courseId = course.id,
+                    chapterId = chapter.id,
+                    snapshot = snapshot,
+                    isPlaying = true,
+                    positionMs = position,
+                    durationMs = chapter.durationMs,
+                    hasNext = true,
+                ),
+            actions = NoActions,
+            resolveImage = { path -> path?.let { File(unpacked, it) } },
+            onBack = {},
+        )
+    }
+
+    private fun capture(
+        name: String,
+        dark: Boolean,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent { LearnOnTheRoadTheme(darkTheme = dark) { content() } }
+        compose.waitForIdle()
+        // FileImage decodes on Dispatchers.IO, which the compose idling resource does not track.
+        Thread.sleep(IMAGE_DECODE_WAIT_MS)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+    }
+
+    private object NoActions : PlayerActions {
+        override fun togglePlay() = Unit
+
+        override fun seekBy(deltaMs: Long) = Unit
+
+        override fun seekTo(positionMs: Long) = Unit
+
+        override fun next() = Unit
+
+        override fun previous() = Unit
+
+        override fun cycleSpeed() = Unit
+
+        override fun cycleSleepTimer() = Unit
+
+        override fun bookmark() = Unit
+
+        override fun repeatPassage() = Unit
+    }
+
+    companion object {
+        private const val IMAGE_DECODE_WAIT_MS = 800L
+        private lateinit var course: Course
+        private lateinit var unpacked: File
+
+        @JvmStatic
+        @BeforeClass
+        fun loadSample() {
+            unpacked = Files.createTempDirectory("learnontheroad-sample").toFile()
+            ZipFile(File("src/main/assets/packages/ab730.clpkg")).use { zip ->
+                course = ManifestParser.parse(zip.text("manifest.json"), zip.text("cues.json"))
+                zip.entries().asSequence().filter { it.name.endsWith(".png") }.forEach { entry ->
+                    val target = File(unpacked, entry.name).apply { parentFile.mkdirs() }
+                    zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                }
+            }
+        }
+
+        private fun ZipFile.text(name: String) = getInputStream(getEntry(name)).bufferedReader().readText()
+    }
+}

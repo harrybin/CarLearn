@@ -67,7 +67,7 @@ FAKE_PIPELINE = textwrap.dedent(
 
 @pytest.fixture
 def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    package = tmp_path / "site" / "carlearn_studio"
+    package = tmp_path / "site" / "learnontheroad_studio"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "pipeline.py").write_text(FAKE_PIPELINE, encoding="utf-8")
@@ -159,12 +159,12 @@ def test_cancel_and_timeout(studio: Path) -> None:
 def test_missing_studio(tmp_path: Path) -> None:
     with pytest.raises(BuildError, match="nicht installiert"):
         SubprocessBuilder(python=None, timeout_seconds=1).build("u", "de", tmp_path, lambda _u: None, threading.Event())
-    with pytest.raises(BuildError, match="carlearn_studio ist nicht installiert"):
+    with pytest.raises(BuildError, match="learnontheroad_studio ist nicht installiert"):
         _build(SubprocessBuilder(python=sys.executable, timeout_seconds=30), "https://x", tmp_path / "o")
 
 
 def test_hermes_backend_requires_llm_parameter(studio: Path) -> None:
-    pipeline = studio / "site" / "carlearn_studio" / "pipeline.py"
+    pipeline = studio / "site" / "learnontheroad_studio" / "pipeline.py"
     pipeline.write_text(FAKE_PIPELINE.replace(", llm=None", ""), encoding="utf-8")
     with pytest.raises(BuildError, match="model_backend=hermes"):
         _build(_builder(llm=lambda r: r), "https://learn.microsoft.com/x", studio / "out")
@@ -188,7 +188,7 @@ def test_redact_and_default_python() -> None:
 
 
 def test_ui_language_reaches_pipeline(studio: Path) -> None:
-    pipeline = studio / "site" / "carlearn_studio" / "pipeline.py"
+    pipeline = studio / "site" / "learnontheroad_studio" / "pipeline.py"
     pipeline.write_text(
         FAKE_PIPELINE.replace("instructions=None):", "instructions=None, ui_language=None):").replace(
             'progress(Event("crawl", 20, "Seiten laden"))',
@@ -208,3 +208,42 @@ def test_build_errors_render_in_english(studio: Path) -> None:
     with pytest.raises(BuildError) as info:
         _build(_builder(), "https://learn.microsoft.com/escape", studio / "out")
     assert render(info.value, "en") == "The pipeline did not return a valid package path."
+
+
+def test_legacy_studio_installation_still_builds(studio: Path) -> None:
+    (studio / "site" / "learnontheroad_studio").rename(studio / "site" / "carlearn_studio")
+    path, _updates = _build(_builder(), "https://learn.microsoft.com/x", studio / "out")
+    assert path.is_file()
+    with pytest.raises(BuildError, match="\\*\\*\\*"):
+        _build(_builder(), "https://learn.microsoft.com/fail", studio / "failed")
+    retry, _updates = _build(_builder(), "https://learn.microsoft.com/x", studio / "retry")
+    assert retry.is_file()
+
+
+def test_broken_new_studio_dependency_does_not_silently_run_legacy(studio: Path) -> None:
+    package = studio / "site" / "learnontheroad_studio"
+    legacy = studio / "site" / "carlearn_studio"
+    legacy.mkdir()
+    (legacy / "__init__.py").write_text("", encoding="utf-8")
+    (legacy / "pipeline.py").write_text(FAKE_PIPELINE, encoding="utf-8")
+    (package / "pipeline.py").write_text(
+        'raise ModuleNotFoundError("missing dependency", name="missing_dependency")', encoding="utf-8"
+    )
+    with pytest.raises(BuildError, match="missing dependency"):
+        _build(_builder(), "https://learn.microsoft.com/x", studio / "out")
+
+
+@pytest.mark.parametrize("legacy_only", [False, True])
+def test_default_python_prefers_new_tool_but_accepts_existing_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy_only: bool
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    tools = tmp_path / ".local/share/uv/tools"
+    old = tools / "carlearn-studio/bin/python"
+    old.parent.mkdir(parents=True)
+    old.touch()
+    new = tools / "learnontheroad-studio/bin/python"
+    if not legacy_only:
+        new.parent.mkdir(parents=True)
+        new.touch()
+    assert default_studio_python() == str(old if legacy_only else new)

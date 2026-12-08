@@ -26,7 +26,7 @@ _ALIASES: dict[str, str] = {
     "englisch": "en",
 }
 
-# Mirrors carlearn_studio.language.detect_language (Studio is not importable inside Hermes' venv).
+# Mirrors learnontheroad_studio.language.detect_language (Studio is not importable in Hermes' venv).
 _LOCALE = re.compile(r"^/([a-z]{2,3})-([a-z]{2}|[0-9]{3})(?:/|$)", re.IGNORECASE)
 
 

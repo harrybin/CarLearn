@@ -16,8 +16,8 @@ import pytest
 from filelock import FileLock
 from mutagen import id3, mp3
 
-from carlearn_studio import media
-from carlearn_studio.media import (
+from learnontheroad_studio import media
+from learnontheroad_studio.media import (
     VoiceAudio,
     normalize_german,
     normalize_loudness,
@@ -25,7 +25,7 @@ from carlearn_studio.media import (
     resample,
     synthesize_chapter,
 )
-from carlearn_studio.models import ChapterDraft
+from learnontheroad_studio.models import ChapterDraft
 
 
 class FakeVoice:

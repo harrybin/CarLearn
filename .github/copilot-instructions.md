@@ -1,6 +1,6 @@
-# Copilot instructions – CarLearn
+# Copilot instructions – LearnOnTheRoad
 
-CarLearn is an Android Auto **media** app that plays certification-learning audiobooks with time-synced visuals. Content is produced locally by **CarLearn Studio** (Python) and delivered as a `.clpkg` package. Read `docs/plan.md`, `docs/architecture.md` and `docs/adr/` before larger changes.
+LearnOnTheRoad is a **phone-first Android learning app** that plays certification-learning audiobooks with time-synced visuals. Android Auto media playback is optional. Content is produced locally by **LearnOnTheRoad Studio** (Python) and delivered as a `.clpkg` package. Read `docs/plan.md`, `docs/architecture.md` and `docs/adr/` before larger changes.
 
 ## Hard constraints
 
@@ -9,6 +9,7 @@ CarLearn is an Android Auto **media** app that plays certification-learning audi
 - Android Auto shows **no custom screens**. Visuals reach the car only as media-session artwork (`drivingImage`, ≤ ~6 words, high contrast) (ADR 003).
 - Package content is **untrusted**: keep `ManifestParser`/`PackageImporter` validation strict (no markup, https only, path whitelist, SHA-256, size limits). Never render HTML/JS/SVG from packages.
 - compileSdk 37.1 (required by Compose BOM 2026.12), targetSdk 36, minSdk 26, JDK 21.
+- Repository: `harrybin/LearnOnTheRoad`. Kotlin namespace: `de.harrybin.learnontheroad`; app classes use `LearnOnTheRoad*`. Play applicationId `harrybin.carlearn` and debug suffix stay unchanged. Preserve persisted data, queued workers, signing keys, `carlearn://` pairing, MIME types and media action identifiers; see [ADR 006](../docs/adr/006-learnontheroad-rename.md). Existing ADRs are historical and must not be rewritten.
 
 ## Build & test
 
@@ -22,10 +23,11 @@ cd studio; uv run ruff check . ; uv run mypy ; uv run pytest
 
 - `core:model` – package format v1 + `ManifestParser` (pure JVM)
 - `core:data` – `PackageImporter`, `CourseRepository`, `ListeningStore`
-- `core:playback` – `CueEngine` (half-open ranges, last cue wins on overlap), `BrowseTree` (media IDs `root`, `continue`, `courses`, `course/<id>`, `chapter/<courseId>/<chapterId>`), `CarLearnPlaybackService`, `ArtworkProvider`
+- `core:playback` – `CueEngine` (half-open ranges, last cue wins on overlap), `BrowseTree` (media IDs `root`, `continue`, `courses`, `course/<id>`, `chapter/<courseId>/<chapterId>`), `LearnOnTheRoadPlaybackService`, `ArtworkProvider`
 - `core:studio` – pairing payload `carlearn://pair?host=&port=&fp=&token=`
 - `feature:player`, `feature:library` – Compose UI; app strings in German
-- `studio/` – Python 3.12, uv, ruff, mypy strict, pytest with fakes (no network)
+- `studio/` – Python package `learnontheroad_studio`, Python 3.12, uv, ruff, mypy strict, pytest with fakes (no network)
+- `desktop/` – Python package `learnontheroad_desktop`, Windows UI for Studio
 - `tools/sample/generate.py` – regenerates the bundled AB-730 sample package
 
 ## Style

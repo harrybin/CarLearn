@@ -52,14 +52,20 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, lambda *_: cancel.set())
 
     try:
-        pipeline = importlib.import_module("carlearn_studio.pipeline")
+        try:
+            pipeline = importlib.import_module("learnontheroad_studio.pipeline")
+        except ModuleNotFoundError as exc:
+            if exc.name != "learnontheroad_studio":
+                raise
+            # Existing installations can retain the legacy Studio sidecar.
+            pipeline = importlib.import_module("carlearn_studio.pipeline")
     except ImportError as exc:
         emit(
             {
                 "type": "error",
                 "key": "build.studio_import",
                 "params": {"detail": str(exc)},
-                "message": f"carlearn_studio is not installed: {exc}",
+                "message": f"learnontheroad_studio is not installed: {exc}",
             }
         )
         return 2

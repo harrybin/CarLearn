@@ -7,30 +7,30 @@ const de = {
     "tab.pairing": "Handy koppeln",
     "tab.settings": "Einstellungen",
     "nav.label": "Hauptnavigation",
-    "brand.logo": "CarLearn Logo",
+    "brand.logo": "LearnOnTheRoad Logo",
     "brand.workspace": "DEIN LERN-WORKSPACE",
     "mini.running": "Produktion läuft · {progress}%",
     "mini.background": "Produktion im Hintergrund",
     "side.local": "Lokal auf deinem PC",
     "side.tagline1": "Deine Stimme. Dein Tempo.",
-    "side.tagline2": "Dein Wissen für unterwegs.",
+    "side.tagline2": "Dein Wissen. Auf deinem Handy.",
     "header.eyebrow": "WISSEN WIRD HÖRBAR",
     "header.connected": "Studio verbunden",
     "header.connecting": "Studio verbindet …",
     "footer.text": "Fürs Lernen gebaut. Nicht für die Cloud.",
     "bridge.missing":
-        "Desktop-Verbindung fehlt. Bitte CarLearn Studio als Windows-App starten.",
+        "Desktop-Verbindung fehlt. Bitte LearnOnTheRoad Studio als Windows-App starten.",
 
     "send.paired":
-        "Freigegeben. Öffne CarLearn auf dem Handy im selben WLAN – der Kurs wird automatisch geladen.",
+        "Freigegeben. Öffne LearnOnTheRoad auf dem Handy im selben WLAN – der Kurs wird automatisch geladen.",
     "send.unpaired":
-        "Noch kein Handy gekoppelt: QR-Code mit der CarLearn-App scannen, danach lädt das Handy den Kurs automatisch.",
+        "Noch kein Handy gekoppelt: QR-Code mit der LearnOnTheRoad-App scannen, danach lädt das Handy den Kurs automatisch.",
     "send.button": "An Handy senden",
     "send.again": "Erneut senden",
     "delivery.waitingPaired":
-        "Wartet aufs Handy – CarLearn auf dem Handy öffnen (gleiches WLAN).",
+        "Wartet aufs Handy – LearnOnTheRoad auf dem Handy öffnen (gleiches WLAN).",
     "delivery.waitingUnpaired":
-        "Erst koppeln: QR-Code mit der CarLearn-App scannen.",
+        "Erst koppeln: QR-Code mit der LearnOnTheRoad-App scannen.",
     "delivery.transferring": "Wird übertragen … {progress} %",
     "delivery.sent": "Übertragen – das Handy importiert den Kurs.",
     "delivery.received": "Auf dem Handy ✓",
@@ -40,11 +40,11 @@ const de = {
     "inlinePair.label": "Handy koppeln",
     "qr.alt": "Einmaliger QR-Code zur sicheren Studio-Kopplung",
     "inlinePair.eyebrow": "EINMAL KOPPELN",
-    "inlinePair.title": "Mit CarLearn scannen – dann geht der Kurs los.",
+    "inlinePair.title": "Mit LearnOnTheRoad scannen – dann geht der Kurs los.",
     "inlinePair.text":
-        "In der CarLearn-App „QR-Code scannen“ tippen. Nach der Kopplung lädt das Handy wartende Kurse automatisch. Beim nächsten Mal ist kein Scan mehr nötig.",
+        "In der LearnOnTheRoad-App „QR-Code scannen“ tippen. Nach der Kopplung lädt das Handy wartende Kurse automatisch. Beim nächsten Mal ist kein Scan mehr nötig.",
 
-    "hero.title": "Dein nächster Aha-Moment. Für unterwegs.",
+    "hero.title": "Dein nächster Aha-Moment. Auf deinem Handy.",
     "hero.text1":
         "Aus Microsoft Learn wird ein Hörkurs mit synchronen Visuals.",
     "hero.text2": "Audio und Bilder entstehen direkt hier auf deinem PC.",
@@ -149,7 +149,7 @@ const de = {
     "pair.step2":
         "„Freigabe & QR-Code starten“ klicken. Die IP-Adresse dieses PCs wird automatisch erkannt und steckt im QR-Code.",
     "pair.step3":
-        "In der CarLearn-App auf dem Handy „QR-Code scannen“ tippen und den Code scannen. Ältere App: Code mit einer Scanner-App öffnen.",
+        "In der LearnOnTheRoad-App auf dem Handy „QR-Code scannen“ tippen und den Code scannen. Ältere App: Code mit einer Scanner-App öffnen.",
     "pair.step4":
         "Fertig: Die Kopplung bleibt gespeichert. Kurse schickst du in der Bibliothek mit „An Handy senden“.",
     "pair.detecting": "Netzwerkadresse wird erkannt …",
@@ -174,7 +174,7 @@ const de = {
         "Port 8765 · TLS 1.2+ · Zertifikat-Pinning · Token erforderlich.",
     "pair.security2":
         "Firewall nur im privaten Netz freigeben. Kein Cloud-Upload.",
-    "pair.scan": "Mit CarLearn scannen",
+    "pair.scan": "Mit LearnOnTheRoad scannen",
     "pair.another":
         "Für ein weiteres Handy Freigabe stoppen und erneut starten.",
     "pair.secret":
@@ -254,30 +254,30 @@ const en: Record<MessageKey, string> = {
     "tab.pairing": "Pair phone",
     "tab.settings": "Settings",
     "nav.label": "Main navigation",
-    "brand.logo": "CarLearn logo",
+    "brand.logo": "LearnOnTheRoad logo",
     "brand.workspace": "YOUR LEARNING WORKSPACE",
     "mini.running": "Production running · {progress}%",
     "mini.background": "Production in the background",
     "side.local": "Local on your PC",
     "side.tagline1": "Your voice. Your pace.",
-    "side.tagline2": "Your knowledge on the go.",
+    "side.tagline2": "Your knowledge. On your phone.",
     "header.eyebrow": "KNOWLEDGE YOU CAN HEAR",
     "header.connected": "Studio connected",
     "header.connecting": "Studio connecting …",
     "footer.text": "Built for learning. Not for the cloud.",
     "bridge.missing":
-        "Desktop connection missing. Please start CarLearn Studio as the Windows app.",
+        "Desktop connection missing. Please start LearnOnTheRoad Studio as the Windows app.",
 
     "send.paired":
-        "Shared. Open CarLearn on the phone on the same Wi-Fi – the course downloads automatically.",
+        "Shared. Open LearnOnTheRoad on the phone on the same Wi-Fi – the course downloads automatically.",
     "send.unpaired":
-        "No phone paired yet: scan the QR code with the CarLearn app, then the phone downloads the course automatically.",
+        "No phone paired yet: scan the QR code with the LearnOnTheRoad app, then the phone downloads the course automatically.",
     "send.button": "Send to phone",
     "send.again": "Send again",
     "delivery.waitingPaired":
-        "Waiting for the phone – open CarLearn on the phone (same Wi-Fi).",
+        "Waiting for the phone – open LearnOnTheRoad on the phone (same Wi-Fi).",
     "delivery.waitingUnpaired":
-        "Pair first: scan the QR code with the CarLearn app.",
+        "Pair first: scan the QR code with the LearnOnTheRoad app.",
     "delivery.transferring": "Transferring … {progress} %",
     "delivery.sent": "Transferred – the phone is importing the course.",
     "delivery.received": "On the phone ✓",
@@ -287,11 +287,12 @@ const en: Record<MessageKey, string> = {
     "inlinePair.label": "Pair phone",
     "qr.alt": "One-time QR code for secure Studio pairing",
     "inlinePair.eyebrow": "PAIR ONCE",
-    "inlinePair.title": "Scan with CarLearn – then the course is on its way.",
+    "inlinePair.title":
+        "Scan with LearnOnTheRoad – then the course is on its way.",
     "inlinePair.text":
-        "In the CarLearn app, tap “Scan QR code”. After pairing, the phone downloads waiting courses automatically. Next time no scan is needed.",
+        "In the LearnOnTheRoad app, tap “Scan QR code”. After pairing, the phone downloads waiting courses automatically. Next time no scan is needed.",
 
-    "hero.title": "Your next aha moment. On the go.",
+    "hero.title": "Your next aha moment. On your phone.",
     "hero.text1":
         "Microsoft Learn becomes an audio course with synchronized visuals.",
     "hero.text2": "Audio and images are created right here on your PC.",
@@ -393,7 +394,7 @@ const en: Record<MessageKey, string> = {
     "pair.step2":
         "Click “Start sharing & QR code”. This PC's IP address is detected automatically and included in the QR code.",
     "pair.step3":
-        "In the CarLearn app on the phone, tap “Scan QR code” and scan the code. Older app: open the code with a scanner app.",
+        "In the LearnOnTheRoad app on the phone, tap “Scan QR code” and scan the code. Older app: open the code with a scanner app.",
     "pair.step4":
         "Done: the pairing is saved. Send courses from the library with “Send to phone”.",
     "pair.detecting": "Detecting network address …",
@@ -417,7 +418,7 @@ const en: Record<MessageKey, string> = {
         "Port 8765 · TLS 1.2+ · certificate pinning · token required.",
     "pair.security2":
         "Allow the firewall only on private networks. No cloud upload.",
-    "pair.scan": "Scan with CarLearn",
+    "pair.scan": "Scan with LearnOnTheRoad",
     "pair.another": "For another phone, stop sharing and start again.",
     "pair.secret":
         "The QR code is an access key. Don't share or photograph it.",

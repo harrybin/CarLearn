@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the CarLearn Hermes plugin and its Studio sidecar *inside* a running Hermes container.
+# Installs the LearnOnTheRoad Hermes plugin and its Studio sidecar inside a running Hermes container.
 #
 #   docker cp hermes-plugin <container>:/opt/data/carlearn-src/hermes-plugin
 #   docker cp studio        <container>:/opt/data/carlearn-src/studio
@@ -43,14 +43,14 @@ fi
 UV="$BIN/uv"
 "$UV" --version
 
-say "CarLearn Studio (Python 3.12, locked versions from uv.lock)"
+say "LearnOnTheRoad Studio (Python 3.12, locked versions from uv.lock)"
 constraints="$(mktemp)"
 (cd "$SRC/studio" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project -q -o "$constraints")
 grep -q '^sherpa-onnx==1.12.40' "$constraints" || { echo "sherpa-onnx must be 1.12.40 (Piper frontend)." >&2; exit 1; }
 "$UV" tool install --force --python 3.12 --managed-python -c "$constraints" "$SRC/studio"
 rm -f "$constraints"
-STUDIO_PY="$HOME_DIR/.local/share/uv/tools/carlearn-studio/bin/python"
-"$STUDIO_PY" -c "import carlearn_studio.pipeline, sherpa_onnx, lameenc; print('studio ok, sherpa-onnx', sherpa_onnx.__version__)"
+STUDIO_PY="$HOME_DIR/.local/share/uv/tools/learnontheroad-studio/bin/python"
+"$STUDIO_PY" -c "import learnontheroad_studio.pipeline, sherpa_onnx, lameenc; print('studio ok, sherpa-onnx', sherpa_onnx.__version__)"
 
 say "Preloading Copilot runtime (GitHub release, SHA-256 verified, into $HOME_DIR/.cache)"
 "$STUDIO_PY" -m copilot download-runtime

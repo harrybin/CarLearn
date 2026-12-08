@@ -71,15 +71,17 @@ def redact(text: str) -> str:
 
 
 def default_studio_python() -> str | None:
-    """Locate the interpreter that has ``carlearn_studio`` installed."""
+    """Prefer LearnOnTheRoad Studio, retaining existing sidecar installations."""
     candidates = [
+        Path.home() / ".local/share/uv/tools/learnontheroad-studio/bin/python",
+        Path.home() / ".local/share/uv/tools/learnontheroad-studio/Scripts/python.exe",
         Path.home() / ".local/share/uv/tools/carlearn-studio/bin/python",
         Path.home() / ".local/share/uv/tools/carlearn-studio/Scripts/python.exe",
     ]
     for candidate in candidates:
         if candidate.is_file():
             return str(candidate)
-    if importlib.util.find_spec("carlearn_studio") is not None:
+    if any(importlib.util.find_spec(name) is not None for name in ("learnontheroad_studio", "carlearn_studio")):
         return sys.executable
     return None
 

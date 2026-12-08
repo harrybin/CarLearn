@@ -1,4 +1,4 @@
-# Contributing to CarLearn
+# Contributing to LearnOnTheRoad
 
 ## Setup
 

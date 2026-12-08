@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "de.harrybin.carlearn.core.hermes"
+    namespace = "de.harrybin.learnontheroad.core.hermes"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

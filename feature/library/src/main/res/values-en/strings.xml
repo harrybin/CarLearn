@@ -9,9 +9,9 @@
     <string name="library_hermes_action">Hermes (NAS): create courses and download packages</string>
     <string name="library_scan_action">Scan QR code (pair with Studio)</string>
     <string name="library_create_course">Create course</string>
-    <string name="library_empty">No courses yet. Import a .clpkg learning package, pair CarLearn Studio or download packages from Hermes.</string>
+    <string name="library_empty">No courses yet. Import a .clpkg learning package, pair LearnOnTheRoad Studio or download packages from Hermes.</string>
     <string name="library_target_title">Where should the course be created?</string>
-    <string name="library_target_pc">PC (CarLearn Studio)</string>
+    <string name="library_target_pc">PC (LearnOnTheRoad Studio)</string>
     <string name="library_target_hermes">Hermes (NAS)</string>
     <string name="library_target_file">Open file…</string>
     <string name="library_target_file_status">Import an existing .clpkg learning package</string>

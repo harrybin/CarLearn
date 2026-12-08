@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from carlearn_studio.crawler import (
+from learnontheroad_studio.crawler import (
     MAX_SOURCE,
     CourseIdentity,
     LearnCrawler,
@@ -13,7 +13,7 @@ from carlearn_studio.crawler import (
     prioritize_units,
     split_source,
 )
-from carlearn_studio.language import detect_language
+from learnontheroad_studio.language import detect_language
 
 BASE = "https://learn.microsoft.com"
 CERT = BASE + "/de-de/credentials/certifications/test/"

@@ -12,12 +12,12 @@ from carlearn.core import jobs as jobs_module
 from carlearn.core.builder import BuildCancelledError, BuildError
 from carlearn.core.fsutil import new_id
 from carlearn.core.jobs import JobRecord
-from carlearn.core.service import CarLearnService, ServiceError, format_duration, job_to_api, package_to_api
+from carlearn.core.service import LearnOnTheRoadService, ServiceError, format_duration, job_to_api, package_to_api
 from carlearn.core.settings import Settings
 
 from .conftest import MS_URL, FakeBuilder, write_package
 
-ServiceFactory = Callable[..., CarLearnService]
+ServiceFactory = Callable[..., LearnOnTheRoadService]
 
 
 def test_successful_job_signs_and_stores(make_service: ServiceFactory) -> None:
@@ -28,7 +28,7 @@ def test_successful_job_signs_and_stores(make_service: ServiceFactory) -> None:
     assert builder.calls == [(MS_URL, "de")]
     final = service.job(job.id)
     assert final.state == "succeeded"
-    assert final.message == "In CarLearn verfügbar."
+    assert final.message == "In LearnOnTheRoad verfügbar."
     assert final.package_id == job.id
     assert final.title == "AB-730 Grundlagen"
     assert final.duration_ms == 180_000
@@ -130,7 +130,7 @@ def test_unexpected_exception_is_contained(make_service: ServiceFactory) -> None
     def explode() -> Any:
         raise KeyError("boom")
 
-    service = CarLearnService(make_service().data_dir, Settings(), builder_factory=explode, spawn=lambda t: t())
+    service = LearnOnTheRoadService(make_service().data_dir, Settings(), builder_factory=explode, spawn=lambda t: t())
     final = service.job(service.create_package(MS_URL, "de", origin="chat").id)
     assert final.state == "failed"
     assert final.error is not None
@@ -227,17 +227,17 @@ def test_info_and_signing_key(make_service: ServiceFactory) -> None:
 
 def test_default_builder_wiring(tmp_path: Path) -> None:
     secrets = {"CARLEARN_COPILOT_TOKEN": "ghp_secret"}
-    service = CarLearnService(tmp_path, Settings(studio_python="/py"), secret=secrets.get)
+    service = LearnOnTheRoadService(tmp_path, Settings(studio_python="/py"), secret=secrets.get)
     builder: Any = service._default_builder()
     assert builder.secrets == {"COPILOT_GITHUB_TOKEN": "ghp_secret"}
     assert builder.llm is None
     assert builder.environment()["CARLEARN_STUDIO_HOME"] == str(tmp_path / "studio")
     assert builder.python == "/py"
     assert builder.timeout_seconds == 90 * 60
-    hermes = CarLearnService(tmp_path, Settings(model_backend="hermes"))
+    hermes = LearnOnTheRoadService(tmp_path, Settings(model_backend="hermes"))
     with pytest.raises(BuildError, match="hermes"):
         hermes._default_builder()
-    bridged: Any = CarLearnService(tmp_path, Settings(model_backend="hermes"), llm=lambda r: r)._default_builder()
+    bridged: Any = LearnOnTheRoadService(tmp_path, Settings(model_backend="hermes"), llm=lambda r: r)._default_builder()
     assert bridged.llm is not None
     assert bridged.secrets == {}
 
@@ -254,7 +254,7 @@ def test_english_job_messages_and_builder_language(make_service: ServiceFactory)
     service = make_service(builder)
     job = service.create_package(MS_URL, None, origin="app", ui_language="en")
     done = service.job(job.id)
-    assert done.message == "Available in CarLearn."
+    assert done.message == "Available in LearnOnTheRoad."
     assert job_to_api(done)["uiLanguage"] == "en"
     assert builder.ui_languages == ["en"]
     failing = make_service(FakeBuilder(fail="boom"))

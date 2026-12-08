@@ -72,7 +72,7 @@ CHAPTERS = [
         "c1",
         "Grundlagen generativer KI",
         [
-            ("c1-s1", "Willkommen bei CarLearn. In diesem Kapitel geht es um die Grundlagen generativer künstlicher Intelligenz im Arbeitsalltag."),
+            ("c1-s1", "Willkommen bei LearnOnTheRoad. In diesem Kapitel geht es um die Grundlagen generativer künstlicher Intelligenz im Arbeitsalltag."),
             ("c1-s2", "Ein großes Sprachmodell erzeugt Text, indem es Wort für Wort vorhersagt, was am wahrscheinlichsten folgt. Es hat aus sehr vielen Texten Muster gelernt, aber es weiß nicht automatisch, was in Ihrem Unternehmen gilt."),
             ("c1-s3", "Microsoft 365 Copilot verbindet das Sprachmodell deshalb mit Ihren Arbeitsdaten. Dieses Verankern nennt man Grounding. Copilot sieht dabei nur Inhalte, auf die Sie selbst Zugriff haben."),
             ("c1-s4", "Generative KI ist stark beim Entwerfen, Zusammenfassen und Umformulieren. Sie kann sich aber irren und überzeugend klingende Fehler machen. Prüfen Sie Ergebnisse deshalb immer, bevor Sie sie weitergeben."),
@@ -304,7 +304,7 @@ def build(model_dir: Path, out: Path) -> None:
     tts = make_tts(model_dir)
     files: dict[str, bytes] = {}
     chapters, visuals, cues = [], [], {}
-    cover = Image.open(ROOT / "docs/design/play-icon-512.png").convert("RGB")
+    cover = Image.open(ROOT / "docs/design/play-icon-512.png").convert("RGBA")
     files["cover.png"] = png(cover)
     for ch in CHAPTERS:
         print(f"Synthesizing {ch.id}: {ch.title}")
@@ -352,7 +352,7 @@ def restyle(out: Path) -> None:
         entries = {name: z.read(name) for name in z.namelist()}
     manifest = json.loads(entries["manifest.json"])
     specs = {v.id: v for ch in CHAPTERS for v in ch.visuals}
-    entries["cover.png"] = png(Image.open(ROOT / "docs/design/play-icon-512.png").convert("RGB"))
+    entries["cover.png"] = png(Image.open(ROOT / "docs/design/play-icon-512.png").convert("RGBA"))
     for v in manifest["visuals"]:
         spec = specs[v["id"]]
         entries[v["image"]] = render_phone(spec)

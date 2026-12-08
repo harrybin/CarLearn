@@ -118,11 +118,11 @@ wheels = [
 ]
 
 [[package]]
-name = "carlearn-desktop"
+name = "learnontheroad-desktop"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "carlearn-studio" },
+    { name = "learnontheroad-studio" },
     { name = "keyring" },
     { name = "psutil" },
     { name = "pywebview" },
@@ -140,7 +140,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "carlearn-studio", editable = "../studio" },
+    { name = "learnontheroad-studio", editable = "../studio" },
     { name = "keyring", specifier = ">=25.6,<26" },
     { name = "psutil", specifier = ">=7,<9" },
     { name = "pywebview", specifier = ">=6.1,<7" },
@@ -157,7 +157,7 @@ dev = [
 ]
 
 [[package]]
-name = "carlearn-studio"
+name = "learnontheroad-studio"
 version = "0.1.0"
 source = { editable = "../studio" }
 dependencies = [

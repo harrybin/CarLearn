@@ -1,20 +1,48 @@
-# CarLearn Studio - Windows PC app
+# LearnOnTheRoad Studio - Windows PC app
 
 The PC app turns Microsoft Learn content into signed audio courses with MP3,
 visuals and timestamps. The React interface uses the existing Python pipeline
 directly; TTS and MP3 encoding run on the PC. Only text generation uses GitHub
 Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
 
+## Screenshots
+
+These captures render the built Windows Studio interface headlessly with
+isolated documentation data. The progress and completed-course states are
+illustrative, not a live production. No credentials, personal library or
+Copilot calls were used.
+
+### Create a course
+
+The form includes the course language, **Parallel chapters** (2 by default),
+exam code, title and optional authoring notes.
+
+<img src="images/studio-create.png" alt="LearnOnTheRoad Studio creation form including Parallel chapters" width="900">
+
+### Follow production
+
+The production card and sidebar show the current phase, chapter and progress.
+
+<img src="images/studio-progress.png" alt="Illustrative Studio production at 64 percent during Audio and visuals" width="900">
+
+### Find the finished course
+
+The library offers **Send to phone**, **Rename** and **Listen** for completed
+courses.
+
+<img src="images/studio-library.png" alt="Studio library with the completed AB-730 example course" width="900">
+
 ## Installation: portable ZIP
 
-1. Download the **CarLearn-Studio-windows-x64** artifact from a **desktop-ci**
+1. Download the **learnontheroad_desktop-windows-x64** artifact from a **desktop-ci**
    GitHub Actions run and extract it completely.
 2. Use Windows 10/11 x64 with the Microsoft Edge **WebView2 Evergreen Runtime**.
    It is normally present on Windows 11; otherwise install the runtime from
    Microsoft. Do not copy just the EXE out of the folder.
-3. Start `CarLearn-Studio.exe` in the extracted folder. The EXE, window and
-   taskbar show the CarLearn icon (steering wheel with a blue audio wave,
-   `desktop/assets/carlearn.ico` from `docs/design/carlearn.ico`). Python and
+3. Start `LearnOnTheRoad-Studio.exe` in the extracted folder. The EXE, window and
+   taskbar show the open-book/blue-audio-wave icon on a grey disc, transparent
+   outside the disc, with LearnOnTheRoad branding (icon:
+   `desktop/assets/learnontheroad.ico` from `docs/design/learnontheroad.ico`). Python and
    Node are not required for the portable app. Builds are unsigned until the
    optional [CI code-signing configuration](release.md#windows-exe-signing-cli-and-desktop)
    is set up; PR builds always remain unsigned. A valid signature identifies
@@ -22,14 +50,14 @@ Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
    security warnings automatically.
 
 ZIPs downloaded with a browser carry Windows' Mark-of-the-Web. Current builds
-ship `CarLearn-Studio.exe.config` (`loadFromRemoteSources`) and remove the mark
+ship `LearnOnTheRoad-Studio.exe.config` (`loadFromRemoteSources`) and remove the mark
 from bundled DLLs at startup, and the build tests a marked copy. With older
 builds (up to v0.1.0-beta.2), the window fails with *"startup error: Failed to
 resolve Python.Runtime.Loader.Initialize"*. Workaround: before extracting, open
 the ZIP's **Properties** and select **Unblock**, or unblock the extracted folder:
 
 ```powershell
-Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\CarLearn-Studio-PC-windows-x64" | Unblock-File
+Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\learnontheroad_desktop-windows-x64" | Unblock-File
 ```
 
 The app needs no Windows service, no administrator rights and no cloud server.
@@ -46,7 +74,7 @@ Set-Location desktop
 npm ci
 npm run build
 uv sync --locked
-uv run carlearn-desktop
+uv run learnontheroad-desktop
 ```
 
 Build the portable ZIP locally:
@@ -56,7 +84,7 @@ Set-Location desktop
 .\build.ps1
 ```
 
-The result is written to `desktop\dist\CarLearn-Studio-windows-x64.zip`.
+The result is written to `desktop\dist\LearnOnTheRoad-Studio-windows-x64.zip`.
 The build bundles Python, Studio, the native TTS/MP3 libraries and the UI.
 Both Atkinson fonts for course visuals are included and made available to the
 worker via `CARLEARN_STUDIO_FONT_DIR`; the smoke test actually loads them.
@@ -280,12 +308,12 @@ names the exam code and title, e.g. "GH-200 · GitHub Actions".
 2. In the library (or on the finished production card), click
    **"Send to phone"**. The app starts HTTPS sharing itself if needed and puts
    the course into the **outbox**.
-3. **Phone already paired:** Open CarLearn on the phone. It queries the outbox,
+3. **Phone already paired:** Open LearnOnTheRoad on the phone. It queries the outbox,
    downloads the course and confirms the import. The card shows in turn that
    it is waiting for the phone, the transfer progress (n %), that the phone is
    importing, and finally **"On the phone ✓"**.
 4. **Not yet paired:** The QR code appears directly at the top of the view. In
-   the CarLearn app, tap **"Scan QR code"**; it then continues automatically
+   the LearnOnTheRoad app, tap **"Scan QR code"**; it then continues automatically
    with step 3.
 
 If the transfer needs to be repeated (e.g. after renaming), use
@@ -312,7 +340,7 @@ courses stay in the outbox.
    private network.
 3. In the Android app, tap **"Scan QR code"**. Older app versions without a
    scanner: open the QR code with a scanner app; the `carlearn://` link opens
-   CarLearn.
+   LearnOnTheRoad.
 4. **"Stop sharing"** shuts down the server. A pairing code is valid exactly
    once.
 
@@ -350,6 +378,10 @@ remains `carlearn://pair?host=&port=&fp=&token=`.
 ## Data and logs
 
 Default: `%LOCALAPPDATA%\CarLearnStudio`.
+
+The legacy directory and credential-vault service `CarLearn Studio` are
+intentional compatibility identities; the rename does not move your library,
+keys or credentials ([ADR 006](adr/006-learnontheroad-rename.md)).
 
 | Content | Purpose |
 |---|---|
@@ -394,9 +426,9 @@ pywebview's bridge evaluation, not for model content.
 | Phone cannot reach the PC | Under **"Advanced"**, choose the address of the shared Wi-Fi; private network, firewall port 8765, no guest network/AP isolation |
 | No address detected | Connect the PC to the home network, use **"Search network again"** or enter it manually under **"Advanced"** |
 | QR already used | Stop sharing and start it again |
-| **"Send to phone"** stays at waiting for the phone | Open CarLearn on the phone (same Wi-Fi); allow port 8765 in the firewall for the private network |
+| **"Send to phone"** stays at waiting for the phone | Open LearnOnTheRoad on the phone (same Wi-Fi); allow port 8765 in the firewall for the private network |
 | Phone asks to pair again | Pairing was revoked or the data folder changed: scan the QR code again |
-| Port 8765 in use | Another CarLearn instance/`carlearn-studio serve` is running; stop it |
+| Port 8765 in use | Another LearnOnTheRoad instance/`learnontheroad-studio serve` is running; stop it |
 | Exam code is rejected | Use a format like `GH-200`, or clear the field |
 | Notes are rejected | At most 2000 characters, text only: no HTML/markup, no code blocks, no `<<<`/`>>>` |
 | **"Open original"** is missing | Older jobs without a stored URL; enter an `https://` address under **"Rename"** |
@@ -415,14 +447,14 @@ uv run pytest
 npm run lint
 npm test
 npm run build
-uv run python -m carlearn_desktop --selfcheck
-uv run python -m carlearn_desktop --smoke
+uv run python -m learnontheroad_desktop --selfcheck
+uv run python -m learnontheroad_desktop --smoke
 ```
 
 Tests replace Copilot and the pipeline with fakes; one HTTPS test uses loopback
 only and checks pairing, authentication and package download. No real model
 access in CI. `desktop-ci.yml` checks Windows and uploads a portable ZIP.
-`--selfcheck` corresponds to `carlearn-studio selfcheck` (version and number of
+`--selfcheck` corresponds to `learnontheroad-studio selfcheck` (version and number of
 lexicon entries as JSON, exit code ≠ 0 if the lexicon is missing). `--smoke`
 additionally checks the native bundled imports, fonts and the German
 pronunciation lexicon without sign-in or a course run; `build.ps1` runs both

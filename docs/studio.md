@@ -1,11 +1,11 @@
-# CarLearn Studio
+# LearnOnTheRoad Studio
 
-CarLearn Studio is the local content pipeline. It runs in Python 3.12 (uv) on the PC on the same Wi-Fi as the phone ([ADR 002](adr/002-local-python-studio.md)). No server or cloud service is needed. The only exception is the AI model via the **GitHub Copilot SDK** (`github-copilot-sdk`), which uses the locally installed Copilot CLI and the user's GitHub login.
+LearnOnTheRoad Studio is the local content pipeline. It runs in Python 3.12 (uv) on the PC on the same Wi-Fi as the phone ([ADR 002](adr/002-local-python-studio.md)). No server or cloud service is needed. The only exception is the AI model via the **GitHub Copilot SDK** (`github-copilot-sdk`), which uses the locally installed Copilot CLI and the user's GitHub login.
 
 | Area | Implementation | Milestone |
 |---|---|---|
-| CLI | `carlearn-studio build <url>`, `carlearn-studio serve` | Scaffold M0 |
-| URL allowlist (SSRF) | `carlearn_studio.allowlist`: only `https://learn.microsoft.com`, port 443, without credentials | M0 ✓ |
+| CLI | `learnontheroad-studio build <url>`, `learnontheroad-studio serve` | Scaffold M0 |
+| URL allowlist (SSRF) | `learnontheroad_studio.allowlist`: only `https://learn.microsoft.com`, port 443, without credentials | M0 ✓ |
 | Crawler | httpx, robots.txt, rate limit, Learn Catalog API + HTML fallback | M2 |
 | AI | Copilot SDK, JSON-schema-validated, fake Copilot for tests | M2 |
 | Visuals | Pillow renderer for visual JSON (no Mermaid CLI, no HTML) | M2 (prototype: `tools/sample`) |
@@ -20,8 +20,8 @@ CLI, HTTPS job and Hermes integration use the same synchronous API:
 
 ```python
 from pathlib import Path
-from carlearn_studio.pipeline import BuildResult, ProgressEvent, build_package
-from carlearn_studio.language import detect_language
+from learnontheroad_studio.pipeline import BuildResult, ProgressEvent, build_package
+from learnontheroad_studio.language import detect_language
 
 result = build_package(url, language="de", out_dir=Path("output"), progress=on_progress, cancel=stop_event)
 ```
@@ -55,7 +55,7 @@ the Learn locale in the URL if it is supported, otherwise `en` (the Learn defaul
 For now, speech synthesis supports German and English; each has its own
 pronunciation lexicon (`lexicon.de.yaml`, `lexicon.en.yaml`).
 Foreign domains remain blocked by the allowlist. `SourceAdapter`
-in `carlearn_studio.crawler` is the extension point for further vetted
+in `learnontheroad_studio.crawler` is the extension point for further vetted
 source adapters; currently only Microsoft Learn is enabled.
 
 ### Progress texts and UI language
@@ -75,7 +75,7 @@ chapters are finished, because the completion count does not identify an active
 chapter. Single-chapter courses keep their title throughout.
 Fully voiced chapters are cached content-addressed under
 `audio/`, so that resuming does not repeat TTS work.
-Keys and texts are in `carlearn_studio/messages.py`; new
+Keys and texts are in `learnontheroad_studio/messages.py`; new
 languages add a complete catalog there.
 
 | `message_key` | English | German |
@@ -94,7 +94,7 @@ The HTTPS job status (`GET /jobs/<id>`) keeps `status`, `progress`,
 ### Official title, exam code and renaming
 
 ```python
-from carlearn_studio.pipeline import build_package, detect_course_identity, display_title, retitle_package
+from learnontheroad_studio.pipeline import build_package, detect_course_identity, display_title, retitle_package
 
 identity = detect_course_identity(url, "de")          # CourseIdentity(exam_code="GH-200", official_title="GitHub Actions")
 result = build_package(url, "de", out, title="Actions kompakt", exam_code="GH-200")
@@ -114,8 +114,8 @@ display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" or "GH-200
   are rejected), re-render the cover, re-hash and re-sign the manifest, replace atomically.
 - `BuildResult` additionally contains `exam_code` and `official_title`; progress
   `params` contain `course` (course title) and `examCode` (`""` without a code).
-- CLI: `carlearn-studio build URL --title "…" --exam-code GH-200` and
-  `carlearn-studio retitle kurs.clpkg --title "…" --exam-code "" --source-url "https://…"`.
+- CLI: `learnontheroad-studio build URL --title "…" --exam-code GH-200` and
+  `learnontheroad-studio retitle kurs.clpkg --title "…" --exam-code "" --source-url "https://…"`.
 - `build_package(..., instructions="Fokus auf Prüfungsfragen")` or CLI
   `--instructions "…"`: optional authoring notes (max. 2000 characters, no markup,
   no `<<<`/`>>>`). They go as a separate, delimited `USER_GUIDANCE` block after the
@@ -162,7 +162,7 @@ of 100 chapters still applies.
 ```powershell
 cd studio
 uv sync
-uv run carlearn-studio --help
+uv run learnontheroad-studio --help
 uv run ruff check . ; uv run ruff format --check . ; uv run mypy ; uv run pytest
 ```
 
@@ -185,7 +185,7 @@ the complete study guide additionally remains part of the AI context.
 
 ## Pairing
 
-1. On first start, `carlearn-studio serve` creates a self-signed TLS certificate and an Ed25519 key (under `%LOCALAPPDATA%\carlearn\`) and shows a QR code.
+1. On first start, `learnontheroad-studio serve` creates a self-signed TLS certificate and an Ed25519 key (under `%LOCALAPPDATA%\carlearn\`) and shows a QR code.
 2. The QR code contains host, port, the SHA-256 fingerprint of the DER certificate bytes and a one-time pairing token. The app parses it with `core:studio/PairingPayload`.
 3. `GET /pair` checks the one-time token and returns `{publicKey, token}`. The new
    job token replaces the QR token. The app pins the fingerprint and stores
@@ -214,14 +214,14 @@ the complete study guide additionally remains part of the AI context.
 - Security remains unchanged: fingerprint pinning, one-time token, and
   neither the token nor the raw content of the scan is logged.
 - Verified on a Pixel over Wi-Fi (12/2026):
-  - With `carlearn-studio serve`: pairing via deep link and subsequent loading of the model list.
+  - With `learnontheroad-studio serve`: pairing via deep link and subsequent loading of the model list.
   - With the PC app's `PairingServer` (branch `harrybin-carlearn-pc-app`): the URI was decoded from the PC app's QR image and passed via deep link. This was followed by confirmation, `paired: true` on the PC and the model list.
   - Not verified: physically photographing a QR code on a monitor with the camera.
 
 ### Course creation target in the app
 
 The **Create course** ("Kurs erstellen") button in the library opens a target chooser:
-**PC (CarLearn Studio)**, **Hermes (NAS)** or **Open file…** ("Datei öffnen …"). Each card
+**PC (LearnOnTheRoad Studio)**, **Hermes (NAS)** or **Open file…** ("Datei öffnen …"). Each card
 shows the connection status. The PC pairing and the Hermes connection are stored
 separately; switching does not delete the other. On the PC screen,
 **Delegate to Hermes (NAS) instead** ("Stattdessen an Hermes (NAS) delegieren") leads to
@@ -237,7 +237,7 @@ with the paired key, imports the package and confirms with
 `POST /outbox/<id>/received`. The app checks the list entries strictly: id with
 32 hex characters, sha256 with 64 hex characters, size up to 1 GiB, at most 100
 entries. HTTP 401/403 means "pair again", a connection error means "PC sharing off or
-different Wi-Fi", 404 means "Studio without outbox" (`carlearn-studio serve`).
+different Wi-Fi", 404 means "Studio without outbox" (`learnontheroad-studio serve`).
 Transfers continue in WorkManager even if you leave the screen.
 Verified on the Pixel against the PC app's `PairingServer`: pair →
 outbox → download → import → `received` → outbox empty → playback with visuals.
@@ -293,7 +293,7 @@ font is reduced step by step down to a minimum per element (driving visual
 and cover: 56 → 40 px); only after that is it truncated with "…" and a warning is logged.
 
 Every Studio package contains a course cover `visuals/cover.png` (512×512,
-"CarLearn" plus a course title of at most 6 words). Android Auto shows it before
+"LearnOnTheRoad" plus a course title of at most 6 words). Android Auto shows it before
 the first cue.
 
 ## Windows TTS
@@ -307,14 +307,14 @@ Python runtime dependency is limited to Windows.
 
 PyInstaller does not collect data files automatically. `release-studio.yml` therefore bundles
 `lexicon.de.yaml` and `lexicon.en.yaml` explicitly via
-`--add-data "src/carlearn_studio/lexicon.<lang>.yaml:carlearn_studio"`. Without a
+`--add-data "src/learnontheroad_studio/lexicon.<lang>.yaml:learnontheroad_studio"`. Without a
 lexicon, every course in that language aborts in the TTS phase. Anyone embedding Studio
-themselves (e.g. the PC app) must ship the same files under `carlearn_studio/`.
+themselves (e.g. the PC app) must ship the same files under `learnontheroad_studio/`.
 
-`carlearn-studio selfcheck` checks the bundled resources and prints
+`learnontheroad-studio selfcheck` checks the bundled resources and prints
 `{"version": …, "lexiconEntries": …, "lexicons": {"de": …, "en": …}}`; if a lexicon is missing, it exits with
 exit code 1. The release workflow runs the check against the built EXE.
-Verified locally: without `--add-data` exit 1 (`_MEI…\carlearn_studio\lexicon.de.yaml`
+Verified locally: without `--add-data` exit 1 (`_MEI…\learnontheroad_studio\lexicon.de.yaml`
 missing), with `--add-data` exit 0 with 13 entries.
 
 ## Explicit ADB integration test

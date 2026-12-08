@@ -1,4 +1,4 @@
-"""Dashboard API for the CarLearn app, mounted by Hermes at ``/api/plugins/carlearn/`` behind its auth gate.
+"""Dashboard API for LearnOnTheRoad, mounted by Hermes at ``/api/plugins/carlearn/`` behind its auth gate.
 
 Every route is a plain ``def`` so file I/O runs in a worker thread, never on the gateway loop.
 Messages and errors follow the ``Accept-Language`` header (de/en), else the ``ui_language`` setting.
@@ -25,13 +25,13 @@ def _load_plugin() -> ModuleType:
     """Import the sibling plugin package (``../__init__.py``) without relying on Hermes' plugin loader."""
     for name in ("hermes_plugins.carlearn", _MODULE_NAME):
         module = sys.modules.get(name)
-        if module is not None and hasattr(module, "CarLearnPlugin"):
+        if module is not None and hasattr(module, "LearnOnTheRoadPlugin"):
             return module
     spec = importlib.util.spec_from_file_location(
         _MODULE_NAME, _PLUGIN_DIR / "__init__.py", submodule_search_locations=[str(_PLUGIN_DIR)]
     )
     if spec is None or spec.loader is None:
-        raise ImportError("carlearn plugin package not found")
+        raise ImportError("LearnOnTheRoad plugin package not found")
     module = importlib.util.module_from_spec(spec)
     sys.modules[_MODULE_NAME] = module
     spec.loader.exec_module(module)
@@ -89,7 +89,9 @@ def service() -> Any:
     with _Holder.lock:
         if _Holder.service is None or settings != _Holder.settings:
             llm = _hermes_llm() if settings.model_backend == "hermes" else None
-            _Holder.service = plugin.CarLearnService(plugin.data_dir(), settings, secret=plugin.get_secret, llm=llm)
+            _Holder.service = plugin.LearnOnTheRoadService(
+                plugin.data_dir(), settings, secret=plugin.get_secret, llm=llm
+            )
             _Holder.settings = settings
         return _Holder.service
 

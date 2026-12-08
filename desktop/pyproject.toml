@@ -1,20 +1,20 @@
 [project]
-name = "carlearn-desktop"
+name = "learnontheroad-desktop"
 version = "0.1.0"
-description = "CarLearn Studio for Windows"
+description = "LearnOnTheRoad Studio for Windows"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "carlearn-studio",
+    "learnontheroad-studio",
     "pywebview>=6.1,<7",
     "keyring>=25.6,<26",
     "psutil>=7,<9",
 ]
 
 [project.scripts]
-carlearn-desktop = "carlearn_desktop.app:main"
+learnontheroad-desktop = "learnontheroad_desktop.app:main"
 
 [tool.uv.sources]
-carlearn-studio = { path = "../studio", editable = true }
+learnontheroad-studio = { path = "../studio", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13", "pyinstaller>=6.17", "types-qrcode", "types-psutil"]
@@ -24,7 +24,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/carlearn_desktop"]
+packages = ["src/learnontheroad_desktop"]
 
 [tool.ruff]
 line-length = 120

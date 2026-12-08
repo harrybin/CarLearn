@@ -13,10 +13,10 @@ from typing import Any
 import httpx
 import psutil
 import pytest
-from carlearn_studio.pipeline import BuildResult, ProgressEvent
+from learnontheroad_studio.pipeline import BuildResult, ProgressEvent
 
-from carlearn_desktop import credentials, i18n, worker
-from carlearn_desktop.controller import (
+from learnontheroad_desktop import credentials, i18n, worker
+from learnontheroad_desktop.controller import (
     Bridge,
     Controller,
     close_allowed,
@@ -27,8 +27,8 @@ from carlearn_desktop.controller import (
     validate_source_url,
     validate_title,
 )
-from carlearn_desktop.network import candidate_hosts
-from carlearn_desktop.pairing import PairingServer, validate_host
+from learnontheroad_desktop.network import candidate_hosts
+from learnontheroad_desktop.pairing import PairingServer, validate_host
 
 URL = "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/2-introduction-cloud-compute"
 
@@ -99,16 +99,17 @@ def test_pairing_without_address_uses_best_detected_host(monkeypatch: pytest.Mon
         def update(self, jobs: list[dict[str, Any]], root: Path) -> None:
             pass
 
-    monkeypatch.setattr("carlearn_desktop.controller.PairingServer", Server)
+    monkeypatch.setattr("learnontheroad_desktop.controller.PairingServer", Server)
     monkeypatch.setattr(
-        "carlearn_desktop.controller.candidate_hosts", lambda: [{"address": "192.168.178.162"}, {"address": "10.0.0.2"}]
+        "learnontheroad_desktop.controller.candidate_hosts",
+        lambda: [{"address": "192.168.178.162"}, {"address": "10.0.0.2"}],
     )
     controller = Controller(tmp_path)
     controller.start_pairing("  ")
     controller._pairing = None
     controller.start_pairing(" 10.0.0.9 ")
     controller._pairing = None
-    monkeypatch.setattr("carlearn_desktop.controller.candidate_hosts", lambda: [])
+    monkeypatch.setattr("learnontheroad_desktop.controller.candidate_hosts", lambda: [])
     with pytest.raises(ValueError, match="Erweitert"):
         controller.start_pairing()
     assert started == ["192.168.178.162", "10.0.0.9"]
@@ -154,7 +155,7 @@ def test_worker_uses_vault_token_and_redacts_failure(
         assert os.environ["COPILOT_GITHUB_TOKEN"] == secret
         raise RuntimeError(f"failure with {secret} and Bearer other-secret")
 
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", fail)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", fail)
     monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "")
     assert worker.run_worker(tmp_path) == 1
     event = json.loads(capsys.readouterr().out.splitlines()[-1])
@@ -177,7 +178,7 @@ def test_worker_emits_chapter_progress_and_completed_metadata(
         kwargs["progress"](ProgressEvent("media", 75, "Chapter 1/2", 1, 2))
         return BuildResult(out / "course.clpkg", "a" * 64, "Cloud", "en", 1000, 2)
 
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", build)
     assert worker.run_worker(tmp_path) == 0
     start, progress, result = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert start["stage"] == "start"
@@ -200,7 +201,7 @@ def test_worker_transports_phase_params_and_timing_messages(
         kwargs["progress"](ProgressEvent("media", 50, "Synthesis took 1.4s", 1, 8, "phase.synthesis", params))
         return BuildResult(out / "course.clpkg", "a" * 64, "Cloud", "en", 1000, 8)
 
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", build)
     assert worker.run_worker(tmp_path) == 0
     events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert events[1]["params"] == params
@@ -212,7 +213,7 @@ def test_worker_transports_phase_params_and_timing_messages(
 def test_freeze_support_dispatches_child_before_argument_parsing(
     monkeypatch: pytest.MonkeyPatch, entry: str
 ) -> None:
-    from carlearn_desktop import app
+    from learnontheroad_desktop import app
 
     class ChildDispatched(Exception):
         pass
@@ -227,7 +228,7 @@ def test_freeze_support_dispatches_child_before_argument_parsing(
     monkeypatch.setattr("argparse.ArgumentParser", unexpected_parser)
     with pytest.raises(ChildDispatched):
         if entry == "module":
-            runpy.run_module("carlearn_desktop", run_name="__main__")
+            runpy.run_module("learnontheroad_desktop", run_name="__main__")
         elif entry == "frozen":
             runpy.run_path(app.__file__, run_name="__main__")
         else:
@@ -258,7 +259,7 @@ class Process:
 
 def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     process = Process([], block=True)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     controller = Controller(tmp_path)
     job = controller.start(URL, "en", chapter_parallelism=5)
     with pytest.raises(ValueError, match="bereits"):
@@ -286,7 +287,7 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
 
 def test_discard_forgets_only_unfinished_jobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     process = Process([], block=True)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     controller = Controller(tmp_path)
     job = controller.start(URL, "en")
     with pytest.raises(ValueError, match="Nur unterbrochene"):
@@ -329,7 +330,7 @@ def test_progress_params_expose_sanitized_course_and_chapter_titles(
         "message": "Sprache wird offline erzeugt",
         "params": {"course": "Azure\n  Grundlagen", "title": "Kapitel " + "x" * 400},
     }
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event]))
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event]))
     controller = Controller(tmp_path)
     controller.start(URL, "de")
     controller._reader.join(timeout=3)
@@ -362,7 +363,7 @@ def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_
     timing = {**event, "key": "phase.encode", "message": "Synthesis took 2s",
               "params": {"phase": "encode", "chapter": 5, "elapsedMs": 0, "etaSeconds": -1}}
     monkeypatch.setattr(
-        "carlearn_desktop.controller.subprocess.Popen",
+        "learnontheroad_desktop.controller.subprocess.Popen",
         lambda *args, **kwargs: Process([event, timing, {"kind": "error", "message": "Retry me"}], code=1),
     )
     controller = Controller(tmp_path)
@@ -375,7 +376,7 @@ def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_
     assert "phaseCompleted" not in saved["progressParams"]
     assert any("Synthesis took 2s" in line for line in controller.snapshot()["logs"])
     process = Process([], block=True)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     try:
         resumed = controller.resume(saved["id"])
         assert resumed["progressParams"] == {}
@@ -414,7 +415,7 @@ def test_phase_transport_roundtrips_valid_metrics_and_rejects_invalid_values(
         "message": "Phase progress", "params": params,
     }
     monkeypatch.setattr(
-        "carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event], code=1)
+        "learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event], code=1)
     )
     controller = Controller(tmp_path)
     controller.start(URL, "en")
@@ -423,7 +424,7 @@ def test_phase_transport_roundtrips_valid_metrics_and_rejects_invalid_values(
 
 
 def test_worker_exit_without_result_is_not_success(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
     controller = Controller(tmp_path)
     controller.start(URL, "en")
     controller._reader.join(timeout=3)
@@ -505,7 +506,7 @@ def test_close_requests_cancellation_before_forcing_only_its_worker_tree(
             return super().wait(timeout)
 
     process = HungProcess([], block=True)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     controller = Controller(tmp_path)
     job = controller.start(URL, "en")
     terminated: list[Any] = []
@@ -515,7 +516,7 @@ def test_close_requests_cancellation_before_forcing_only_its_worker_tree(
         terminated.append(owned)
         owned.terminate()
 
-    monkeypatch.setattr("carlearn_desktop.controller.terminate_worker", terminate)
+    monkeypatch.setattr("learnontheroad_desktop.controller.terminate_worker", terminate)
     controller.close()
     assert terminated == [process]
     assert controller.snapshot()["jobs"][0]["status"] == "cancelled"
@@ -527,8 +528,8 @@ def test_worker_can_load_native_modules_with_cancellation_monitor(tmp_path: Path
     script = """
 import sys
 from pathlib import Path
-from carlearn_desktop import worker
-from carlearn_studio import pipeline
+from learnontheroad_desktop import worker
+from learnontheroad_studio import pipeline
 worker.read_token = lambda: None
 def build(*args, **kwargs):
     import numpy
@@ -564,7 +565,7 @@ def test_finished_package_survives_restart(monkeypatch: pytest.MonkeyPatch, tmp_
             [{"kind": "result", "title": "Cloud", "chapterCount": 1, "durationMs": 1000, "sha256": "a" * 64}]
         )
 
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", start)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", start)
     controller = Controller(tmp_path)
     controller.start(URL, "en")
     controller._reader.join(timeout=3)
@@ -572,7 +573,7 @@ def test_finished_package_survives_restart(monkeypatch: pytest.MonkeyPatch, tmp_
 
 
 def test_https_library_auth_pair_once_and_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    monkeypatch.setattr("learnontheroad_desktop.pairing.validate_host", lambda host: "127.0.0.1")
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -639,9 +640,9 @@ def test_send_to_phone_outbox_transfer_and_pairing_survive_restart(
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
-    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
-    monkeypatch.setattr("carlearn_desktop.controller.candidate_hosts", lambda: [{"address": "127.0.0.1"}])
-    monkeypatch.setattr("carlearn_desktop.controller.PairingServer", functools.partial(PairingServer, port=port))
+    monkeypatch.setattr("learnontheroad_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    monkeypatch.setattr("learnontheroad_desktop.controller.candidate_hosts", lambda: [{"address": "127.0.0.1"}])
+    monkeypatch.setattr("learnontheroad_desktop.controller.PairingServer", functools.partial(PairingServer, port=port))
     job_id = _completed_job(tmp_path)
     controller = Controller(tmp_path)
     assert controller.send_to_phone(job_id) == {"phonePaired": False}
@@ -695,7 +696,7 @@ ANY_TEXT = _AnyText()
 
 @pytest.mark.skipif(sys.platform != "win32", reason="SO_EXCLUSIVEADDRUSE is Windows-specific")
 def test_second_server_cannot_share_the_port(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("carlearn_desktop.pairing.validate_host", lambda host: "127.0.0.1")
+    monkeypatch.setattr("learnontheroad_desktop.pairing.validate_host", lambda host: "127.0.0.1")
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -734,7 +735,7 @@ def test_identity_validation_normalizes_input() -> None:
 def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
     controller = Controller(tmp_path)
     job = controller.start(URL, "de", title=" Meine Actions ", exam_code="gh-200")
     controller._reader.join(timeout=3)
@@ -792,7 +793,7 @@ def test_worker_passes_overrides_and_reports_identity(
             chapter_count=1,
         )
 
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", build)
     assert worker.run_worker(tmp_path) == 0
     result = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (seen["title"], seen["exam_code"]) == ("T", "")
@@ -815,8 +816,8 @@ def test_rename_rewrites_finished_package_without_production(monkeypatch: pytest
         }
         return SimpleNamespace(returncode=0, stdout=json.dumps(event) + "\n")
 
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.run", run)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", None)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.run", run)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", None)
     controller = Controller(tmp_path)
     with pytest.raises(ValueError):
         controller.rename_course(job_id, "Neu", "nope")
@@ -837,7 +838,7 @@ def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
     for bad in ("x" * 2001, "Bad\x00"):
         with pytest.raises(ValueError):
             validate_instructions(bad)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
     controller = Controller(tmp_path)
     job = controller.start(URL, "de", instructions="Fokus auf Prüfungsfragen\nKurz halten")
     controller._reader.join(timeout=3)
@@ -878,10 +879,10 @@ def test_worker_refuses_unsupported_options_instead_of_ignoring_them(
         seen.update(kwargs)
         return SimpleNamespace(title="T", language="de", sha256="a" * 64, duration_ms=1, chapter_count=1)
 
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", old_build)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", old_build)
     assert worker.run_worker(tmp_path) == 1
     assert message in json.loads(capsys.readouterr().out.splitlines()[-1])["message"]
-    monkeypatch.setattr("carlearn_studio.pipeline.build_package", new_build)
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", new_build)
     assert worker.run_worker(tmp_path) == 0
     assert seen[parameter] == value
 
@@ -911,7 +912,7 @@ def test_source_url_can_be_corrected_and_opened(monkeypatch: pytest.MonkeyPatch,
         event = {"kind": "result", "title": "T", "examCode": "", "sha256": "c" * 64}
         return SimpleNamespace(returncode=0, stdout=json.dumps(event) + "\n")
 
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.run", run)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.run", run)
     controller = Controller(tmp_path)
     opened: list[str] = []
     assert controller.open_source(job_id, opened.append) == URL
@@ -1011,7 +1012,7 @@ def _preview_package(
 
 
 def _preview_controller(tmp_path: Path, **package: Any) -> tuple[Controller, str]:
-    from carlearn_studio.state import signing_key
+    from learnontheroad_studio.state import signing_key
 
     controller_root = tmp_path
     job_id = _completed_job(controller_root)
@@ -1060,9 +1061,9 @@ def test_preview_rejects_tampered_foreign_and_invalid_packages(tmp_path: Path) -
 
 
 def test_preview_media_path_whitelist(tmp_path: Path) -> None:
-    from carlearn_studio.state import signing_key
+    from learnontheroad_studio.state import signing_key
 
-    from carlearn_desktop.preview import PreviewError, VerifiedPackage
+    from learnontheroad_desktop.preview import PreviewError, VerifiedPackage
 
     path = tmp_path / "p.clpkg"
     _preview_package(path, signing_key(tmp_path))
@@ -1086,8 +1087,8 @@ def test_delete_removes_finished_failed_and_confirmed_running_jobs(
     status = tmp_path / "desktop-jobs" / failed / "status.json"
     status.write_text(json.dumps({**json.loads(status.read_text()), "status": "failed"}))
     process = Process([], block=True)
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
-    monkeypatch.setattr("carlearn_desktop.controller.terminate_worker", lambda worker: worker.terminate())
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("learnontheroad_desktop.controller.terminate_worker", lambda worker: worker.terminate())
     controller = Controller(tmp_path)
     controller._pairing = Server()  # type: ignore[assignment]
     controller.send_to_phone(finished)
@@ -1144,7 +1145,7 @@ def test_ui_language_setting_persists_and_switches_backend_messages(
         validate_exam_code("nope")
     with pytest.raises(ValueError):
         controller.set_ui_language("fr")
-    monkeypatch.setattr("carlearn_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
     restarted = Controller(tmp_path)
     assert restarted.snapshot()["ui"]["language"] == "en"
     job = restarted.start(URL, "de")
@@ -1159,12 +1160,12 @@ def test_close_prompt_is_translated() -> None:
     i18n.set_language("en")
     assert not close_allowed("GH-200 · Actions", lambda message: asked.append(message) or False)
     assert "“GH-200 · Actions” is being produced" in asked[0]
-    assert asked[0].endswith("Close CarLearn Studio anyway?")
+    assert asked[0].endswith("Close LearnOnTheRoad Studio anyway?")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="NTFS alternate data streams")
 def test_unblock_bundle_removes_mark_of_the_web_from_native_files(tmp_path: Path) -> None:
-    from carlearn_desktop.app import unblock_bundle
+    from learnontheroad_desktop.app import unblock_bundle
 
     runtime = tmp_path / "pythonnet" / "runtime" / "Python.Runtime.dll"
     runtime.parent.mkdir(parents=True)

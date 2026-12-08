@@ -9,9 +9,9 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from carlearn_studio import speech_pool
-from carlearn_studio.media import VoiceAudio
-from carlearn_studio.speech_pool import SpeechPool
+from learnontheroad_studio import speech_pool
+from learnontheroad_studio.media import VoiceAudio
+from learnontheroad_studio.speech_pool import SpeechPool
 
 
 class ProcessTestVoice:

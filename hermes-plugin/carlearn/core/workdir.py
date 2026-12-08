@@ -87,7 +87,7 @@ class WorkingDirectory:
         return self.root
 
     def _check_contents(self, raw: str) -> None:
-        """Refuse a directory with foreign content, e.g. a share root mounted instead of its CarLearn folder."""
+        """Refuse foreign content, e.g. a share root mounted instead of its LearnOnTheRoad folder."""
         try:
             names = [entry.name for entry in self.root.iterdir()]
         except OSError as exc:

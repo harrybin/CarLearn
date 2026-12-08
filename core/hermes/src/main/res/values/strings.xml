@@ -13,7 +13,7 @@
     <string name="hermes_testing">Teste Verbindung …</string>
     <string name="hermes_test_ok">Verbindung OK – Schlüssel bestätigt.</string>
     <string name="hermes_installing">Lade „%1$s“ …</string>
-    <string name="hermes_installed">„%1$s“ ist jetzt in CarLearn verfügbar.</string>
+    <string name="hermes_installed">„%1$s“ ist jetzt in LearnOnTheRoad verfügbar.</string>
     <string name="hermes_sending_job">Auftrag wird an Hermes gesendet …</string>
     <string name="hermes_job_cancelled">Auftrag abgebrochen.</string>
     <string name="hermes_job_failed">Erstellung fehlgeschlagen: %1$s</string>
@@ -36,7 +36,7 @@
     <string name="hermes_no_session">Hermes hat keine Sitzung geliefert – läuft das Dashboard im Gated-Modus?</string>
     <string name="hermes_session_expired">Hermes-Sitzung abgelaufen – bitte neu anmelden</string>
     <string name="hermes_unreachable_detail">Hermes nicht erreichbar: %1$s</string>
-    <string name="hermes_plugin_not_found">Nicht gefunden – ist das CarLearn-Plugin in Hermes aktiv?</string>
+    <string name="hermes_plugin_not_found">Nicht gefunden – ist das LearnOnTheRoad-Plugin in Hermes aktiv?</string>
     <string name="hermes_error_status">Hermes-Fehler %1$d</string>
     <string name="hermes_invalid_address">Ungültige Hermes-Adresse</string>
     <string name="hermes_https_required">Hermes muss per https erreichbar sein</string>

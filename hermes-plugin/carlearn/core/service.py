@@ -21,7 +21,7 @@ from .urls import UrlRejectedError, validate_source_url
 from .workdir import WorkdirError, WorkingDirectory
 
 MAX_INSTRUCTIONS = 2000
-# Mirrors carlearn_studio.models.normalize_instructions so bad notes fail before a build slot is used.
+# Mirrors learnontheroad_studio.models.normalize_instructions before a build slot is used.
 _MARKUP_RE = re.compile(r"<\s*[a-zA-Z/!?]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
@@ -67,7 +67,7 @@ class ServiceError(Exception):
         return {"ok": False, "error": self.code, "message": self.render(language)}
 
 
-class CarLearnService:
+class LearnOnTheRoadService:
     def __init__(
         self,
         data_dir: Path,
@@ -242,6 +242,10 @@ class CarLearnService:
         # Working directory unavailable: nothing to sweep, and never fall back to local storage.
         with contextlib.suppress(ServiceError):
             self.store.sweep_orphans()
+
+
+# Preserve imports used by existing Hermes integrations.
+CarLearnService = LearnOnTheRoadService
 
 
 def _id(value: str) -> str:

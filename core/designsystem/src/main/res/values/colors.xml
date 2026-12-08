@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="carlearn_ink">#0C0E16</color>
-    <color name="carlearn_graphite">#1A1B24</color>
-    <color name="carlearn_blue">#27BBED</color>
+    <color name="learnontheroad_ink">#0C0E16</color>
+    <color name="learnontheroad_graphite">#1A1B24</color>
+    <color name="learnontheroad_blue">#27BBED</color>
 </resources>
