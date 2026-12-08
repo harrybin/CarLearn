@@ -1,5 +1,6 @@
 import io
 import json
+import runpy
 import socket
 import ssl
 import subprocess
@@ -185,6 +186,59 @@ def test_worker_emits_chapter_progress_and_completed_metadata(
     assert (result["title"], result["chapterCount"]) == ("Cloud", 2)
 
 
+def test_worker_transports_phase_params_and_timing_messages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    params = {
+        "phase": "synthesis",
+        "phaseCompleted": 3,
+        "phaseTotal": 12,
+        "chapter": 5,
+        "title": "Speech",
+        "elapsedMs": 1400,
+        "etaSeconds": -1,
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
+    }
+    monkeypatch.setattr(worker, "read_token", lambda: None)
+    (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
+
+    def build(url: str, language: str, out: Path, **kwargs: Any) -> BuildResult:
+        kwargs["progress"](ProgressEvent("media", 50, "Synthesis took 1.4s", 1, 8, "phase.synthesis", params))
+        return BuildResult(out / "course.clpkg", "a" * 64, "Cloud", "en", 1000, 8)
+
+    monkeypatch.setattr("learnontheroad_studio.pipeline.build_package", build)
+    assert worker.run_worker(tmp_path) == 0
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert events[1]["params"] == params
+    assert events[1]["message"] == "Synthesis took 1.4s"
+    assert events[-1]["kind"] == "result"
+
+
+@pytest.mark.parametrize("entry", ["function", "module", "frozen"])
+def test_freeze_support_dispatches_child_before_argument_parsing(monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
+    from learnontheroad_desktop import app
+
+    class ChildDispatched(Exception):
+        pass
+
+    def dispatch() -> None:
+        raise ChildDispatched
+
+    def unexpected_parser(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("Multiprocessing child entered desktop argument parsing")
+
+    monkeypatch.setattr("multiprocessing.freeze_support", dispatch)
+    monkeypatch.setattr("argparse.ArgumentParser", unexpected_parser)
+    with pytest.raises(ChildDispatched):
+        if entry == "module":
+            runpy.run_module("learnontheroad_desktop", run_name="__main__")
+        elif entry == "frozen":
+            runpy.run_path(app.__file__, run_name="__main__")
+        else:
+            app.main()
+
+
 class Process:
     def __init__(self, events: list[dict[str, Any]], *, code: int = 0, block: bool = False) -> None:
         self.stdout = io.StringIO("".join(json.dumps(event) + "\n" for event in events))
@@ -299,6 +353,126 @@ def test_restart_marks_running_as_interrupted(tmp_path: Path) -> None:
     assert json.loads((directory / "status.json").read_text())["status"] == "interrupted"
 
 
+def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_eta(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    params = {
+        "phase": "synthesis",
+        "phaseCompleted": 2,
+        "phaseTotal": 10,
+        "chapter": 5,
+        "elapsedMs": 2000,
+        "etaSeconds": 8,
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
+    }
+    event = {
+        "kind": "progress",
+        "stage": "media",
+        "progress": 45,
+        "completed": 1,
+        "total": 8,
+        "message": "Speech segments",
+        "params": {**params, "title": "Chapter five"},
+    }
+    timing = {
+        **event,
+        "key": "phase.encode",
+        "message": "Synthesis took 2s",
+        "params": {"phase": "encode", "chapter": 5, "elapsedMs": 0, "etaSeconds": -1},
+    }
+    monkeypatch.setattr(
+        "learnontheroad_desktop.controller.subprocess.Popen",
+        lambda *args, **kwargs: Process([event, timing, {"kind": "error", "message": "Retry me"}], code=1),
+    )
+    controller = Controller(tmp_path)
+    controller.start(URL, "en")
+    controller._reader.join(timeout=3)
+    saved = Controller(tmp_path).snapshot()["jobs"][0]
+    assert saved["progressParams"] == {
+        **timing["params"],
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
+    }
+    assert "phaseCompleted" not in saved["progressParams"]
+    assert any("Synthesis took 2s" in line for line in controller.snapshot()["logs"])
+    process = Process([], block=True)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    try:
+        resumed = controller.resume(saved["id"])
+        assert resumed["progressParams"] == {}
+    finally:
+        process.done.set()
+        controller._reader.join(timeout=3)
+
+
+@pytest.mark.parametrize(
+    "params,expected",
+    [
+        (
+            {
+                "phase": "synthesis",
+                "phaseCompleted": 3,
+                "phaseTotal": 12,
+                "chapter": 5,
+                "elapsedMs": 1400,
+                "etaSeconds": 0,
+                "draftsCompleted": 4,
+                "mediaCompleted": 1,
+            },
+            {
+                "phase": "synthesis",
+                "phaseCompleted": 3,
+                "phaseTotal": 12,
+                "chapter": 5,
+                "elapsedMs": 1400,
+                "etaSeconds": 0,
+                "draftsCompleted": 4,
+                "mediaCompleted": 1,
+            },
+        ),
+        (
+            {
+                "phase": "unknown",
+                "phaseCompleted": True,
+                "phaseTotal": "12",
+                "chapter": -1,
+                "elapsedMs": -1,
+                "etaSeconds": -2,
+                "draftsCompleted": -1,
+                "mediaCompleted": 1.5,
+            },
+            {},
+        ),
+        (
+            {"phase": "chapter", "chapter": 0, "title": "", "phaseCompleted": 2, "phaseTotal": 8},
+            {"phase": "chapter", "chapter": 0, "phaseCompleted": 2, "phaseTotal": 8},
+        ),
+        ({"phase": "draft", "etaSeconds": -1}, {"phase": "draft", "etaSeconds": -1}),
+        ({}, {}),
+    ],
+)
+def test_phase_transport_roundtrips_valid_metrics_and_rejects_invalid_values(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, params: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    event = {
+        "kind": "progress",
+        "stage": "media",
+        "progress": 45,
+        "completed": 1,
+        "total": 8,
+        "message": "Phase progress",
+        "params": params,
+    }
+    monkeypatch.setattr(
+        "learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event], code=1)
+    )
+    controller = Controller(tmp_path)
+    controller.start(URL, "en")
+    controller._reader.join(timeout=3)
+    assert Controller(tmp_path).snapshot()["jobs"][0]["progressParams"] == expected
+
+
 def test_worker_exit_without_result_is_not_success(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
     controller = Controller(tmp_path)
@@ -328,6 +502,76 @@ def test_shutdown_terminates_only_dedicated_worker_descendants() -> None:
         if process.poll() is None:
             terminate_worker(process)
         process.stdout.close()
+
+
+def test_shutdown_removes_speech_pool_children_but_preserves_another_job_tree() -> None:
+    script = """
+import json
+import multiprocessing
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(time.sleep, 60) for _ in range(2)]
+        print(json.dumps([child.pid for child in multiprocessing.active_children()]), flush=True)
+        time.sleep(60)
+"""
+    processes: list[subprocess.Popen[str]] = []
+    try:
+        for _ in range(2):
+            processes.append(
+                subprocess.Popen(  # noqa: S603
+                    [sys.executable, "-c", script], stdout=subprocess.PIPE, text=True
+                )
+            )
+        target, unrelated = processes
+        assert target.stdout is not None
+        assert unrelated.stdout is not None
+        target_children = json.loads(target.stdout.readline())
+        unrelated_children = json.loads(unrelated.stdout.readline())
+        assert len(target_children) == len(unrelated_children) == 2
+        assert all(psutil.pid_exists(pid) for pid in [*target_children, *unrelated_children])
+
+        terminate_worker(target)
+
+        assert target.wait(timeout=5) != 0
+        assert all(not psutil.pid_exists(pid) for pid in target_children)
+        assert unrelated.poll() is None
+        assert all(psutil.pid_exists(pid) for pid in unrelated_children)
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                terminate_worker(process)
+            process.wait(timeout=10)
+            if process.stdout is not None:
+                process.stdout.close()
+
+
+def test_close_requests_cancellation_before_forcing_only_its_worker_tree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class HungProcess(Process):
+        def wait(self, timeout: float | None = None) -> int:
+            if timeout == 5 and not self.done.is_set():
+                raise subprocess.TimeoutExpired("fake-worker", timeout)
+            return super().wait(timeout)
+
+    process = HungProcess([], block=True)
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "en")
+    terminated: list[Any] = []
+
+    def terminate(owned: Any) -> None:
+        assert (controller.jobs_root / job["id"] / "cancel.request").is_file()
+        terminated.append(owned)
+        owned.terminate()
+
+    monkeypatch.setattr("learnontheroad_desktop.controller.terminate_worker", terminate)
+    controller.close()
+    assert terminated == [process]
+    assert controller.snapshot()["jobs"][0]["status"] == "cancelled"
 
 
 def test_worker_can_load_native_modules_with_cancellation_monitor(tmp_path: Path) -> None:

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { ProductionCard } from "./ProductionCard";
 import { activeCue, activeSegment, clampSeek, formatClock } from "./playback";
 import type { DesktopApi, Job, Snapshot } from "./bridge";
 import {
@@ -590,6 +591,144 @@ describe("authoring notes and original URL", () => {
 });
 
 describe("production helpers", () => {
+    it("shows media queue completion without inventing a current chapter", () => {
+        const queued = job({
+            stage: "media",
+            completed: 2,
+            total: 8,
+            progressParams: {
+                phase: "chapter",
+                chapter: 0,
+                phaseCompleted: 2,
+                phaseTotal: 8,
+                mediaCompleted: 2,
+            },
+        });
+        expect(chapterCounter(queued)).toBe("2 von 8 Kapiteln fertig");
+        render(
+            <ProductionCard
+                job={queued}
+                now={Date.now()}
+                busy={false}
+                onCancel={vi.fn()}
+                onResume={vi.fn()}
+                onDiscard={vi.fn()}
+            />,
+        );
+        expect(screen.getByText("Medienwarteschlange: 2 / 8")).toBeTruthy();
+        expect(screen.queryByText("Kapitel 3 von 8")).toBeNull();
+    });
+
+    it("uses the actual out-of-order chapter and keeps overlapping drafting active", () => {
+        const overlapping = job({
+            stage: "media",
+            completed: 1,
+            total: 8,
+            progressParams: {
+                chapter: 5,
+                draftsCompleted: 4,
+                mediaCompleted: 1,
+            },
+        });
+        expect(chapterCounter(overlapping)).toBe("Kapitel 5 von 8");
+        expect(stageStatus(overlapping, "structure")).toBe("current");
+        expect(stageStatus(overlapping, "media")).toBe("current");
+        expect(
+            stageStatus(
+                {
+                    ...overlapping,
+                    progressParams: { draftsCompleted: 8, mediaCompleted: 1 },
+                },
+                "structure",
+            ),
+        ).toBe("done");
+        expect(stageStatus(job({ stage: "media" }), "structure")).toBe("done");
+        expect(
+            chapterCounter({
+                ...overlapping,
+                status: "completed",
+                completed: 8,
+            }),
+        ).toBe("8 von 8 Kapiteln fertig");
+        expect(
+            stageStatus(
+                {
+                    ...overlapping,
+                    progressParams: { draftsCompleted: 0, mediaCompleted: 0 },
+                },
+                "structure",
+            ),
+        ).toBe("current");
+    });
+
+    it("renders localized phase counters and phase-only ETA, hiding unknown or inactive estimates", () => {
+        setLanguage("en");
+        const current = job({
+            stage: "media",
+            total: 8,
+            currentTitle: "Chapter five",
+            progressParams: {
+                phase: "synthesis",
+                chapter: 5,
+                phaseCompleted: 3,
+                phaseTotal: 12,
+                elapsedMs: 65_000,
+                etaSeconds: 90,
+                draftsCompleted: 4,
+                mediaCompleted: 1,
+            },
+        });
+        const props = {
+            now: Date.now(),
+            busy: false,
+            onCancel: vi.fn(),
+            onResume: vi.fn(),
+            onDiscard: vi.fn(),
+        };
+        try {
+            const { rerender } = render(
+                <ProductionCard {...props} job={current} />,
+            );
+            expect(
+                screen.getByText("Speech synthesis: 3 / 12 segments"),
+            ).toBeTruthy();
+            expect(screen.getByText("Phase elapsed: 1:05")).toBeTruthy();
+            expect(
+                screen.getByText("Estimated phase remaining: 1:30"),
+            ).toBeTruthy();
+            expect(screen.getByText("Chapter 5 of 8")).toBeTruthy();
+            rerender(
+                <ProductionCard
+                    {...props}
+                    job={{
+                        ...current,
+                        progressParams: {
+                            phase: "visuals",
+                            phaseCompleted: 1,
+                            phaseTotal: 2,
+                            etaSeconds: -1,
+                        },
+                    }}
+                />,
+            );
+            expect(screen.getByText("Visuals: 1 / 2 visuals")).toBeTruthy();
+            expect(screen.queryByText(/Estimated phase remaining/)).toBeNull();
+            rerender(
+                <ProductionCard
+                    {...props}
+                    job={{ ...current, status: "failed" }}
+                />,
+            );
+            expect(screen.queryByText(/Estimated phase remaining/)).toBeNull();
+            rerender(
+                <ProductionCard {...props} job={job({ stage: "media" })} />,
+            );
+            expect(screen.queryByText(/Phase elapsed/)).toBeNull();
+        } finally {
+            setLanguage("de");
+        }
+    });
+
     it("formats elapsed time and maps stage progress", () => {
         expect(formatElapsed(3_725_000)).toBe("1:02:05");
         expect(formatElapsed(65_000)).toBe("1:05");

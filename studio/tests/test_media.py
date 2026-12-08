@@ -91,6 +91,57 @@ def test_local_mp3_sample_timing_and_chapter_tags() -> None:
     assert tags["CTOC:toc"].child_element_ids == ["s1", "s2"]
 
 
+def test_parallel_paragraphs_preserve_pcm_pauses_and_sample_timestamps(monkeypatch: pytest.MonkeyPatch) -> None:
+    second_done = threading.Event()
+    finished: list[str] = []
+    encoded: list[media.Samples] = []
+    original_encode = media._encode_mp3
+
+    class DifferentDurations:
+        def generate(self, text: str) -> VoiceAudio:
+            rate = 22_050 if text.startswith("künstliche") else 24_000
+            length = rate + (137 if rate == 22_050 else 113)
+            samples = (np.sin(np.arange(length) * 0.1) * 0.1).astype(np.float32)
+            return VoiceAudio(samples, rate)
+
+    def encode(samples: media.Samples, segments: list[media.TimedSegment], title: str) -> bytes:
+        encoded.append(samples.copy())
+        return original_encode(samples, segments, title)
+
+    monkeypatch.setattr(media, "_encode_mp3", encode)
+    voice = DifferentDurations()
+    sequential = synthesize_chapter(voice, chapter())
+
+    def batch(texts: list[str]) -> list[VoiceAudio]:
+        def generate(index: int, text: str) -> VoiceAudio:
+            if index == 0:
+                assert second_done.wait(timeout=3)
+            result = voice.generate(text)
+            finished.append(text)
+            if index == 1:
+                second_done.set()
+            return result
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(generate, index, text) for index, text in enumerate(texts)]
+            return [future.result() for future in futures]
+
+    phases: list[tuple[str, int, int, int]] = []
+    parallel = synthesize_chapter(voice, chapter(), batch=batch, timing=lambda *values: phases.append(values))
+    assert finished[0].startswith("Programmierschnittstelle")
+    assert parallel.segments == sequential.segments
+    assert parallel.duration_ms == sequential.duration_ms
+    assert np.array_equal(encoded[0], encoded[1])
+    assert parallel.segments[0].end_ms == parallel.segments[1].start_ms
+    assert [(phase, done, total) for phase, _, done, total in phases] == [
+        ("synthesis", 0, 2),
+        ("synthesis", 1, 2),
+        ("synthesis", 2, 2),
+        ("encode", 0, 1),
+        ("encode", 1, 1),
+    ]
+
+
 def test_pronunciation_boundaries_and_loudness() -> None:
     assert normalize_german("KI, API und 20% z. B. SKI") == (
         "künstliche Intelligenz, Programmierschnittstelle und 20 Prozent zum Beispiel SKI"
@@ -154,6 +205,37 @@ def test_model_bootstrap_checks_digest_and_restores_cache(tmp_path: Path, monkey
     (model_dir / "tokens.txt").write_text("tampered", encoding="utf-8")
     media._extract_model(archive, tmp_path)
     assert (model_dir / "tokens.txt").read_bytes() == b"model"
+
+
+def test_verified_model_skips_decompression_until_cache_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = archive_bytes()
+    monkeypatch.setattr(media, "MODEL_SHA256", hashlib.sha256(payload).hexdigest())
+    archive = tmp_path / f"{media.MODEL_NAME}.tar.bz2"
+    archive.write_bytes(payload)
+    model = media._model("de")
+    real_extract = media._extract_model
+    extractions: list[Path] = []
+
+    def counting_extract(source: Path, cache: Path, voice: media.VoiceModel | None = None) -> Path:
+        extractions.append(source)
+        return real_extract(source, cache, voice)
+
+    monkeypatch.setattr(media, "_extract_model", counting_extract)
+    model_dir, _ = media.prepare_voice(tmp_path)
+    assert media.prepare_voice(tmp_path)[0] == model_dir
+    assert len(extractions) == 1
+    (model_dir / "tokens.txt").write_bytes(b"MODEL")
+    media.prepare_voice(tmp_path)
+    assert len(extractions) == 2
+    assert (model_dir / "tokens.txt").read_bytes() == b"model"
+    media._stamp_path(tmp_path, model).write_text('{"archiveSha256": "other", "files": {}}', encoding="utf-8")
+    media.prepare_voice(tmp_path)
+    assert len(extractions) == 3
+    archive.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="pinned SHA"):
+        media.prepare_voice(tmp_path)
 
 
 def test_model_download_mismatch_and_zip_slip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

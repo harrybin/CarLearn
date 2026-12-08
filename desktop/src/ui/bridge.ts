@@ -30,6 +30,16 @@ export type Job = {
     officialTitle?: string;
     instructions?: string;
     chapterParallelism?: number;
+    progressParams?: {
+        phase?: string;
+        phaseCompleted?: number;
+        phaseTotal?: number;
+        chapter?: number;
+        elapsedMs?: number;
+        etaSeconds?: number;
+        draftsCompleted?: number;
+        mediaCompleted?: number;
+    };
     delivery?: Delivery;
 };
 

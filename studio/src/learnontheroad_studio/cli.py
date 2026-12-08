@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import multiprocessing
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -95,6 +96,7 @@ def report_progress(event: ProgressEvent) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    multiprocessing.freeze_support()
     args = build_parser().parse_args(argv)
     lang = resolve_cli_language(getattr(args, "ui_language", None) or args.lang)
     if args.command == "build":

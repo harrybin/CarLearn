@@ -19,6 +19,60 @@ const stageKeys: Record<string, MessageKey> = {
     completed: "stage.completed",
 };
 
+const phaseKeys: Record<string, MessageKey> = {
+    crawl: "stage.crawl",
+    draft: "stage.structure",
+    synthesis: "phase.synthesis",
+    encode: "phase.encode",
+    visuals: "phase.visuals",
+    packaging: "phase.packaging",
+    chapter: "phase.chapter",
+};
+
+function PhaseDetail({ job, running }: { job: Job; running: boolean }) {
+    const params = job.progressParams;
+    const key = params?.phase ? phaseKeys[params.phase] : undefined;
+    if (!params || !key || job.status === "completed") return null;
+    const counter =
+        params.phaseCompleted !== undefined && params.phaseTotal !== undefined
+            ? t(
+                  params.phase === "synthesis"
+                      ? "phase.segments"
+                      : params.phase === "visuals"
+                        ? "phase.visualCount"
+                        : "phase.counter",
+                  {
+                      completed: params.phaseCompleted,
+                      total: params.phaseTotal,
+                  },
+              )
+            : "";
+    return (
+        <div className="phase-detail">
+            <p>
+                {t(key)}
+                {counter ? `: ${counter}` : ""}
+            </p>
+            {params.elapsedMs !== undefined ? (
+                <p className="hint">
+                    {t("phase.elapsed", {
+                        elapsed: formatElapsed(params.elapsedMs),
+                    })}
+                </p>
+            ) : null}
+            {running &&
+            params.etaSeconds !== undefined &&
+            params.etaSeconds >= 0 ? (
+                <p className="hint">
+                    {t("phase.eta", {
+                        remaining: formatElapsed(params.etaSeconds * 1000),
+                    })}
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
 export function stageName(stage: string): string {
     const key = stageKeys[stage];
     return key ? t(key) : stage;
@@ -151,6 +205,7 @@ export function ProductionCard({
             </ol>
             {job ? (
                 <div className="job-detail" aria-live="polite">
+                    <PhaseDetail job={job} running={running} />
                     {job.currentTitle ? (
                         <p className="current-title" title={job.currentTitle}>
                             <span>{counter ?? t("card.current")}</span>

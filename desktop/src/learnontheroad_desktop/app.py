@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import multiprocessing
 import os
 import sys
 from importlib.resources import files
@@ -25,6 +26,7 @@ def unblock_bundle(root: Path) -> int:
 
 
 def main() -> None:
+    multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(description="LearnOnTheRoad Studio desktop")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--auth", action="store_true", help=argparse.SUPPRESS)

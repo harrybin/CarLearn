@@ -126,14 +126,39 @@ form, German or English) is independent of the UI language.
 ## Creating and resuming a course
 
 Choose **"Parallel chapters"** in the creation form: **2–5**, default **2**.
-The limit applies to both AI chapter writing and local audio/visual generation,
-with a separate speech engine per media worker. More parallel chapters need
-more RAM and CPU; the speedup depends on the PC and Copilot throughput.
+AI chapter writing overlaps with local audio/visual generation: media can start
+as soon as a draft is ready, without waiting for all chapter drafts. Speech
+segments run in a CPU process pool capped at
+`min(chapter_parallelism, max(1, cpu_count // 2))` speech workers. Each process
+uses `max(1, min(4, cpu_count // (2 * speech_workers)))` native inference threads.
+Tasks are the original draft paragraphs, not arbitrary sentence splits, to
+preserve prosody and avoid audible seams. Paragraph results are assembled in
+original order with sample-accurate boundaries before encoding, preserving cue
+alignment and existing cache keys.
+More parallel chapters need more RAM and CPU; the speedup depends on the PC and
+Copilot throughput.
+A matched four-chapter real-Piper benchmark took 101.17 s with the previous
+threaded implementation and 81.95 s with the process pool (19% less time,
+1.23x speedup in that pair only). The repeat pair took 198.24 s threaded
+versus 179.88 s with the process pool (9.3% less time, 1.10x speedup).
+Measured improvement was therefore about 9-19% across these serial runs;
+encoding also varied from about 0.65 s to 1.1-1.7 s and visuals from about
+0.4 s to 0.7-1.0 s. The cause of this variability has not been verified.
+These are not controlled full-course measurements or a guarantee for a
+72-chapter course. Process startup and the native thread budget can also
+outweigh gains on small jobs.
+The voice model is verified and extracted once per build; workers load it from
+that directory. A stamp of per-file SHA-256 hashes then lets later builds and
+resumes re-hash the extracted files (about 1.1–1.5 s measured with Thorsten-high)
+instead of decompressing the 115 MB archive again (37–39 s measured); any
+mismatch falls back to the full verify-and-repair extraction.
 The choice is saved with the job and reused by **"Resume production"**, including
 after restarting Studio (older jobs use 2). The finished course always retains
 the original chapter order. Progress counts completed chapters, which may finish
 out of order. Failure or cancellation stops remaining work without publishing a
-partial package; finished drafts/audio remain cached.
+partial package; finished drafts/audio remain cached. Cache keys and formats are
+unchanged; no migration or cache clearing is required. The Windows executable
+dispatches multiprocessing children before desktop argument parsing or UI startup.
 
 1. Under **"Create course"**, enter an HTTPS URL from `learn.microsoft.com`:
    a certification, learning path, module or single unit.
@@ -163,14 +188,35 @@ partial package; finished drafts/audio remain cached.
    appears above the phase. Below it, the title of the chapter currently being
    worked on is shown with a counter, e.g. "Chapter 1 of 8" while the first
    chapter is being produced (long titles are shortened; the full title is in
-   the tooltip), followed by the latest status message. If no new message
+   the tooltip), followed by the latest status message. Out-of-order progress
+   identifies the actual chapter, not the next chapter after the finished count.
+   Media queue updates (`phase=chapter`, `chapter=0`, empty title) instead show
+   the completed media count; they do not identify a current chapter.
+   The current detail distinguishes source reading, drafting, speech synthesis,
+   encoding, visuals and packaging, with segment/visual counters when available.
+   It shows elapsed phase/chapter time and an estimated remaining time for
+   **that phase only**, never a whole-course ETA. Unknown estimates are omitted.
+   Draft events can interleave after media starts. Drafting and media can both
+   be active in the stepper; drafting is only marked
+   complete when its own chapter counter is complete. Older jobs/events keep
+   their existing chapter-counter and stepper fallback. Phase timing messages
+   also appear in the existing log as localized `phase.draft`,
+   `phase.synthesis`, `phase.encode`, `phase.visuals` and `phase.packaging`
+   messages with phase/chapter elapsed time; there is no separate `timing.phase`
+   event. The latest progress details survive restart, while
+   resuming clears stale estimates until fresh events arrive. If no new message
    arrives for more than 60 s, a **"Still working …"** hint appears; long
    chapters take that long to synthesize. If the Windows setting to reduce
    animations is enabled (`prefers-reduced-motion`), the animations are
    omitted and the texts remain. Progress is saved persistently.
 5. **"Stop"** requests a cooperative cancellation. A running crawl, model or
    synthesis step may still take some time. When closing, the app waits briefly
-   and terminates the worker if necessary.
+   and terminates the worker if necessary, including its recursive SDK and
+   speech-process descendants, escalating to a kill if they do not exit.
+   Cleanup is scoped to the owned worker PID/tree, not process names; unrelated
+   Python processes and other course jobs are not targeted. This cleanup
+   requires the desktop shutdown path and a live worker parent; an external
+   hard kill or an already-orphaned pool needs separate parent-death handling.
 6. After a stop, error, crash, closed app or PC restart, the production card
    shows **Interrupted** or **Failed** on the next start, with the button
    **"Resume production" ↻**. This restarts the same job and reuses everything
@@ -381,7 +427,7 @@ pywebview's bridge evaluation, not for model content.
 | ONNX DLL error | Use Python 3.12 x64 and the locked dependencies; do not upgrade to sherpa-onnx 2.x |
 | `FileNotFoundError … lexicon.de.yaml` (German course, ZIP) | Use a ZIP from this version or rebuild with `build.ps1`; then resume the job in the library |
 | Cancelling takes time | The running step ends cooperatively; then use **"Resume production"** |
-| "Still working …" stays for a long time | Synthesizing long chapters takes time; progress is reported per chapter. If it hangs, close the app and use **"Resume production"** – finished work is kept |
+| "Still working ..." stays for a long time | Long synthesis/encoding steps can take time; check the current phase, segment counter and timing log. Estimates cover only the current phase. If it hangs, close the app and use **"Resume production"** - finished work is kept |
 | Phone cannot reach the PC | Under **"Advanced"**, choose the address of the shared Wi-Fi; private network, firewall port 8765, no guest network/AP isolation |
 | No address detected | Connect the PC to the home network, use **"Search network again"** or enter it manually under **"Advanced"** |
 | QR already used | Stop sharing and start it again |
