@@ -3,7 +3,8 @@ name: release-android
 # Signed Android artifacts per release (analogous to alfatherapp's release.yml):
 #   version (compute next vX.Y.Z + versionCode, reserve the tag) → build (signed AAB/APK, mapping, SHA256SUMS)
 #   → test (in parallel) + deploy-test (Play test track, default "internal"; GitHub pre-release with a deployments table)
-#   → deploy-production (main only, after approval in the play-production environment; promotes the same versionCode).
+#   → deploy-production (main only, after approval in the play-production environment; promotes the same versionCode
+#     via the shared play-production.yml, also used by release-all).
 # Without PLAY_SERVICE_ACCOUNT_JSON the run still succeeds: deploy-test skips the Play upload with a notice, the
 # pre-release carries the signed AAB for a manual upload, and deploy-production is skipped. build_only=true builds
 # and tests without reserving a tag or touching Play/GitHub releases (for validating the pipeline). Setup: docs/release.md.
@@ -64,7 +65,6 @@ permissions:
 env:
   PACKAGE: harrybin.carlearn
   TEST_TRACK: ${{ inputs.track || 'internal' }}
-  PROD_TRACK: production
   NOTES_LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
 
 jobs:
@@ -298,42 +298,16 @@ jobs:
   deploy-production:
     if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only && !inputs.artifacts_only && needs.deploy-test.outputs.uploaded == 'true'
     needs: [version, test, deploy-test]
-    runs-on: ubuntu-latest
     permissions:
       contents: write
-    # Configure required reviewers on this environment so production needs an explicit approval.
-    environment:
-      name: play-production
-      url: https://play.google.com/store/apps/details?id=harrybin.carlearn
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-      TAG: ${{ needs.version.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.13"
-
-      - run: pip install -r tools/release/requirements-play.txt
-
-      - name: Promote tested artifact to Google Play production
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          STATUS: ${{ inputs.play_status }}
-          NOTES: ${{ inputs.release_notes }}
-          CODE: ${{ needs.version.outputs.version_code }}
-        run: |
-          python3 tools/release/play_publish.py promote --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
-            --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track "$PROD_TRACK" --code "$CODE"
-
-      - name: Mark GitHub release as released
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PROD_URL: https://play.google.com/store/apps/details?id=harrybin.carlearn
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh release view "$TAG" --json body --jq .body > body.md
-          line="| Release (Google Play production) | ✅ [Deployed]($PROD_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | same artifact |"
-          LINE="$line" python3 -c 'import os,sys; print("\n".join(os.environ["LINE"] if l.startswith("| Release (Google Play production)") else l for l in sys.stdin.read().splitlines()))' < body.md > notes.md
-          gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md
+    # Shared gated stage; the play-production environment's required reviewers approve every promotion.
+    uses: ./.github/workflows/play-production.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      tag: ${{ needs.version.outputs.tag }}
+      version_code: ${{ needs.version.outputs.version_code }}
+      play_status: ${{ inputs.play_status }}
+      release_notes: ${{ inputs.release_notes }}
+      mark_latest: true
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}

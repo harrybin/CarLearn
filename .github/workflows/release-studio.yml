@@ -29,6 +29,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv build
+      # Locked runtime versions for installing the wheel without the source tree (Hermes release installer).
+      - run: uv export --frozen --no-dev --no-hashes --no-emit-project -q -o dist/learnontheroad_studio-constraints.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad_studio-dist

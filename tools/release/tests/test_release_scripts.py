@@ -161,7 +161,9 @@ class CollectArtifactsTest(unittest.TestCase):
             "learnontheroad_studio.exe", "LearnOnTheRoad-Studio.exe",
             "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
+            "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
         ]
+        self.released = sorted([*self.names, "learnontheroad-hermes-plugin-0.1.1.tar.gz"])
         for index, name in enumerate(self.names):
             folder = self.source / str(index)
             folder.mkdir(parents=True)
@@ -169,9 +171,9 @@ class CollectArtifactsTest(unittest.TestCase):
         (self.source / "SHA256SUMS.txt").write_text("old product checksum")
 
     def test_flatten_all_products_and_hash_actual_bytes(self) -> None:
-        self.assertEqual(collect_artifacts.collect(self.source, self.dest, "0.1.1"), sorted(self.names))
+        self.assertEqual(collect_artifacts.collect(self.source, self.dest, "0.1.1"), self.released)
         checksums = (self.dest / "SHA256SUMS.txt").read_text().splitlines()
-        self.assertEqual(len(checksums), len(self.names))
+        self.assertEqual(len(checksums), len(self.released))
         for line in checksums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((self.dest / name).read_bytes()).hexdigest())
@@ -182,8 +184,18 @@ class CollectArtifactsTest(unittest.TestCase):
              "--dest", str(self.dest), "--version", "0.1.1"],
             capture_output=True, text=True, check=True,
         )
-        self.assertEqual(result.stdout.splitlines(), sorted(self.names))
-        self.assertEqual(len(list(self.dest.iterdir())), len(self.names) + 1)
+        self.assertEqual(result.stdout.splitlines(), self.released)
+        self.assertEqual(len(list(self.dest.iterdir())), len(self.released) + 1)
+
+    def test_versioned_hermes_plugin_matches_stable_download(self) -> None:
+        collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        stable = (self.dest / "learnontheroad-hermes-plugin.tar.gz").read_bytes()
+        self.assertEqual((self.dest / "learnontheroad-hermes-plugin-0.1.1.tar.gz").read_bytes(), stable)
+
+    def test_missing_hermes_installer_is_rejected(self) -> None:
+        (self.source / "10" / self.names[10]).unlink()
+        with self.assertRaisesRegex(SystemExit, "learnontheroad-hermes-install.sh"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
 
     def test_partial_build_is_rejected_before_writing(self) -> None:
         (self.source / "1" / self.names[1]).unlink()

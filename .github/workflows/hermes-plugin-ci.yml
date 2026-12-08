@@ -44,13 +44,17 @@ jobs:
       - name: Tests (pytest, coverage >= 80 %)
         run: uv run pytest
 
-      - name: Plugin bundle
+      - name: Plugin bundle and release installer
         run: |
           mkdir -p dist
           tar --exclude='__pycache__' -czf dist/learnontheroad-hermes-plugin.tar.gz -C . carlearn
+          install -m 0755 scripts/install-in-container.sh dist/learnontheroad-hermes-install.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad-hermes-plugin
-          path: hermes-plugin/dist/learnontheroad-hermes-plugin.tar.gz
+          path: |
+            hermes-plugin/dist/learnontheroad-hermes-plugin.tar.gz
+            hermes-plugin/dist/learnontheroad-hermes-install.sh
+          if-no-files-found: error
           retention-days: 14

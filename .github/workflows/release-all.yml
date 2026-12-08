@@ -1,5 +1,11 @@
 name: release-all
 
+# One release for every product: signed Android AAB/APK, Studio CLI EXE + wheel/sdist + constraints, Windows desktop
+# ZIP/EXE, Hermes plugin archive + checksum-verifying installer, and one SHA256SUMS.txt.
+#   preflight → android | studio | desktop | hermes (existing workflows via workflow_call) → collect
+#   → play (Google Play test track) → release (GitHub release, marked latest) → production (play-production approval).
+# Only a manual workflow_dispatch on main with build_only=false publishes; every other run is a dry run that builds,
+# tests and collects all products without reserving a tag, creating a release or contacting Google Play.
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +15,7 @@ on:
         options: [patch, minor, major]
         default: patch
       track:
-        description: Google Play testing track (never production)
+        description: Google Play testing track for the upload
         type: choice
         options: [internal, alpha, beta]
         default: internal
@@ -21,6 +27,10 @@ on:
       release_notes:
         description: Optional Play What's new text (max 500 characters)
         type: string
+      production:
+        description: After the test upload, queue the approval-gated Play production promotion (play-production)
+        type: boolean
+        default: true
       build_only:
         description: Build and test all artifacts; no tag, GitHub release or Play upload
         type: boolean
@@ -37,25 +47,34 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.mode.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Validate release request offline
+      - name: Decide publish mode
+        id: mode
         env:
-          BUILD_ONLY: ${{ inputs.build_only }}
-          TRACK: ${{ inputs.track }}
-          NOTES: ${{ inputs.release_notes }}
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ github.ref == 'refs/heads/main' && !inputs.build_only && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only == false }}
         run: |
           if [[ "$GITHUB_REF" != refs/heads/* ]]; then
             echo "::error::Run this workflow from a branch, not a tag."
             exit 1
           fi
-          if [ "$BUILD_ONLY" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+          if [ "$PUBLISH" = "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Publishing is allowed only from main; use build_only=true on other refs."
             exit 1
           fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Publish mode: $PUBLISH (false = dry run without tag, GitHub release or Play upload)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate release request offline
+        env:
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          TRACK: ${{ inputs.track || 'internal' }}
+          NOTES: ${{ inputs.release_notes }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ steps.mode.outputs.publish == 'true' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+        run: |
           python3 -c 'import os; import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.release_notes(os.environ["NOTES"], []); assert os.environ["TRACK"] in ("internal", "alpha", "beta")'
-          if [ "$BUILD_ONLY" != "true" ]; then
+          if [ "$PUBLISH" = "true" ]; then
             python3 -c 'import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.credentials_info()'
           fi
           python3 -m unittest discover -s tools/release/tests
@@ -63,18 +82,18 @@ jobs:
   android:
     needs: preflight
     permissions:
-      contents: write # Existing version job reserves the shared vX.Y.Z tag only for publishing.
+      contents: write # The version job reserves the shared vX.Y.Z tag only when publishing.
     uses: ./.github/workflows/release-android.yml
     with:
-      bump: ${{ inputs.bump }}
-      build_only: ${{ inputs.build_only }}
+      bump: ${{ inputs.bump || 'patch' }}
+      build_only: ${{ needs.preflight.outputs.publish != 'true' }}
       artifacts_only: true
     secrets: inherit
 
   studio:
     needs: preflight
     permissions:
-      contents: write # Required by the existing tag-release job; reusable artifact mode keeps it skipped.
+      contents: write # Required by the Studio tag-release job; artifacts_only keeps it skipped.
     uses: ./.github/workflows/release-studio.yml
     with:
       artifacts_only: true
@@ -90,7 +109,7 @@ jobs:
     uses: ./.github/workflows/hermes-plugin-ci.yml
 
   collect:
-    needs: [android, studio, desktop, hermes]
+    needs: [preflight, android, studio, desktop, hermes]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -112,16 +131,20 @@ jobs:
         env:
           VERSION: ${{ needs.android.outputs.version }}
           CODE: ${{ needs.android.outputs.version_code }}
-          BUILD_ONLY: ${{ inputs.build_only }}
+          PUBLISH: ${{ needs.preflight.outputs.publish }}
         run: |
-          echo "### LearnOnTheRoad $VERSION (versionCode $CODE)" >> "$GITHUB_STEP_SUMMARY"
-          echo "All products built and tested. build_only=$BUILD_ONLY." >> "$GITHUB_STEP_SUMMARY"
-          echo 'Desktop EXE requires the runtime from the Windows ZIP; it is not standalone.' >> "$GITHUB_STEP_SUMMARY"
-          cat dist/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### LearnOnTheRoad $VERSION (versionCode $CODE)"
+            echo "All products built, tested and collected. publish=$PUBLISH."
+            echo 'Desktop EXE requires the runtime from the Windows ZIP; it is not standalone.'
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   play:
-    if: ${{ !inputs.build_only }}
-    needs: [android, collect]
+    if: needs.preflight.outputs.publish == 'true'
+    needs: [preflight, android, collect]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -142,6 +165,7 @@ jobs:
         run: |
           python3 -c 'import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.credentials_info()'
       - run: pip install -r tools/release/requirements-play.txt
+      # A rejected upload key (pending upload-key reset in Play Console) fails here with an explicit hint.
       - name: Upload tested AAB to Play testing
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -159,8 +183,8 @@ jobs:
             --expected-code "$CODE"
 
   release:
-    if: ${{ !inputs.build_only }}
-    needs: [android, collect, play]
+    if: needs.preflight.outputs.publish == 'true'
+    needs: [preflight, android, collect, play]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -170,7 +194,8 @@ jobs:
         with:
           name: release-all-${{ needs.android.outputs.version }}
           path: dist
-      - name: Create one GitHub pre-release containing every product
+      # Not a pre-release: releases/latest/download/... must resolve to these Studio and Hermes assets.
+      - name: Create one GitHub release containing every product
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -179,21 +204,56 @@ jobs:
           CODE: ${{ needs.android.outputs.version_code }}
           TRACK: ${{ inputs.track }}
           STATUS: ${{ inputs.play_status }}
+          PRODUCTION: ${{ inputs.production }}
           TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           (cd dist && sha256sum --check SHA256SUMS.txt)
+          if [ "$PRODUCTION" = "true" ]; then
+            production="⏳ Awaiting approval in [workflow run]($RUN_URL)"
+          else
+            production="Not scheduled"
+          fi
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
           cat > notes.md <<EOF
           ## Deployments
 
           | Channel | Status | versionCode |
           | --- | --- | --- |
-          | Google Play $TRACK | $STATUS ([tester opt-in]($TEST_URL)) | $CODE |
-          | Google Play production | Not scheduled | - |
+          | Test (Google Play $TRACK) | ✅ [Uploaded]($TEST_URL) ($STATUS) $(date -u +%Y-%m-%d) | $CODE |
+          | Release (Google Play production) | $production | same artifact |
 
-          Android AAB/APK, Studio CLI EXE, wheel/sdist, Windows desktop ZIP/EXE,
-          Hermes plugin and SHA-256 checksums are attached.
+          Android AAB/APK, Studio CLI EXE, wheel/sdist and constraints, Windows desktop ZIP/EXE,
+          Hermes plugin archive and installer, and SHA-256 checksums are attached.
           The desktop EXE requires the accompanying ZIP runtime; extract the ZIP to run it.
           Python distributions retain their own package versions.
+
+          ## Hermes plugin (plugin ID \`carlearn\`)
+
+          Install or update plugin and Studio inside the Hermes container; every download is SHA-256 verified:
+
+          \`\`\`sh
+          docker exec -u hermes hermes sh -c 'set -e; cd "\$(mktemp -d)"; u=$base; curl -fsSL --proto =https -O "\$u/SHA256SUMS.txt" -O "\$u/learnontheroad-hermes-install.sh"; grep "  learnontheroad-hermes-install.sh\$" SHA256SUMS.txt | sha256sum -c -; sh learnontheroad-hermes-install.sh --from-release $TAG'
+          \`\`\`
+
+          Details: [docs/hermes.md](https://github.com/$GH_REPO/blob/$TAG/docs/hermes.md).
           EOF
-          gh release create "$TAG" dist/* --verify-tag --prerelease --title "LearnOnTheRoad $VERSION" \
+          gh release create "$TAG" dist/* --verify-tag --latest --title "LearnOnTheRoad $VERSION" \
             --notes-file notes.md --generate-notes
+
+  production:
+    if: needs.preflight.outputs.publish == 'true' && inputs.production
+    needs: [preflight, android, play, release]
+    permissions:
+      contents: write
+    # Same gated stage as release-android; waits for a required reviewer of the play-production environment.
+    uses: ./.github/workflows/play-production.yml
+    with:
+      version: ${{ needs.android.outputs.version }}
+      tag: ${{ needs.android.outputs.tag }}
+      version_code: ${{ needs.android.outputs.version_code }}
+      play_status: ${{ inputs.play_status }}
+      release_notes: ${{ inputs.release_notes }}
+      mark_latest: false
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}

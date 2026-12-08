@@ -8,6 +8,10 @@ import re
 import shutil
 from pathlib import Path
 
+HERMES_PLUGIN = "learnontheroad-hermes-plugin.tar.gz"
+HERMES_INSTALLER = "learnontheroad-hermes-install.sh"
+STUDIO_CONSTRAINTS = "learnontheroad_studio-constraints.txt"
+
 
 def collect(source: Path, dest: Path, version: str) -> list[str]:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -20,7 +24,9 @@ def collect(source: Path, dest: Path, version: str) -> list[str]:
         "learnontheroad_studio.exe",
         "LearnOnTheRoad-Studio.exe",
         "LearnOnTheRoad-Studio-windows-x64.zip",
-        "learnontheroad-hermes-plugin.tar.gz",
+        HERMES_PLUGIN,
+        HERMES_INSTALLER,
+        STUDIO_CONSTRAINTS,
     }
     files: dict[str, Path] = {}
     for path in sorted(source.rglob("*")):
@@ -46,6 +52,8 @@ def collect(source: Path, dest: Path, version: str) -> list[str]:
     if dest.exists() and any(dest.iterdir()):
         raise SystemExit("release destination must be empty")
     dest.mkdir(parents=True, exist_ok=True)
+    # Versioned plugin archive for pinning plus the unversioned name for releases/latest/download/... URLs.
+    files[f"learnontheroad-hermes-plugin-{version}.tar.gz"] = files[HERMES_PLUGIN]
     checksums: list[str] = []
     for name, path in sorted(files.items()):
         target = dest / name
