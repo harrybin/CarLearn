@@ -45,20 +45,38 @@ def launch_environment() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if name != SUPPRESS}
 
 
-def reveal_once(show: Callable[[], object]) -> Callable[[], None]:
-    """Show the main window and close the splash exactly once, from whichever event fires first."""
-    lock = threading.Lock()
-    done = False
+class StartupGate:
+    """Decides exactly once whether the hidden main window becomes ready or startup times out.
 
-    def reveal() -> None:
-        nonlocal done
-        with lock:
-            if done:
-                return
-            done = True
+    A window whose UI never reported "loaded" is never shown: on timeout the splash closes,
+    the window is abandoned and the caller reports a startup error instead.
+    """
+
+    def __init__(self, show: Callable[[], object], abandon: Callable[[], object]) -> None:
+        self._show = show
+        self._abandon = abandon
+        self._lock = threading.Lock()
+        self._decided = False
+        self.timed_out = False
+
+    def _decide(self) -> bool:
+        with self._lock:
+            if self._decided:
+                return False
+            self._decided = True
+            return True
+
+    def ready(self) -> None:
+        if not self._decide():
+            return
         try:
-            show()
+            self._show()
         finally:
             close()
 
-    return reveal
+    def timeout(self) -> None:
+        if not self._decide():
+            return
+        self.timed_out = True
+        close()
+        self._abandon()
