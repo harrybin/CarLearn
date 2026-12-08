@@ -10,6 +10,20 @@ function Invoke-Checked {
 Invoke-Checked npm @('ci', '--no-audit', '--no-fund')
 Invoke-Checked npm @('run', 'build')
 Invoke-Checked uv @('sync', '--locked')
+$version = $env:RELEASE_VERSION
+if ([string]::IsNullOrWhiteSpace($version)) {
+    $version = (& uv run python -c 'from importlib.metadata import version; print(version("learnontheroad-desktop"))').Trim()
+}
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version: $version" }
+$iscc = $env:ISCC
+if ([string]::IsNullOrWhiteSpace($iscc)) {
+    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($command) { $iscc = $command.Source }
+    else { $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+}
+if (-not (Test-Path -LiteralPath $iscc)) { throw 'Inno Setup 6 is required. Install it from https://jrsoftware.org/isinfo.php or set ISCC to ISCC.exe.' }
+$compilerBanner = (& $iscc '/?' 2>&1 | Out-String)
+if ($compilerBanner -notmatch '(?m)^Inno Setup 6 Command-Line Compiler') { throw 'This build requires Inno Setup 6.' }
 # Every pronunciation lexicon the bundled Studio ships (lexicon.de.yaml, lexicon.en.yaml, ...).
 $lexicons = Get-ChildItem '..\studio\src\learnontheroad_studio\lexicon.*.yaml' |
     ForEach-Object { '--add-data', "$($_.FullName);learnontheroad_studio" }
@@ -36,7 +50,15 @@ Invoke-Checked '.\dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe' @('--sel
 Invoke-Checked '.\dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe' @('--smoke')
 Copy-Item '..\docs\desktop.md' 'dist\LearnOnTheRoad-Studio\README.md'
 Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\LearnOnTheRoad-Studio'
+$bundle = (Resolve-Path 'dist\LearnOnTheRoad-Studio').Path
+$inventory = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
+    ForEach-Object { $_.FullName.Substring($bundle.Length + 1).Replace('\', '/') } |
+    Where-Object { $_ -ne 'studio-install.json' } | Sort-Object)
+@{version=$version; files=$inventory} | ConvertTo-Json -Depth 3 |
+    Set-Content 'dist\LearnOnTheRoad-Studio\studio-install.json' -Encoding utf8NoBOM
 Compress-Archive -Path 'dist\LearnOnTheRoad-Studio' -DestinationPath 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Force
+Invoke-Checked $iscc @("/DAppVersion=$version", 'installer.iss')
+& '..\tools\windows\sign-executable.ps1' -Path 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe'
 
 # Release test: a browser-downloaded ZIP marks every extracted file with Mark-of-the-Web (ZoneId=3);
 # pythonnet must still load Python.Runtime.dll from such a copy.
@@ -53,7 +75,10 @@ try {
     }
     $smoke = & (Join-Path $motw 'LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe') --smoke
     if ($LASTEXITCODE -ne 0 -or -not ($smoke -match '"clr": true')) { throw "MOTW smoke failed: $smoke" }
+    # Real hidden WinForms/EdgeChromium initialization, not just Python imports.
+    Invoke-Checked (Join-Path $motw 'LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe') @('--gui-smoke')
 } finally {
     Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
 }
 Get-FileHash 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Algorithm SHA256
+& '.\test-install.ps1'

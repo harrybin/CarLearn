@@ -109,6 +109,47 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2-Fenster konnte nicht erstellt werden",
         "app.running": "LearnOnTheRoad Studio läuft bereits.",
         "app.startError": "LearnOnTheRoad Studio – Startfehler",
+        "runtime.assembly": (
+            "Installationsdatei fehlt: {name}. Bitte das vollständige Studio-Setup erneut ausführen. "
+            "Python muss nicht installiert werden."
+        ),
+        "runtime.python": (
+            "Die gebündelte Python-Laufzeit ist inkompatibel. Bitte das Windows-x64-Setup erneut ausführen "
+            "(Python 3.12 ist enthalten)."
+        ),
+        "runtime.windows": "Studio benötigt Windows 10/11 x64. Bitte das passende Windows-x64-Setup verwenden.",
+        "runtime.net": (
+            "Microsoft .NET Framework 4.6.2 oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
+        ),
+        "runtime.webview": (
+            "Microsoft Edge WebView2 Evergreen Runtime fehlt. Bitte von "
+            "https://developer.microsoft.com/microsoft-edge/webview2/ installieren und Studio erneut starten."
+        ),
+        "runtime.gui": (
+            "WebView2 konnte die lokale Oberfläche nicht laden. "
+            "Bitte WebView2 reparieren und Studio-Setup erneut ausführen."
+        ),
+        "update.version": "Ungültige Versionsnummer.",
+        "update.release": "Keine gültige stabile GitHub-Version mit Setup und SHA256SUMS.txt gefunden.",
+        "update.checksum": "Prüfsumme fehlt oder stimmt nicht. Installation wurde nicht verändert.",
+        "update.archive": "Ungültige oder unsichere Installationsdateien.",
+        "update.conflict": (
+            "Update würde eine fremde Datei überschreiben: {name}. Bitte diese Datei verschieben und erneut versuchen."
+        ),
+        "update.recovered": "Unterbrochenes Update zurückgesetzt. Bitte Update erneut herunterladen.",
+        "update.health": "Startprüfung fehlgeschlagen; vorherige Programmdateien werden wiederhergestellt.",
+        "update.installed": "Update installiert. Studio wurde neu gestartet.",
+        "update.failed": "Update fehlgeschlagen: {error}",
+        "update.setup": "Windows-Setup fehlgeschlagen (Exit {code}). Siehe setup.log im Update-Ordner.",
+        "update.busy": "Eine Update-Prüfung oder Installation läuft bereits.",
+        "update.unsupported": "Automatische Updates sind nur in der installierten Windows-App verfügbar.",
+        "update.notReady": "Bitte zuerst das Update herunterladen und prüfen.",
+        "update.active": (
+            "Produktion läuft. Update erst nach Abschluss installieren; Aufträge werden nicht unterbrochen."
+        ),
+        "update.rollback": (
+            "Wiederherstellung fehlgeschlagen: {error}. Programm nicht starten; Update-Helfer erneut ausführen."
+        ),
     },
     "en": {
         "title.control": "The course title must not contain control characters",
@@ -208,6 +249,34 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2 window could not be created",
         "app.running": "LearnOnTheRoad Studio is already running.",
         "app.startError": "LearnOnTheRoad Studio – startup error",
+        "runtime.assembly": (
+            "Installation file missing: {name}. Run the complete Studio setup again. You do not need to install Python."
+        ),
+        "runtime.python": (
+            "The bundled Python runtime is incompatible. Run the Windows-x64 setup again (Python 3.12 is included)."
+        ),
+        "runtime.windows": "Studio requires Windows 10/11 x64. Use the Windows-x64 setup.",
+        "runtime.net": "Microsoft .NET Framework 4.6.2 or newer is missing. Update Windows and run setup again.",
+        "runtime.webview": (
+            "Microsoft Edge WebView2 Evergreen Runtime is missing. Install it from "
+            "https://developer.microsoft.com/microsoft-edge/webview2/ and restart Studio."
+        ),
+        "runtime.gui": "WebView2 could not load the local interface. Repair WebView2 and run Studio setup again.",
+        "update.version": "Invalid version number.",
+        "update.release": "No valid stable GitHub release with setup and SHA256SUMS.txt found.",
+        "update.checksum": "Checksum missing or incorrect. The installation was not changed.",
+        "update.archive": "Invalid or unsafe installation files.",
+        "update.conflict": "Update would overwrite an unrelated file: {name}. Move that file and try again.",
+        "update.recovered": "Interrupted update rolled back. Download the update again.",
+        "update.health": "Startup check failed; restoring previous program files.",
+        "update.installed": "Update installed. Studio was restarted.",
+        "update.failed": "Update failed: {error}",
+        "update.setup": "Windows setup failed (exit {code}). See setup.log in the update directory.",
+        "update.busy": "An update check or installation is already running.",
+        "update.unsupported": "Automatic updates are only available in the installed Windows app.",
+        "update.notReady": "Download and verify the update first.",
+        "update.active": "Production is active. Install after it finishes; jobs will not be interrupted.",
+        "update.rollback": "Rollback failed: {error}. Do not start Studio; run the update helper again.",
     },
 }
 

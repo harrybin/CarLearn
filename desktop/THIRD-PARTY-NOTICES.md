@@ -9,6 +9,8 @@
   SIL Open Font License 1.1. Full license: `FONT-LICENSE-OFL.txt`.
 - React / React DOM: MIT. pywebview: BSD-3-Clause. Python: PSF license.
   Windows WebView2 is a separately installed Microsoft runtime.
+- Windows setup is built with Inno Setup 6 by Jordan Russell and Martijn Laan.
+  Inno Setup license and source: <https://github.com/jrsoftware/issrc>.
 - The portable application includes Studio's dependencies, including sherpa-onnx
   (Apache-2.0), ONNX Runtime (MIT), Pillow (HPND) and lameenc / LAME (LGPL).
   Dependency license metadata is included with the PyInstaller distribution.

@@ -51,7 +51,28 @@ export type Delivery = {
 
 export type CourseIdentity = { examCode: string; officialTitle: string };
 
+export type UpdateStatus = {
+    state:
+        | "idle"
+        | "checking"
+        | "available"
+        | "current"
+        | "downloading"
+        | "verifying"
+        | "staging"
+        | "ready"
+        | "restarting"
+        | "installed"
+        | "error";
+    current: string;
+    supported: boolean;
+    available?: string;
+    progress?: number;
+    message?: string;
+};
+
 export type Snapshot = {
+    update?: UpdateStatus;
     jobs: Job[];
     logs: string[];
     libraryPath: string;
@@ -81,6 +102,9 @@ export type HostCandidate = {
 };
 
 export interface DesktopApi {
+    check_update(): Promise<void>;
+    download_update(): Promise<void>;
+    install_update(): Promise<void>;
     get_snapshot(): Promise<Snapshot>;
     start_build(
         url: string,

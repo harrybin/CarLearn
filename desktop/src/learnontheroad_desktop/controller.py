@@ -28,6 +28,7 @@ from learnontheroad_desktop.i18n import read_setting, resolve, set_language, tr,
 from learnontheroad_desktop.network import candidate_hosts
 from learnontheroad_desktop.pairing import PairingServer
 from learnontheroad_desktop.preview import VerifiedPackage, chapter_media, outline
+from learnontheroad_desktop.updater import Updater
 from learnontheroad_desktop.worker import safe_message
 
 ACTIVE = {"running", "cancelling"}
@@ -165,6 +166,8 @@ class Controller:
         self._reader: threading.Thread | None = None
         self._pairing: PairingServer | None = None
         self._closing = False
+        self.updater = Updater(self.root)
+        self.request_exit: Callable[[], None] | None = None
         self._jobs: dict[str, dict[str, Any]] = {}
         self._logs: list[str] = []
         self._phone: dict[str, Any] = self._load_phone()
@@ -248,6 +251,7 @@ class Controller:
                 "logs": self._logs.copy(),
                 "pairing": pairing,
                 "libraryPath": str(self.jobs_root),
+                "update": self.updater.snapshot(),
                 "ui": {
                     "setting": self._language_setting,
                     "language": current_language(),
@@ -263,6 +267,20 @@ class Controller:
             language = set_language(resolve(setting))
             self._log(tr("log.language", language=language))
             return {"setting": setting, "language": language}
+
+    def install_update(self) -> None:
+        with self._lock:
+            if self.has_active_job():
+                raise RuntimeError(tr("update.active"))
+            if self.request_exit is None:
+                raise RuntimeError(tr("update.unsupported"))
+            self._closing = True
+            try:
+                self.updater.launch()
+            except Exception:
+                self._closing = False
+                raise
+            self.request_exit()
 
     def start(
         self,
@@ -720,6 +738,15 @@ class Bridge:
 
     def get_snapshot(self) -> dict[str, Any]:
         return self._controller.snapshot()
+
+    def check_update(self) -> None:
+        self._controller.updater.begin()
+
+    def download_update(self) -> None:
+        self._controller.updater.begin(download=True)
+
+    def install_update(self) -> None:
+        self._controller.install_update()
 
     def start_build(
         self,

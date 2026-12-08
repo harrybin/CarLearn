@@ -5,6 +5,7 @@ import json
 import multiprocessing
 import os
 import sys
+import threading
 from importlib.resources import files
 from pathlib import Path
 
@@ -25,8 +26,7 @@ def unblock_bundle(root: Path) -> int:
     return removed
 
 
-def main() -> None:
-    multiprocessing.freeze_support()
+def _main() -> None:
     parser = argparse.ArgumentParser(description="LearnOnTheRoad Studio desktop")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--auth", action="store_true", help=argparse.SUPPRESS)
@@ -34,7 +34,13 @@ def main() -> None:
     parser.add_argument("--job", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--smoke", action="store_true", help="Check bundled pipeline and UI imports, then exit")
     parser.add_argument("--selfcheck", action="store_true", help="Check bundled studio data files, then exit")
+    parser.add_argument("--gui-smoke", action="store_true", help="Initialize the real Windows webview, then exit")
+    parser.add_argument("--apply-update", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.apply_update:
+        from learnontheroad_desktop.updater import run_helper
+
+        sys.exit(run_helper(args.apply_update))
     if args.selfcheck:
         from learnontheroad_studio.cli import selfcheck
 
@@ -54,6 +60,9 @@ def main() -> None:
     bundle = getattr(sys, "_MEIPASS", None)
     if sys.platform == "win32" and bundle:
         unblock_bundle(Path(bundle))
+    from learnontheroad_desktop.runtime import configure_windows_runtime
+
+    configure_windows_runtime()
     import webview
 
     from learnontheroad_desktop.controller import Bridge, Controller, close_allowed
@@ -61,7 +70,32 @@ def main() -> None:
 
     page = Path(str(files("learnontheroad_desktop").joinpath("web", "index.html")))
     if not page.is_file():
+        if getattr(sys, "frozen", False):
+            raise RuntimeError(tr("runtime.assembly", name="web/index.html"))
         raise RuntimeError(tr("app.uiMissing"))
+    if args.gui_smoke:
+        window = webview.create_window("Studio startup check", str(page), hidden=True)
+        if window is None:
+            raise RuntimeError(tr("app.windowFailed"))
+        smoke_window = window
+        loaded = threading.Event()
+
+        def ready() -> None:
+            if smoke_window.evaluate_js("document.getElementById('root') !== null"):
+                loaded.set()
+            smoke_window.destroy()
+
+        window.events.loaded += ready
+        timer = threading.Timer(45, window.destroy)
+        timer.start()
+        try:
+            webview.start(gui="edgechromium", debug=False, private_mode=True)
+        finally:
+            timer.cancel()
+        if not loaded.is_set():
+            raise RuntimeError(tr("runtime.gui"))
+        print(json.dumps({"gui": True, "renderer": "edgechromium"}))
+        return
     if args.smoke:
         import lameenc
         import onnxruntime  # noqa: F401
@@ -127,6 +161,7 @@ def main() -> None:
         )
         if window is None:
             raise RuntimeError(tr("app.windowFailed"))
+        controller.request_exit = window.destroy
 
         def ask(message: str) -> bool:
             if sys.platform != "win32":
@@ -150,16 +185,28 @@ def main() -> None:
         from learnontheroad_desktop.worker import safe_message
 
         message = tr("app.running") if isinstance(error, Timeout) else safe_message(str(error))
-        if sys.platform == "win32":
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(None, message, tr("app.startError"), 0x10)
-        else:
-            raise
+        raise RuntimeError(message) from error
     finally:
         if controller:
             controller.close()
         instance.release()
+
+
+def main() -> None:
+    multiprocessing.freeze_support()
+    try:
+        _main()
+    except Exception as error:
+        from learnontheroad_desktop.i18n import tr
+
+        message = str(error)
+        if sys.platform == "win32" and not any(flag in sys.argv for flag in ("--smoke", "--gui-smoke", "--selfcheck")):
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, tr("app.startError"), 0x10)
+        else:
+            print(message, file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
