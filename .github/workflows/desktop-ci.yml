@@ -53,6 +53,9 @@ jobs:
           # ISCC /? reports its help with a nonzero exit; the banner above is the validation.
           $global:LASTEXITCODE = 0
           "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Test setup and uninstaller signing (throwaway certificate)
+        shell: pwsh
+        run: .\test-installer-signing.ps1
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
         env:

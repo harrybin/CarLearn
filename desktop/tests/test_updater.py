@@ -402,10 +402,19 @@ def test_helper_installs_and_restarts_after_parent_exit(tmp_path: Path, monkeypa
     (tmp_path / "data").mkdir()
     monkeypatch.setattr(updater, "run_setup", lambda setup, destination: bundle(destination, "1.1.0", extra=True))
     monkeypatch.setattr(updater, "health_check", lambda _: None)
+    monkeypatch.setenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", "1")
     launches = []
-    monkeypatch.setattr(updater.subprocess, "Popen", lambda command, **_: launches.append(command))
+    environments: list[dict[str, str]] = []
+
+    def launch(command: list[str], **kwargs: dict[str, str]) -> None:
+        launches.append(command)
+        environments.append(kwargs["env"])
+
+    monkeypatch.setattr(updater.subprocess, "Popen", launch)
     assert updater.run_helper(path) == 0
     assert launches == [[str(target / updater.EXE)]]
+    # The restarted Studio is user-visible and shows its startup splash again.
+    assert "PYINSTALLER_SUPPRESS_SPLASH_SCREEN" not in environments[0]
     assert json.loads((tmp_path / "data" / "update-result.json").read_text())["state"] == "installed"
 
 

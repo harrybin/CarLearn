@@ -70,6 +70,14 @@ The v0.1.3 ZIP contained the managed WebView2 DLLs but could fail resolving
 `_internal\webview\lib` bundle layout explicitly. Reinstall using the new setup;
 do not copy DLLs from another machine or add a system-Python dependency.
 
+Starting Studio shows a splash screen (logo, status in the app language) about
+one second after launch, before Python has loaded. The main window stays hidden
+until its interface has loaded, then replaces the splash; if loading never
+reports back, the window is shown after 60 seconds anyway. A startup error
+closes the splash before the error message appears. Command-line modes and the
+background worker processes show no splash. Startup also defers loading the
+GitHub Copilot SDK and the phone pairing server until they are needed.
+
 The app needs no Windows service, no administrator rights and no cloud server.
 Uninstall through Windows **Installed apps** after production finishes.
 User data is intentionally kept; setup/uninstall never force-stop a generation.
@@ -552,7 +560,7 @@ unchanged Studio and Android components keep their own security reviews.
 | A05 Configuration | Specific private IPv4, no wildcard bind; UI local only, no debug WebView |
 | A06 Components | Locked Python/npm dependencies; npm production audit without findings; no full Python CVE audit |
 | A07 Authentication | One-time pairing code; stored Copilot token is never returned; sign-in can be checked explicitly |
-| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE in trusted CI builds |
+| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE, setup and uninstaller in trusted CI builds |
 | A09 Logging | Sanitized, bounded phase/error messages; no SDK debug output or pairing URIs |
 | A10 SSRF | Desktop validates via Studio's URL allowlist; the crawler re-checks redirects |
 

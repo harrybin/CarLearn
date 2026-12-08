@@ -79,6 +79,23 @@ FEATURE = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" wid
 """
 
 
+# Windows Studio startup splash (PyInstaller bootloader). Fully opaque: the Tk splash only supports a
+# magenta colour key, which would fringe antialiased edges. The bootloader draws the status text at y=300.
+SPLASH = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 340" width="560" height="340" role="img" aria-label="LearnOnTheRoad Studio">
+{DEFS}
+<rect width="560" height="340" fill="url(#bg)"/>
+<g stroke="{BLUE}" stroke-opacity="0.12" stroke-width="7" stroke-linecap="round">
+<path d="M330 180v40M358 160v80M386 140v120M414 165v70M442 150v100M470 170v60M498 185v30"/>
+</g>
+<g transform="translate(280 112) scale(2.6) translate(-54 -54)">{MOTIF}</g>
+<circle cx="280" cy="112" r="84" fill="none" stroke="#3a3b47" stroke-width="2"/>
+<text x="280" y="232" text-anchor="middle" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" font-weight="700" fill="#E8EAF0">Learn<tspan fill="{BLUE}">OnTheRoad</tspan> Studio</text>
+<rect x="200" y="258" width="160" height="4" rx="2" fill="{BLUE}"/>
+<rect y="336" width="560" height="4" fill="{BLUE}"/>
+</svg>
+"""
+
+
 def render(markup: str, width: int, height: int | None = None) -> Image.Image:
     data = resvg_py.svg_to_bytes(svg_string=markup, width=width, height=height or width, font_files=FONTS)
     return Image.open(io.BytesIO(bytes(data))).convert("RGBA")
@@ -122,6 +139,7 @@ def main() -> None:
     render(WINDOWS, 256).save(DESIGN / "learnontheroad.ico", sizes=[(s, s) for s in sizes])
     (ROOT / "desktop/src/ui/assets/learnontheroad.svg").write_text(LOGO, encoding="utf-8", newline="\n")
     shutil.copyfile(DESIGN / "learnontheroad.ico", ROOT / "desktop/assets/learnontheroad.ico")
+    render(SPLASH, 560, 340).convert("RGB").save(ROOT / "desktop/assets/splash.png", optimize=True)
 
     previews = DESIGN / "previews"
     previews.mkdir(exist_ok=True)

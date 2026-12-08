@@ -20,6 +20,7 @@ import psutil
 from filelock import FileLock
 
 from learnontheroad_desktop.i18n import read_setting, resolve, set_language, tr
+from learnontheroad_desktop.splash import launch_environment
 
 REPO = "harrybin/LearnOnTheRoad"
 ASSET = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
@@ -344,7 +345,7 @@ def run_helper(plan_path: Path) -> int:
         if recovery.exists():
             return 1  # Never restart a partially restored installation.
     try:
-        subprocess.Popen([str(Path(plan["target"]) / EXE)], cwd=plan["target"])  # noqa: S603
+        subprocess.Popen([str(Path(plan["target"]) / EXE)], cwd=plan["target"], env=launch_environment())  # noqa: S603
     except OSError as error:
         write_json(result_path, {"state": "error", "message": tr("update.failed", error=str(error))})
         return 1

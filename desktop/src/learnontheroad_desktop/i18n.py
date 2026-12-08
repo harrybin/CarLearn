@@ -109,6 +109,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2-Fenster konnte nicht erstellt werden",
         "app.running": "LearnOnTheRoad Studio läuft bereits.",
         "app.startError": "LearnOnTheRoad Studio – Startfehler",
+        "splash.runtime": "Laufzeitumgebung wird vorbereitet …",
+        "splash.ui": "Oberfläche wird geladen …",
         "runtime.assembly": (
             "Installationsdatei fehlt: {name}. Bitte das vollständige Studio-Setup erneut ausführen. "
             "Python muss nicht installiert werden."
@@ -253,6 +255,8 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2 window could not be created",
         "app.running": "LearnOnTheRoad Studio is already running.",
         "app.startError": "LearnOnTheRoad Studio – startup error",
+        "splash.runtime": "Preparing runtime …",
+        "splash.ui": "Loading user interface …",
         "runtime.assembly": (
             "Installation file missing: {name}. Run the complete Studio setup again. You do not need to install Python."
         ),

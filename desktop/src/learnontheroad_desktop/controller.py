@@ -19,14 +19,13 @@ from urllib.parse import urlparse
 
 import psutil
 from learnontheroad_studio.allowlist import is_allowed_url
-from learnontheroad_studio.pipeline import validate_chapter_parallelism
-from learnontheroad_studio.state import signing_key
 
 from learnontheroad_desktop import credentials, i18n
 from learnontheroad_desktop.i18n import language as current_language
 from learnontheroad_desktop.i18n import read_setting, resolve, set_language, tr, write_setting
 from learnontheroad_desktop.network import candidate_hosts
 from learnontheroad_desktop.pairing import PairingServer
+from learnontheroad_desktop.paths import desktop_home
 from learnontheroad_desktop.preview import VerifiedPackage, chapter_media, outline
 from learnontheroad_desktop.updater import Updater
 from learnontheroad_desktop.worker import safe_message
@@ -97,13 +96,6 @@ def close_allowed(active_title: str | None, ask: Callable[[str], bool]) -> bool:
     if active_title is None:
         return True
     return ask(tr("close.prompt", title=active_title))
-
-
-def desktop_home() -> Path:
-    configured = os.environ.get("CARLEARN_DESKTOP_HOME")
-    if configured:
-        return Path(configured)
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "CarLearnStudio"
 
 
 def worker_command(*args: str) -> list[str]:
@@ -298,6 +290,8 @@ class Controller:
         selected_voice = validate_voice(voice, language)
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
         instructions = validate_instructions(instructions)
+        from learnontheroad_studio.pipeline import validate_chapter_parallelism
+
         chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
         with self._lock:
             if self._closing:
@@ -696,6 +690,8 @@ class Controller:
         path = self.jobs_root / job_id / "course.clpkg"
         if not path.is_file():
             raise ValueError(tr("package.missing"))
+        from learnontheroad_studio.state import signing_key
+
         return VerifiedPackage(path, signing_key(self.root).public_key())
 
     def preview_course(self, job_id: str) -> dict[str, Any]:
