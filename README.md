@@ -19,6 +19,8 @@ prepared, not-yet-published de/en metadata.
 
 ## Screenshots
 
+### Android phone
+
 <p align="center">
   <img src="docs/images/phone-library.png" alt="Library on the phone with the AB-730 course and the Continue listening card" width="240">
   &nbsp;
@@ -27,6 +29,21 @@ prepared, not-yet-published de/en metadata.
   <img src="docs/images/phone-media-controls.png" alt="Media controls on the phone with the current driving visual as cover art" width="240">
 </p>
 <p align="center"><em>Phone: library with "Continue listening" · player with synced visual and subtitles · background playback with media controls (the cover is the same "driving visual" Android Auto shows)</em></p>
+
+The optional [Hermes connection settings](docs/hermes.md#in-the-app) are shown
+in the app guide; no credentials appear in the screenshots.
+
+### Windows Studio
+
+<p align="center">
+  <img src="docs/images/studio-create.png" alt="LearnOnTheRoad Studio course form with source URL, language, Parallel chapters and authoring notes" width="360">
+  <img src="docs/images/studio-progress.png" alt="LearnOnTheRoad Studio showing illustrative audio and visual production progress" width="360">
+</p>
+
+The built Studio interface with isolated documentation data: course creation
+including **Parallel chapters**, and an illustrative production state.
+See the [desktop guide](docs/desktop.md#screenshots) for larger images and the
+finished-course library. No real production or sign-in was used for these captures.
 
 | | |
 |---|---|

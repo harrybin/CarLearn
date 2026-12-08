@@ -47,6 +47,11 @@ and signature (Ed25519) run locally in the Hermes container.
 
 ### In the app
 
+<img src="images/phone-hermes-settings.png" alt="Android app Hermes connection settings with empty address, username and password fields" width="300">
+
+The phone app currently has no separate global settings page. This is the
+optional Hermes connection setup, captured on an emulator without credentials.
+
 1. Library → cloud icon **Packages from Hermes** ("Pakete von Hermes").
 2. **Connect to Hermes** ("Mit Hermes verbinden"): address (e.g. `https://hermes.tailnet-name.ts.net`), user and password of the
    Hermes dashboard. The password is not stored, only the tokens (encrypted, Android Keystore).

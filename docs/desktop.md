@@ -5,6 +5,33 @@ visuals and timestamps. The React interface uses the existing Python pipeline
 directly; TTS and MP3 encoding run on the PC. Only text generation uses GitHub
 Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
 
+## Screenshots
+
+These captures render the built Windows Studio interface headlessly with
+isolated documentation data. The progress and completed-course states are
+illustrative, not a live production. No credentials, personal library or
+Copilot calls were used.
+
+### Create a course
+
+The form includes the course language, **Parallel chapters** (2 by default),
+exam code, title and optional authoring notes.
+
+<img src="images/studio-create.png" alt="LearnOnTheRoad Studio creation form including Parallel chapters" width="900">
+
+### Follow production
+
+The production card and sidebar show the current phase, chapter and progress.
+
+<img src="images/studio-progress.png" alt="Illustrative Studio production at 64 percent during Audio and visuals" width="900">
+
+### Find the finished course
+
+The library offers **Send to phone**, **Rename** and **Listen** for completed
+courses.
+
+<img src="images/studio-library.png" alt="Studio library with the completed AB-730 example course" width="900">
+
 ## Installation: portable ZIP
 
 1. Download the **learnontheroad_desktop-windows-x64** artifact from a **desktop-ci**

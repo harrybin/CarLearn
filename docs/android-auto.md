@@ -28,6 +28,11 @@ LearnOnTheRoad is a phone-first Android learning app with optional **Android Aut
 - **Voice search** ("Hey Google, spiele Prompts in LearnOnTheRoad") runs via `onSearch`/`onSetMediaItems` with `BrowseTree.search()`. It searches course and chapter titles; "Kapitel 3" is recognized as a chapter number. An empty search resumes "Continue listening".
 - **Resumption.** `onPlaybackResumption` resumes at the saved position.
 
+The phone's media controls use the same reduced artwork as Android Auto; this
+is a phone screenshot, not a DHU capture:
+
+<img src="images/phone-media-controls.png" alt="Phone media controls with the current reduced driving visual as artwork" width="540">
+
 ## Testing with the Desktop Head Unit (DHU)
 
 The DHU check is part of the Definition of Done.
@@ -36,7 +41,7 @@ The DHU check is part of the Definition of Done.
 
 ### Canvas extension "Android Auto"
 
-`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). The installed package stays `harrybin.carlearn`; the renamed activity is `de.harrybin.learnontheroad.MainActivity`. Package, activity and service names are in `settings.mjs` (`app`). That runtime configuration needs a separate guided extension update; it is not changed by the documentation rename.
+`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). The installed package stays `harrybin.carlearn`; the renamed activity is `de.harrybin.learnontheroad.MainActivity`. Package, activity and service names are shared by the runtime and tests through `settings.mjs` (`app`).
 
 ```powershell
 cd .github\extensions\android-auto
@@ -58,6 +63,11 @@ Prerequisites: `adb` on the `PATH`, the DHU in the SDK and exactly one authorize
    ```
 
    In the DHU console, `screenshot <datei>.png` creates a screenshot. Crop out the map half before sharing, because it shows the location.
+
+Some Google Play emulator images contain only the Android Auto stub, which
+opens Play sign-in instead of head-unit settings. A real DHU capture requires
+the full Android Auto client and an enabled head-unit server; a phone media
+notification is not a substitute for verifying the DHU.
 
 ## Checklist (driver distraction & media quality)
 
