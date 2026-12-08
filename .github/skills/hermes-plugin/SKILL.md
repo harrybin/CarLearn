@@ -83,4 +83,4 @@ docker rm -f clhermes; docker volume rm clhermes-data
 ```
 - Always use `docker exec -u hermes`; a root shell has `HOME=/root`.
 - Granting `conversation.cards` needs `docker exec -it`.
-- Never install on the user's Raspberry Pi without asking.
+- Never install on the user's Hermes host without asking.
