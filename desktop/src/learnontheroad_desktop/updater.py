@@ -134,6 +134,45 @@ def checksum(text: str) -> str:
     return matches[0]
 
 
+def authenticode(path: Path) -> tuple[str, str]:
+    """Return (status, signer subject) from Windows Authenticode verification."""
+    if sys.platform != "win32":
+        return "NotSupported", ""
+    script = (
+        "$s = Get-AuthenticodeSignature -LiteralPath $env:STUDIO_SIGNED_FILE; "
+        "[Console]::Out.Write((@{status=[string]$s.Status; subject=[string]$s.SignerCertificate.Subject} | "
+        "ConvertTo-Json -Compress))"
+    )
+    result = subprocess.run(  # noqa: S603
+        [
+            str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"),
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            script,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**os.environ, "STUDIO_SIGNED_FILE": str(path)},
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if result.returncode:
+        raise ValueError(tr("update.signature"))
+    data = json.loads(result.stdout)
+    return str(data.get("status") or ""), str(data.get("subject") or "")
+
+
+def verify_signature(setup: Path, installed: Path) -> None:
+    """Signed installations only accept setups validly signed by the same publisher."""
+    status, subject = authenticode(installed)
+    if status != "Valid":
+        return  # Unsigned builds (PR/local or before signing was configured) rely on the checksum.
+    setup_status, setup_subject = authenticode(setup)
+    if setup_status != "Valid" or setup_subject != subject:
+        raise ValueError(tr("update.signature"))
+
+
 def run_setup(setup: Path, target: Path, *, staging: bool = False) -> None:
     command = [
         str(setup),
@@ -407,6 +446,7 @@ class Updater:
             self._set(state="verifying")
             if digest.hexdigest() != expected:
                 raise ValueError(tr("update.checksum"))
+            verify_signature(archive, current / EXE)
             stage = work / "stage"
             stage.mkdir()
             self._set(state="staging")

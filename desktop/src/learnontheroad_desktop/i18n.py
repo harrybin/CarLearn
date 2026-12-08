@@ -132,6 +132,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "update.version": "Ungültige Versionsnummer.",
         "update.release": "Keine gültige stabile GitHub-Version mit Setup und SHA256SUMS.txt gefunden.",
         "update.checksum": "Prüfsumme fehlt oder stimmt nicht. Installation wurde nicht verändert.",
+        "update.signature": (
+            "Die Signatur des Updates ist ungültig oder stammt von einem anderen Herausgeber. "
+            "Installation wurde nicht verändert."
+        ),
         "update.archive": "Ungültige oder unsichere Installationsdateien.",
         "update.conflict": (
             "Update würde eine fremde Datei überschreiben: {name}. Bitte diese Datei verschieben und erneut versuchen."
@@ -265,6 +269,9 @@ CATALOG: dict[str, dict[str, str]] = {
         "update.version": "Invalid version number.",
         "update.release": "No valid stable GitHub release with setup and SHA256SUMS.txt found.",
         "update.checksum": "Checksum missing or incorrect. The installation was not changed.",
+        "update.signature": (
+            "The update signature is invalid or from a different publisher. The installation was not changed."
+        ),
         "update.archive": "Invalid or unsafe installation files.",
         "update.conflict": "Update would overwrite an unrelated file: {name}. Move that file and try again.",
         "update.recovered": "Interrupted update rolled back. Download the update again.",

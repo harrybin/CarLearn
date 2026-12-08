@@ -273,6 +273,65 @@ def test_download_verified_before_setup(tmp_path: Path, monkeypatch: pytest.Monk
     assert (installed / updater.EXE).read_text() == "exe-1.0.0"
 
 
+@pytest.mark.parametrize(
+    "installed,setup,accepted",
+    [
+        (("NotSigned", ""), ("NotSigned", ""), True),
+        (("Valid", "CN=LearnOnTheRoad"), ("Valid", "CN=LearnOnTheRoad"), True),
+        (("Valid", "CN=LearnOnTheRoad"), ("NotSigned", ""), False),
+        (("Valid", "CN=LearnOnTheRoad"), ("HashMismatch", "CN=LearnOnTheRoad"), False),
+        (("Valid", "CN=LearnOnTheRoad"), ("Valid", "CN=Someone else"), False),
+    ],
+)
+def test_signed_installation_requires_same_publisher(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed: tuple[str, str],
+    setup: tuple[str, str],
+    accepted: bool,
+) -> None:
+    signatures = {tmp_path / "installed.exe": installed, tmp_path / "setup.exe": setup}
+    monkeypatch.setattr(updater, "authenticode", lambda path: signatures[path])
+    if accepted:
+        updater.verify_signature(tmp_path / "setup.exe", tmp_path / "installed.exe")
+    else:
+        with pytest.raises(ValueError):
+            updater.verify_signature(tmp_path / "setup.exe", tmp_path / "installed.exe")
+
+
+def test_bad_signature_stops_before_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed = tmp_path / "current"
+    bundle(installed, "1.0.0")
+    monkeypatch.setattr(updater, "installation", lambda: installed)
+    monkeypatch.setattr(
+        updater, "authenticode", lambda path: ("Valid", "CN=A") if path.parent == installed else ("NotSigned", "")
+    )
+    monkeypatch.setattr(updater, "run_setup", lambda *_a, **_k: pytest.fail("unsigned setup must not run"))
+    machine = updater.Updater(tmp_path / "data")
+    machine._release = updater.release_info(release("1.1.0"), "1.0.0")
+    payload = b"setup"
+    digest = hashlib.sha256(payload).hexdigest()
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            content=f"{digest}  {updater.ASSET}\n".encode() if request.url.path.endswith("SHA256SUMS.txt") else payload,
+        )
+    )
+    with httpx.Client(transport=transport) as client, pytest.raises(ValueError):
+        machine.stage(client)
+    assert not list(machine.data.glob("studio-update-*"))
+    assert (installed / updater.EXE).read_text() == "exe-1.0.0"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Authenticode")
+def test_authenticode_reports_unsigned_file(tmp_path: Path) -> None:
+    unsigned = tmp_path / "unsigned path's & file.exe"
+    unsigned.write_bytes(b"MZ not signed")
+    status, subject = updater.authenticode(unsigned)
+    assert status != "Valid"
+    assert subject == ""
+
+
 def test_custom_data_under_runtime_is_staged_outside_install(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
