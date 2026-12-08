@@ -133,9 +133,8 @@ def main() -> None:
 
             # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST; IDYES == 6
             return bool(
-                ctypes.windll.user32.MessageBoxW(
-                    None, message, "LearnOnTheRoad Studio", 0x4 | 0x30 | 0x100 | 0x40000
-                ) == 6
+                ctypes.windll.user32.MessageBoxW(None, message, "LearnOnTheRoad Studio", 0x4 | 0x30 | 0x100 | 0x40000)
+                == 6
             )
 
         def closing() -> bool:

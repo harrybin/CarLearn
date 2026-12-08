@@ -42,5 +42,9 @@ def test_renamed_desktop_reads_writes_and_deletes_existing_vault_entry(monkeypat
 def test_worker_uses_new_module_and_preserves_return_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delattr(sys, "frozen", raising=False)
     assert worker_command("--worker", "job.json") == [
-        sys.executable, "-m", "learnontheroad_desktop", "--worker", "job.json"
+        sys.executable,
+        "-m",
+        "learnontheroad_desktop",
+        "--worker",
+        "job.json",
     ]
