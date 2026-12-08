@@ -15,9 +15,11 @@ Copilot. The decision is recorded in [ADR 005](adr/005-windows-desktop.md).
 3. Start `CarLearn-Studio.exe` in the extracted folder. The EXE, window and
    taskbar show the CarLearn icon (steering wheel with a blue audio wave,
    `desktop/assets/carlearn.ico` from `docs/design/carlearn.ico`). Python and
-   Node are not required for the portable app. The build is currently
-   **not signed**. Do not bypass security warnings automatically; code signing
-   is still required for regular distribution.
+   Node are not required for the portable app. Builds are unsigned until the
+   optional [CI code-signing configuration](release.md#windows-exe-signing-cli-and-desktop)
+   is set up; PR builds always remain unsigned. A valid signature identifies
+   the publisher but does not guarantee SmartScreen reputation. Do not bypass
+   security warnings automatically.
 
 ZIPs downloaded with a browser carry Windows' Mark-of-the-Web. Current builds
 ship `CarLearn-Studio.exe.config` (`loadFromRemoteSources`) and remove the mark
@@ -394,11 +396,11 @@ unchanged Studio and Android components keep their own security reviews.
 | A05 Configuration | Specific private IPv4, no wildcard bind; UI local only, no debug WebView |
 | A06 Components | Locked Python/npm dependencies; npm production audit without findings; no full Python CVE audit |
 | A07 Authentication | One-time pairing code; stored Copilot token is never returned; sign-in can be checked explicitly |
-| A08 Integrity | Signed packages and verified voices from Studio; portable program not yet code-signed |
+| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE in trusted CI builds |
 | A09 Logging | Sanitized, bounded phase/error messages; no SDK debug output or pairing URIs |
 | A10 SSRF | Desktop validates via Studio's URL allowlist; the crawler re-checks redirects |
 
-Before broad distribution, code signing and a complete dependency advisory scan
-are still required. The native UI, firewall dialog and phone transfer also need
+Before broad distribution, configure CI code signing and complete a dependency advisory scan.
+The native UI, firewall dialog and phone transfer also need
 a supervised Windows/device test; CI alone does not prove these integration
 steps.

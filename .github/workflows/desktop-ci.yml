@@ -1,9 +1,9 @@
 name: desktop-ci
 on:
   push:
-    paths: ["desktop/**", "studio/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
+    paths: ["desktop/**", "studio/**", "tools/windows/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
   pull_request:
-    paths: ["desktop/**", "studio/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
+    paths: ["desktop/**", "studio/**", "tools/windows/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,15 @@ jobs:
       - run: npm run format:check
       - run: uv run pytest
       - run: npm test
+      - name: Test Windows signing logic (no certificate needed)
+        run: powershell.exe -NoProfile -File ..\tools\windows\test-sign-executable.ps1
       - run: .\build.ps1
+        # Never expose signing credentials to PR builds or non-main branches.
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WINDOWS_SIGNING_PFX_BASE64 || '' }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WINDOWS_SIGNING_PFX_PASSWORD || '' }}
+          WINDOWS_SIGNING_REQUIRED: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_REQUIRED || '' }}
+          WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
       - uses: actions/upload-artifact@v7
         with:
           name: CarLearn-Studio-windows-x64
