@@ -1,6 +1,6 @@
 # Android Auto
 
-CarLearn is a **media app** for Android Auto. Android Auto renders the in-car UI itself. For that, the app provides the browse tree, playback, metadata and artwork via the Media3 `MediaLibraryService` (`core:playback/CarLearnPlaybackService`). There are no custom screens in the car ([ADR 003](adr/003-visuals-in-car.md)).
+CarLearn is an Android app that is used on the phone and, as a **media app**, in Android Auto. This page covers the car side; on the phone the full Compose UI (library, player with full diagrams) is available. Android Auto renders the in-car UI itself. For that, the app provides the browse tree, playback, metadata and artwork via the Media3 `MediaLibraryService` (`core:playback/CarLearnPlaybackService`). There are no custom screens in the car ([ADR 003](adr/003-visuals-in-car.md)).
 
 ## Declaration (`app/src/main/AndroidManifest.xml`)
 

@@ -1,14 +1,30 @@
 <p align="center">
-  <img src="docs/design/feature-graphic-1024x500.png" alt="CarLearn – study for certifications in the car" width="720">
+  <img src="docs/design/feature-graphic-1024x500.png" alt="CarLearn – Android app for certification learning on the phone and in Android Auto" width="720">
 </p>
 
 # CarLearn
 
-**Study for certifications in the car.** CarLearn turns learning content (e.g. Microsoft Learn, certification AB-730) into audiobook chapters with **time-synced visuals**. The app runs on an Android phone and is optimized for **Android Auto**: in the car you listen, and the matching "driving visual" appears as the cover. On the phone, the full diagrams are shown alongside.
+**Study for certifications on your phone – and keep listening in the car.** CarLearn is an **Android app** that turns learning content (e.g. Microsoft Learn, certification AB-730) into audiobook chapters with **time-synced visuals**.
+
+- 📱 **On the phone:** a full learning app – library, player with the diagrams fading in exactly when they are explained, full-screen visuals, subtitles, bookmarks and sleep timer. Learn on the couch, on the train or with headphones on a walk.
+- 🚗 **In the car:** the same courses and the same progress in **Android Auto**. You listen, and a large-type "driving visual" appears as the cover.
+
+Progress is shared: start a chapter on the phone and continue in the car (or the other way round). The app is available as an internal test on Google Play (`harrybin.carlearn`).
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/phone-library.png" alt="Library on the phone with the AB-730 course and the Continue listening card" width="240">
+  &nbsp;
+  <img src="docs/images/phone-player.png" alt="Player on the phone with a synced visual, subtitles and timeline markers" width="240">
+  &nbsp;
+  <img src="docs/images/phone-media-controls.png" alt="Media controls on the phone with the current driving visual as cover art" width="240">
+</p>
+<p align="center"><em>Phone: library with "Continue listening" · player with synced visual and subtitles · background playback with media controls (the cover is the same "driving visual" Android Auto shows)</em></p>
 
 | | |
 |---|---|
-| **App** | Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
+| **Android app** | Phone + Android Auto. Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
 | **CarLearn Studio** | Python 3.12 (uv), runs locally on the PC: GitHub Copilot SDK, custom crawler, Pillow visuals, offline TTS (sherpa-onnx + Piper), MP3 with LAME |
 | **PC app** | [CarLearn Studio for Windows](docs/desktop.md): React + pywebview/WebView2, local pipeline, progress, drafts, vault sign-in, library and HTTPS pairing |
 | **Hermes plugin** | Agent integration on the Raspberry Pi; orchestration instead of compute-heavy audio course production |
@@ -17,9 +33,19 @@
 
 ## Features
 
+**On the phone**
+
+- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages; packages can also come directly from CarLearn Studio (QR pairing) or the Hermes plugin.
 - **Player:** speed 0.8–2×, ±15 s, sleep timer, bookmarks, "repeat passage". Visuals fade in in sync, the timeline shows a marker for each visual, and a tap opens the visual full screen. Subtitles show the current segment.
-- **Android Auto:** browse tree *Continue listening → Courses → Chapters*. The cover changes per cue, voice search runs via `onPlayFromSearch`, plus custom actions ([details](docs/android-auto.md)).
-- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages.
+- **Background playback:** media notification, lock screen and Bluetooth/headphone controls – like any audiobook app.
+
+**In the car (Android Auto)**
+
+- Browse tree *Continue listening → Courses → Chapters*. The cover changes per cue, voice search runs via `onPlayFromSearch`, plus custom actions ([details](docs/android-auto.md)).
+- Visuals in the car are deliberately reduced to short, high-contrast "driving visuals"; the full diagrams are on the phone ([ADR 003](docs/adr/003-visuals-in-car.md)).
+
+**Everywhere**
+
 - **Offline-first:** after import the app needs no network.
 - **Secure:** packages are treated as untrusted. The import checks for zip slip and zip bombs, requires SHA-256 for every file and strictly validates the schema. Markup in texts is rejected.
 
@@ -69,7 +95,7 @@ For testing in Android Auto, see the [DHU guide](docs/android-auto.md#testing-wi
 ## Project structure
 
 ```
-app/                 Phone app: navigation, theme, manifest, Android Auto declaration
+app/                 Android app (phone UI + Android Auto declaration): navigation, theme, manifest
 core/model           Package format v1: data model and strict ManifestParser
 core/data            Secure .clpkg import, course repository, listening progress
 core/playback        Media3 service, browse tree, cue engine, artwork provider
@@ -85,7 +111,7 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## Documentation
 
-[Project plan](docs/plan.md) · [Architecture](docs/architecture.md) · [Content pipeline](docs/content-pipeline.md) · [Package format](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Privacy](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
+[Project plan](docs/plan.md) · [Architecture](docs/architecture.md) · [Content pipeline](docs/content-pipeline.md) · [Package format](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Store listing](docs/store-listing.md) · [Privacy](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
 
 [Windows PC app: installation and usage](docs/desktop.md) ·
 [ADR 005: desktop architecture](docs/adr/005-windows-desktop.md)
@@ -96,6 +122,8 @@ The learning content from Microsoft Learn is licensed under CC BY 4.0. CarLearn 
 
 ## Kurzfassung (Deutsch)
 
-CarLearn macht aus Lerninhalten Hörbuch-Kapitel mit synchronen Visuals für Android Auto.
+CarLearn ist eine **Android-App**, die Lerninhalte in Hörbuch-Kapitel mit synchronen Visuals verwandelt.
+Gelernt wird **auf dem Handy** – mit Bibliothek, Player, eingeblendeten Diagrammen und Untertiteln – und
+genauso **im Auto über Android Auto**; der Fortschritt ist derselbe.
 Kurse entstehen lokal mit CarLearn Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
 Die App spielt offline ab; einziger Online-Dienst ist das KI-Modell über GitHub Copilot.

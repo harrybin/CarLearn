@@ -79,8 +79,8 @@ FEATURE = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" wid
 <text x="400" y="200" font-family="Atkinson Hyperlegible, sans-serif" font-size="92" font-weight="700" fill="#E8EAF0">Car<tspan fill="{BLUE}">Learn</tspan></text>
 <text x="404" y="262" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" fill="#A4A7B5">Zertifikate lernen – unterwegs hören,</text>
 <text x="404" y="306" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" fill="#A4A7B5">zu Hause verstehen.</text>
-<rect x="404" y="340" width="230" height="44" rx="22" fill="{BLUE}"/>
-<text x="519" y="370" text-anchor="middle" font-family="Atkinson Hyperlegible, sans-serif" font-size="22" font-weight="700" fill="#06080E">für Android Auto</text>
+<rect x="404" y="340" width="324" height="44" rx="22" fill="{BLUE}"/>
+<text x="566" y="370" text-anchor="middle" font-family="Atkinson Hyperlegible, sans-serif" font-size="22" font-weight="700" fill="#06080E">Android-App · Handy &amp; Auto</text>
 </svg>
 """
 

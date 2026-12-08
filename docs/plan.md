@@ -1,6 +1,6 @@
 # CarLearn – Project plan
 
-> Certification learning in the car: AI turns learning content from a URL into audiobook chapters (MP3) with time-linked visualizations. The app runs on the phone and is optimized for Android Auto.
+> Certification learning on the phone and in the car: AI turns learning content from a URL into audiobook chapters (MP3) with time-linked visualizations. CarLearn is an Android app – a full learning app on the phone that is additionally optimized for Android Auto.
 
 As of: 06.12.2026 · Repo: `harrybin/CarLearn`
 
