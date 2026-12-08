@@ -48,6 +48,8 @@ jobs:
           $candidates = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
           $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found on this runner.' }
+          $banner = (& $iscc /? 2>&1 | Out-String)
+          if ($banner -notmatch 'Inno Setup 6 Command-Line Compiler') { throw "Inno Setup 6 required: $banner" }
           "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
