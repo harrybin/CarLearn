@@ -1,4 +1,4 @@
-"""Verifies the carlearn plugin against a running Hermes dashboard (gated, basic auth).
+"""Verifies the LearnOnTheRoad plugin against a running Hermes dashboard (gated, basic auth).
 
 usage: python verify_hermes.py BASE_URL USER PASSWORD [--build URL LANG]
 """

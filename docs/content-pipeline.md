@@ -1,6 +1,6 @@
 # Content pipeline: URL → audiobook + visuals
 
-The pipeline runs entirely in **CarLearn Studio** on the PC ([studio.md](studio.md), [ADR 002](adr/002-local-python-studio.md)). The only external service is the AI model via the GitHub Copilot SDK. Status: in M0 the scaffold exists (CLI, URL allowlist). The pipeline itself is implemented in M2. The TTS/MP3/visual part is already validated by the prototype [`tools/sample`](../tools/sample/README.md).
+The pipeline runs entirely in **LearnOnTheRoad Studio** on the PC ([studio.md](studio.md), [ADR 002](adr/002-local-python-studio.md)). The only external service is the AI model via the GitHub Copilot SDK. Status: in M0 the scaffold exists (CLI, URL allowlist). The pipeline itself is implemented in M2. The TTS/MP3/visual part is already validated by the prototype [`tools/sample`](../tools/sample/README.md).
 
 ```mermaid
 sequenceDiagram
@@ -20,7 +20,7 @@ sequenceDiagram
 
 ## Steps
 
-1. **Capture.** The crawler (httpx) reads the certification page and its learning paths, modules and units, including "Skills measured" with weighting. The Learn Catalog API is preferred, HTML is the fallback. Only `https://learn.microsoft.com` is allowed (SSRF protection, see `carlearn_studio.allowlist`). The crawler respects robots.txt and a rate limit.
+1. **Capture.** The crawler (httpx) reads the certification page and its learning paths, modules and units, including "Skills measured" with weighting. The Learn Catalog API is preferred, HTML is the fallback. Only `https://learn.microsoft.com` is allowed (SSRF protection, see `learnontheroad_studio.allowlist`). The crawler respects robots.txt and a rate limit.
 2. **Structure (AI).** One chapter is created per unit. The narration is suitable for listening: short sentences, no tables, abbreviations spelled out on first use, and at the end a summary and **3 key takeaways**. The output is JSON and is validated against a schema. If the answer is invalid, it is re-requested up to twice; after that the step fails.
 3. **Visuals.** The AI delivers visuals **only as structured JSON** (diagram nodes, term card, comparison, key takeaway) and never as HTML, SVG or code. Our own code renders from it with Pillow one phone PNG (1600×1000) and one driving PNG (512×512, ≤ ~6 words, high contrast) each. Third-party original images are not loaded.
 4. **Link.** Every paragraph gets a course-wide unique `segmentId` (e.g. `c3-s2`). Visuals reference `segmentIds`.

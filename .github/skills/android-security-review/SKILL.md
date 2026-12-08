@@ -1,14 +1,14 @@
 ---
 name: android-security-review
-description: Review CarLearn Android code (manifest, exported components, package import, network, storage, signing) for security issues. Use when changing AndroidManifest.xml, PackageImporter/ManifestParser, ArtworkProvider, the playback service, network config, or release signing.
+description: Review LearnOnTheRoad Android code (manifest, exported components, package import, network, storage, signing) for security issues. Use when changing AndroidManifest.xml, PackageImporter/ManifestParser, ArtworkProvider, the playback service, network config, or release signing.
 ---
 
-# Android security review (CarLearn)
+# Android security review (LearnOnTheRoad)
 
 Work through the checklist for the changed area and report concrete findings with file:line references. Each finding needs a severity rating and a fix.
 
 ## Exported components
-- [ ] Every `android:exported="true"` is intentional. The expected set is `MainActivity` (launcher and media search), `CarLearnPlaybackService` (media browser) and `ArtworkProvider` (read-only artwork).
+- [ ] Every `android:exported="true"` is intentional. The expected set is `MainActivity` (launcher and media search), `LearnOnTheRoadPlaybackService` (media browser) and `ArtworkProvider` (read-only artwork).
 - [ ] `ArtworkProvider` only serves files listed in an installed course manifest. It rejects `..`, absolute paths and unknown course ids and supports no write operations (`insert/update/delete` throw or return 0).
 - [ ] Custom session commands (`BOOKMARK`, `REPEAT_PASSAGE`, `SLEEP_TIMER`) only affect playback state and validate their extras.
 

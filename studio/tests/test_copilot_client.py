@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 from copilot import CopilotClient
 
-from carlearn_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
-from carlearn_studio.crawler import MAX_SOURCE, UnitSource
+from learnontheroad_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
+from learnontheroad_studio.crawler import MAX_SOURCE, UnitSource
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,25 @@
+name: release-tools-ci
+
+on:
+  push:
+    paths: ["tools/release/**", "docs/play-listings/**", ".github/workflows/release-tools-ci.yml"]
+  pull_request:
+    paths: ["tools/release/**", "docs/play-listings/**", ".github/workflows/release-tools-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Test release scripts with fake APIs only
+        run: python -m unittest discover -s tools/release/tests
+      - name: Validate listing metadata without credentials or network
+        run: python tools/release/play_listings.py

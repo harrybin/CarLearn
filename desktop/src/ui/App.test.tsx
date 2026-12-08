@@ -130,6 +130,18 @@ afterEach(() => {
 });
 
 describe("desktop actions", () => {
+    it("shows the renamed app and phone-first learning message", async () => {
+        installBridge();
+        render(<App />);
+        await screen.findByText("Studio verbunden");
+        expect(screen.getByAltText("LearnOnTheRoad Logo")).toBeTruthy();
+        expect(
+            screen.getByText(/Dein Wissen\. Auf deinem Handy\./),
+        ).toBeTruthy();
+        expect(document.body.textContent).not.toContain("CarLearn");
+        expect(document.body.textContent).not.toContain("Android Auto");
+    });
+
     it("submits selected URL and language to the native pipeline", async () => {
         const api = installBridge();
         render(<App />);
@@ -467,7 +479,7 @@ describe("background production and phone delivery", () => {
         fireEvent.click(screen.getByRole("button", { name: /Bibliothek/ }));
         expect(
             screen.getByText(
-                /Erst koppeln: QR-Code mit der CarLearn-App scannen/,
+                /Erst koppeln: QR-Code mit der LearnOnTheRoad-App scannen/,
             ),
         ).toBeTruthy();
         fireEvent.click(

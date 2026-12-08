@@ -100,7 +100,7 @@ wheels = [
 ]
 
 [[package]]
-name = "carlearn-studio"
+name = "learnontheroad-studio"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

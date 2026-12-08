@@ -1,4 +1,4 @@
-"""Computes the next CarLearn Android release version from the latest vX.Y.Z[-suffix] git tag.
+"""Computes the next LearnOnTheRoad Android release version from the latest vX.Y.Z[-suffix] git tag.
 
 Usage: python tools/release/next_version.py patch|minor|major
 Prints GitHub Actions outputs: version, tag, version_code.

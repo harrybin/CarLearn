@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_brand" translatable="false">CarLearn</string>
+    <string name="player_brand" translatable="false">LearnOnTheRoad</string>
     <string name="player_title">Player</string>
     <string name="player_back">Zurück</string>
     <string name="player_chapter_of">Kapitel %1$d von %2$d</string>

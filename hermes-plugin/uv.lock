@@ -104,7 +104,7 @@ wheels = [
 ]
 
 [[package]]
-name = "carlearn-hermes-plugin"
+name = "learnontheroad-hermes-plugin"
 version = "0.1.0"
 source = { virtual = "." }
 

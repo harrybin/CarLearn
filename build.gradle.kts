@@ -30,7 +30,7 @@ kover {
         filters {
             excludes {
                 // Android framework glue is covered by instrumented/DHU tests, not JVM unit tests.
-                classes("*.CarLearnPlaybackService*", "*.ArtworkProvider*", "*.CarLearnGraph*", "*.AndroidHermesStore*", "*.KeystoreCipher*", "*.BuildConfig", "*.R", "*.R\$*")
+                classes("*.LearnOnTheRoadPlaybackService*", "*.ArtworkProvider*", "*.LearnOnTheRoadGraph*", "*.AndroidHermesStore*", "*.KeystoreCipher*", "*.BuildConfig", "*.R", "*.R\$*")
             }
         }
         verify {

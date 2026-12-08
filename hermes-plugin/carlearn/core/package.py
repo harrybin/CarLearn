@@ -2,7 +2,7 @@
 
 Signature (docs/package-format.md): ``signature.ed25519`` holds base64(Ed25519(sha256(manifest.json))),
 signed over the 32 raw digest bytes. The key lives on the Hermes data volume and its public part is
-pinned by the CarLearn app on first connection.
+pinned by the LearnOnTheRoad app on first connection.
 """
 
 from __future__ import annotations

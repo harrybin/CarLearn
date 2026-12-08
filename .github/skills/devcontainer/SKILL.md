@@ -1,9 +1,9 @@
 ---
 name: devcontainer
-description: Set up or fix a reproducible development environment for CarLearn (JDK 21, Android SDK 37, uv/Python 3.12) locally on Windows or in a devcontainer/Codespace. Use when builds fail due to toolchain issues or when creating .devcontainer/.
+description: Set up or fix a reproducible development environment for LearnOnTheRoad (JDK 21, Android SDK 37, uv/Python 3.12) locally on Windows or in a devcontainer/Codespace. Use when builds fail due to toolchain issues or when creating .devcontainer/.
 ---
 
-# Development environment (CarLearn)
+# Development environment (LearnOnTheRoad)
 
 ## Required toolchain
 | Tool | Version | Note |
@@ -25,7 +25,7 @@ Known Windows issue in `tools/sample` and `studio`: an old `onnxruntime.dll` on 
 ## Devcontainer / Codespaces (template)
 ```jsonc
 {
-  "name": "CarLearn",
+  "name": "LearnOnTheRoad",
   "image": "mcr.microsoft.com/devcontainers/java:21",
   "features": {
     "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },

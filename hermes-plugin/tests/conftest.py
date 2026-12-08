@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from carlearn.core.builder import BuildError, ProgressUpdate
-from carlearn.core.service import CarLearnService
+from carlearn.core.service import LearnOnTheRoadService
 from carlearn.core.settings import Settings
 
 MS_URL = "https://learn.microsoft.com/de-de/training/modules/intro-to-azure/"
@@ -80,10 +80,10 @@ def sync_spawn(target: Callable[[], None]) -> None:
 
 
 @pytest.fixture
-def make_service(tmp_path: Path) -> Callable[..., CarLearnService]:
-    def factory(builder: Any = None, settings: Settings | None = None, **kwargs: Any) -> CarLearnService:
+def make_service(tmp_path: Path) -> Callable[..., LearnOnTheRoadService]:
+    def factory(builder: Any = None, settings: Settings | None = None, **kwargs: Any) -> LearnOnTheRoadService:
         chosen = builder or FakeBuilder()
-        return CarLearnService(
+        return LearnOnTheRoadService(
             tmp_path / "data",
             settings or Settings(),
             builder_factory=lambda: chosen,

@@ -4,12 +4,14 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+fun brandedEnvironment(name: String) =
+    providers.environmentVariable("LEARNONTHEROAD_$name").orElse(providers.environmentVariable("CARLEARN_$name"))
+
 val ciVersionCode =
-    providers.environmentVariable("CARLEARN_VERSION_CODE").orNull?.toIntOrNull()
+    brandedEnvironment("VERSION_CODE").orNull?.toIntOrNull()
         ?: providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 val ciVersionName =
-    providers
-        .environmentVariable("CARLEARN_VERSION_NAME")
+    brandedEnvironment("VERSION_NAME")
         .orNull
         ?.takeIf { it.isNotBlank() }
         ?.removePrefix("v")
@@ -20,7 +22,7 @@ val ciVersionName =
             ?.removePrefix("v")
 
 android {
-    namespace = "de.harrybin.carlearn"
+    namespace = "de.harrybin.learnontheroad"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -31,19 +33,19 @@ android {
         targetSdk = 36
         versionCode = ciVersionCode ?: 1
         versionName = ciVersionName ?: "0.1.0-dev"
-        testInstrumentationRunner = "de.harrybin.carlearn.LiveStudioInstrumentation"
+        testInstrumentationRunner = "de.harrybin.learnontheroad.LiveStudioInstrumentation"
     }
 
     signingConfigs {
         create("release") {
-            val storePath = System.getenv("CARLEARN_KEYSTORE_PATH")
+            val storePath = brandedEnvironment("KEYSTORE_PATH").orNull
             if (storePath != null) {
                 storeFile = file(storePath)
                 // Upload key is a PKCS#12 store (.p12); JKS only if explicitly requested.
-                storeType = System.getenv("CARLEARN_KEYSTORE_TYPE") ?: "pkcs12"
-                storePassword = System.getenv("CARLEARN_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CARLEARN_KEY_ALIAS")
-                keyPassword = System.getenv("CARLEARN_KEY_PASSWORD")
+                storeType = brandedEnvironment("KEYSTORE_TYPE").orNull ?: "pkcs12"
+                storePassword = brandedEnvironment("KEYSTORE_PASSWORD").orNull
+                keyAlias = brandedEnvironment("KEY_ALIAS").orNull
+                keyPassword = brandedEnvironment("KEY_PASSWORD").orNull
             }
         }
     }
@@ -53,7 +55,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (System.getenv("CARLEARN_KEYSTORE_PATH") != null) {
+            if (brandedEnvironment("KEYSTORE_PATH").isPresent) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -91,6 +93,7 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.junit4)
+    testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

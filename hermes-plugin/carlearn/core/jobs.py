@@ -79,7 +79,7 @@ Spawner = Callable[[Callable[[], None]], None]
 
 
 def thread_spawner(target: Callable[[], None]) -> None:
-    threading.Thread(target=target, name="carlearn-job", daemon=True).start()
+    threading.Thread(target=target, name="learnontheroad-job", daemon=True).start()
 
 
 class JobManager:

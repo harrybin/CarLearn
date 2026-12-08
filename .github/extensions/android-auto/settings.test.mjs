@@ -5,12 +5,12 @@ import { app, commands, configFor, isAppInstalled, normalizeSettings } from "./s
 import { sendCommand } from "./simulator.mjs";
 import { runInNewContext } from "node:vm";
 
-test("detects only the exact CarLearn package", () => {
+test("detects only the published LearnOnTheRoad package", () => {
     assert.equal(app.packageName, "harrybin.carlearn");
     assert.ok(app.activity.startsWith(`${app.packageName}/`));
     assert.ok(app.service.startsWith(`${app.packageName}/`));
     assert.equal(isAppInstalled("package:com.example\r\npackage:harrybin.carlearn\r\n"), true);
-    assert.equal(isAppInstalled("package:de.harrybin.carlearn\n"), false);
+    assert.equal(isAppInstalled("package:de.harrybin.learnontheroad\n"), false);
     assert.equal(isAppInstalled(""), false);
 });
 

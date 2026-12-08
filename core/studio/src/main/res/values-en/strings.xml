@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="studio_pairing_code_invalid">Not a valid pairing code</string>
-    <string name="studio_pairing_not_carlearn">Not a CarLearn pairing code</string>
+    <string name="studio_pairing_not_learnontheroad">Not a LearnOnTheRoad pairing code</string>
     <string name="studio_pairing_params_invalid">Invalid pairing parameters</string>
     <string name="studio_pairing_field_invalid">Pairing code: “%1$s” is missing or invalid</string>
-    <string name="studio_scan_invalid_code">This QR code is not a valid CarLearn pairing code. Please scan the QR code from CarLearn Studio on your PC.</string>
+    <string name="studio_scan_invalid_code">This QR code is not a valid LearnOnTheRoad pairing code. Please scan the QR code from LearnOnTheRoad Studio on your PC.</string>
     <string name="studio_scanner_unavailable">QR scanner unavailable. Please update Google Play services or paste the code manually.</string>
     <string name="studio_pairing_expired">The QR code has expired or was already used. Please show a new QR code in Studio on your PC and scan again.</string>
     <string name="studio_unreachable">Studio not reachable. Phone and PC must be on the same Wi-Fi, and Studio must be running. Guest Wi-Fi networks or VPNs often block the connection.</string>

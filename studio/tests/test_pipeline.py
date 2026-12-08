@@ -12,13 +12,13 @@ import numpy as np
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from carlearn_studio.crawler import CourseSource, UnitSource
-from carlearn_studio.media import VoiceAudio
-from carlearn_studio.messages import MESSAGES, resolve_ui_language
-from carlearn_studio.models import ChapterDraft
-from carlearn_studio.packaging import build_package as package_media
-from carlearn_studio.packaging import retitle_package as retitle_core
-from carlearn_studio.pipeline import ProgressEvent, build_package, display_title, retitle_package
+from learnontheroad_studio.crawler import CourseSource, UnitSource
+from learnontheroad_studio.media import VoiceAudio
+from learnontheroad_studio.messages import MESSAGES, resolve_ui_language
+from learnontheroad_studio.models import ChapterDraft
+from learnontheroad_studio.packaging import build_package as package_media
+from learnontheroad_studio.packaging import retitle_package as retitle_core
+from learnontheroad_studio.pipeline import ProgressEvent, build_package, display_title, retitle_package
 
 URL = "https://learn.microsoft.com/de-de/training/modules/test/1-introduction/"
 
@@ -111,13 +111,13 @@ def fake_media(
 
 def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: CourseSource | None = None) -> None:
     monkeypatch.setenv("CARLEARN_STUDIO_HOME", str(tmp_path / "state"))
-    monkeypatch.setattr("carlearn_studio.builder.CopilotClient", FakeClient)
-    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", FakeAI)
+    monkeypatch.setattr("learnontheroad_studio.builder.CopilotClient", FakeClient)
+    monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", FakeAI)
     if source is None:
         source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
-    monkeypatch.setattr("carlearn_studio.builder.LearnCrawler.crawl", lambda self, url: source)
-    monkeypatch.setattr("carlearn_studio.builder.package_media", fake_media)
-    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("learnontheroad_studio.builder.LearnCrawler.crawl", lambda self, url: source)
+    monkeypatch.setattr("learnontheroad_studio.builder.package_media", fake_media)
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FakeVoice())
 
 
 def read_manifest(path: Path) -> dict[str, object]:
@@ -279,7 +279,7 @@ def test_parallel_drafts_are_bounded_isolated_and_ordered(
     source = CourseSource(URL, "Kurs", "", [UnitSource(URL + str(i), f"Kapitel {i}", f"Inhalt {i}") for i in range(7)])
     install_fakes(monkeypatch, tmp_path, source)
     media = Mock(wraps=fake_media)
-    monkeypatch.setattr("carlearn_studio.builder.package_media", media)
+    monkeypatch.setattr("learnontheroad_studio.builder.package_media", media)
     active = peak = 0
     finished: list[str] = []
     instances: list[FakeAI] = []
@@ -303,7 +303,7 @@ def test_parallel_drafts_are_bounded_isolated_and_ordered(
             finally:
                 active -= 1
 
-    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", ConcurrentAI)
+    monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", ConcurrentAI)
     events: list[ProgressEvent] = []
     result = build_package(URL, "de", tmp_path / "out", chapter_parallelism=parallelism, progress=events.append)
     assert media.call_args.kwargs["chapter_parallelism"] == parallelism
@@ -352,7 +352,7 @@ def test_active_ai_requests_are_drained_on_cancel_or_failure(
             finally:
                 drained.add(prefix)
 
-    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", WaitingAI)
+    monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", WaitingAI)
     with pytest.raises(ValueError if failure else RuntimeError, match="failed" if failure else "cancelled"):
         build_package(URL, "de", tmp_path / "out", cancel=stop)
     assert active == drained == {"c1", "c2"}

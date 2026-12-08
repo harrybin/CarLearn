@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "de.harrybin.carlearn.feature.library"
+    namespace = "de.harrybin.learnontheroad.feature.library"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

@@ -108,5 +108,5 @@ def test_localized_errors_render_in_both_languages() -> None:
     assert "nicht freigegeben" in str(error)
     assert render(error, "en") == "Source evil.example is not allowed. Allowed: learn.microsoft.com."
     assert render(ValueError("plain"), "en") == "plain"
-    assert t("job.done", "en") == "Available in CarLearn."
+    assert t("job.done", "en") == "Available in LearnOnTheRoad."
     assert set(MESSAGES["de"]) == set(MESSAGES["en"])

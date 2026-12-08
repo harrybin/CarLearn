@@ -1,7 +1,7 @@
 """German/English texts for tool results, conversation messages and API errors.
 
 Message keys are stable; only the rendered text varies. Resolution mirrors
-``carlearn_studio.messages.resolve_ui_language``: explicit value, then the ``ui_language`` setting,
+``learnontheroad_studio.messages.resolve_ui_language``: explicit value, then the ``ui_language`` setting,
 then German; unknown values fall back to German.
 """
 
@@ -23,7 +23,7 @@ _DE: dict[str, str] = {
         "und rufe carlearn_create_package danach mit language erneut auf."
     ),
     "language.unsupported": "Sprache {value} wird nicht unterstützt. Möglich: {supported}.",
-    "language.url_unsupported": "Die URL ist in der Sprache {detected}, die CarLearn noch nicht sprechen kann. ",
+    "language.url_unsupported": "Die URL ist in der Sprache {detected}, die LearnOnTheRoad noch nicht sprechen kann. ",
     # url
     "url.missing": "Es wurde keine URL angegeben.",
     "url.invalid": "Die URL ist ungültig.",
@@ -44,7 +44,7 @@ _DE: dict[str, str] = {
     "workdir.not_readable": "Arbeitsverzeichnis {path} ist nicht lesbar ({reason}). Auftrag abgebrochen.",
     "workdir.foreign": (
         "Arbeitsverzeichnis {path} enthält fremde Inhalte ({entries}). Ist die Freigabe-Wurzel statt des "
-        "CarLearn-Unterordners eingehängt? Nur ein eigenes, leeres Verzeichnis verwenden. Auftrag abgebrochen."
+        "LearnOnTheRoad-Unterordners eingehängt? Nur ein eigenes, leeres Verzeichnis verwenden. Auftrag abgebrochen."
     ),
     "workdir.not_symlink": "{path} ist ein Verzeichnis statt eines Verweises ins Arbeitsverzeichnis.",
     # service
@@ -64,12 +64,12 @@ _DE: dict[str, str] = {
     "job.cancelled": "Abgebrochen.",
     "job.failed": "Fehlgeschlagen.",
     "job.interrupted": "Der Auftrag wurde unterbrochen (Hermes neu gestartet?).",
-    "job.done": "In CarLearn verfügbar.",
+    "job.done": "In LearnOnTheRoad verfügbar.",
     # builder
     "build.studio_missing": (
-        "CarLearn Studio ist nicht installiert (studio_python nicht gefunden). Siehe docs/hermes.md."
+        "LearnOnTheRoad Studio ist nicht installiert (studio_python nicht gefunden). Siehe docs/hermes.md."
     ),
-    "build.studio_import": "carlearn_studio ist nicht installiert: {detail}",
+    "build.studio_import": "learnontheroad_studio ist nicht installiert: {detail}",
     "build.studio_no_llm": "Diese Studio-Version unterstützt model_backend=hermes nicht (kein llm=).",
     "build.timeout": "Zeitlimit von {minutes} Minuten überschritten.",
     "build.exit_code": "Exit-Code {code}",
@@ -94,30 +94,30 @@ _DE: dict[str, str] = {
     # tools and conversation
     "tool.created": (
         "Auftrag angenommen. Das Lernpaket wird im Hintergrund erstellt (meist 5-20 Minuten). "
-        "Der Fortschritt erscheint als Nachricht; danach ist es in der CarLearn-App unter "
+        "Der Fortschritt erscheint als Nachricht; danach ist es in der LearnOnTheRoad-App unter "
         "'Pakete von Hermes' (Wolken-Symbol) verfügbar."
     ),
     "tool.deleted": "Lernpaket gelöscht.",
-    "chat.preparing": "⏳ CarLearn: Lernpaket wird vorbereitet …",
-    "chat.progress": "⏳ CarLearn: {progress} % - {message}",
-    "chat.done": "✅ CarLearn: „{title}“ ist fertig ({duration}) und in CarLearn verfügbar.",
-    "chat.failed": "❌ CarLearn: Lernpaket konnte nicht erstellt werden. {error}",
-    "chat.cancelled": "⏹️ CarLearn: Auftrag abgebrochen.",
-    "command.summary": "CarLearn: {count} Pakete, {mb} MB belegt.",
+    "chat.preparing": "⏳ LearnOnTheRoad: Lernpaket wird vorbereitet …",
+    "chat.progress": "⏳ LearnOnTheRoad: {progress} % - {message}",
+    "chat.done": "✅ LearnOnTheRoad: „{title}“ ist fertig ({duration}) und in LearnOnTheRoad verfügbar.",
+    "chat.failed": "❌ LearnOnTheRoad: Lernpaket konnte nicht erstellt werden. {error}",
+    "chat.cancelled": "⏹️ LearnOnTheRoad: Auftrag abgebrochen.",
+    "command.summary": "LearnOnTheRoad: {count} Pakete, {mb} MB belegt.",
     "command.fingerprint": "Signaturschlüssel-Fingerprint: {fingerprint}…",
-    "command.error": "CarLearn: Fehler - {detail}",
+    "command.error": "LearnOnTheRoad: Fehler - {detail}",
     "llm.copilot_only": (
-        "CarLearn verwendet ausschließlich GitHub Copilot; Hermes lieferte Provider {provider}. "
+        "LearnOnTheRoad verwendet ausschließlich GitHub Copilot; Hermes lieferte Provider {provider}. "
         "Setze auxiliary.carlearn.provider: copilot."
     ),
     # registration
-    "skill.description": "Lernpakete für CarLearn aus Microsoft Learn erstellen",
-    "command.description": "CarLearn-Lernpakete anzeigen",
-    "aux.description": "KI-Anfragen beim Erstellen von CarLearn-Lernpaketen (nur GitHub Copilot).",
+    "skill.description": "Lernpakete für LearnOnTheRoad aus Microsoft Learn erstellen",
+    "command.description": "LearnOnTheRoad-Lernpakete anzeigen",
+    "aux.description": "KI-Anfragen beim Erstellen von LearnOnTheRoad-Lernpaketen (nur GitHub Copilot).",
     "tool.create.description": (
         "Erzeugt aus einer Lernseite (Microsoft Learn: Modul, Lernpfad, Zertifizierungs-/Prüfungsseite) "
-        "ein CarLearn-Lernpaket (Hörbuch mit Visuals) im Hintergrund. Das Paket steht danach direkt in der "
-        "CarLearn-App zum Download bereit. "
+        "ein LearnOnTheRoad-Lernpaket (Hörbuch mit Visuals) im Hintergrund. Das Paket steht danach direkt in der "
+        "LearnOnTheRoad-App zum Download bereit. "
         "SPRACHE: Gib 'language' an, wenn der Nutzer sie genannt hat. Enthält die URL keinen Sprachpfad wie "
         "'/de-de/' oder '/en-us/' und hat der Nutzer keine Sprache genannt, MUSST du den Nutzer zuerst fragen "
         "('Deutsch oder Englisch?') und darfst das Tool erst danach aufrufen. Unterstützt: de, en. "
@@ -132,15 +132,15 @@ _DE: dict[str, str] = {
         "Weglassen = Plugin-Einstellung ui_language."
     ),
     "tool.status.description": (
-        "Zeigt Status und Fortschritt von CarLearn-Aufträgen. Ohne job_id: die letzten Aufträge."
+        "Zeigt Status und Fortschritt von LearnOnTheRoad-Aufträgen. Ohne job_id: die letzten Aufträge."
     ),
     "tool.status.job_id": "Auftrags-ID aus carlearn_create_package (optional).",
     "tool.status.cancel": "true bricht den laufenden Auftrag ab.",
     "tool.list.description": (
-        "Listet die fertigen CarLearn-Lernpakete, die die App herunterladen kann (Titel, Sprache, Dauer, Größe)."
+        "Listet die fertigen LearnOnTheRoad-Lernpakete, die die App herunterladen kann (Titel, Sprache, Dauer, Größe)."
     ),
     "tool.delete.description": (
-        "Löscht ein fertiges CarLearn-Lernpaket vom Hermes-Speicher. Nur nach ausdrücklicher Bitte des Nutzers."
+        "Löscht ein fertiges LearnOnTheRoad-Lernpaket vom Hermes-Speicher. Nur nach ausdrücklicher Bitte des Nutzers."
     ),
     "tool.delete.package_id": "ID aus carlearn_list_packages.",
 }
@@ -154,7 +154,7 @@ _EN: dict[str, str] = {
         "then call carlearn_create_package again with language."
     ),
     "language.unsupported": "Language {value} is not supported. Possible: {supported}.",
-    "language.url_unsupported": "The URL is in language {detected}, which CarLearn cannot speak yet. ",
+    "language.url_unsupported": "The URL is in language {detected}, which LearnOnTheRoad cannot speak yet. ",
     "url.missing": "No URL was given.",
     "url.invalid": "The URL is invalid.",
     "url.https_only": "Only https URLs are allowed.",
@@ -173,7 +173,7 @@ _EN: dict[str, str] = {
     "workdir.not_readable": "Working directory {path} is not readable ({reason}). Job aborted.",
     "workdir.foreign": (
         "Working directory {path} contains foreign content ({entries}). Is the share root mounted instead of "
-        "its CarLearn subfolder? Use a dedicated, empty directory only. Job aborted."
+        "its LearnOnTheRoad subfolder? Use a dedicated, empty directory only. Job aborted."
     ),
     "workdir.not_symlink": "{path} is a directory instead of a link into the working directory.",
     "job.not_found": "Job not found.",
@@ -191,9 +191,9 @@ _EN: dict[str, str] = {
     "job.cancelled": "Cancelled.",
     "job.failed": "Failed.",
     "job.interrupted": "The job was interrupted (Hermes restarted?).",
-    "job.done": "Available in CarLearn.",
-    "build.studio_missing": "CarLearn Studio is not installed (studio_python not found). See docs/hermes.md.",
-    "build.studio_import": "carlearn_studio is not installed: {detail}",
+    "job.done": "Available in LearnOnTheRoad.",
+    "build.studio_missing": "LearnOnTheRoad Studio is not installed (studio_python not found). See docs/hermes.md.",
+    "build.studio_import": "learnontheroad_studio is not installed: {detail}",
     "build.studio_no_llm": "This Studio version does not support model_backend=hermes (no llm=).",
     "build.timeout": "Time limit of {minutes} minutes exceeded.",
     "build.exit_code": "Exit code {code}",
@@ -216,29 +216,29 @@ _EN: dict[str, str] = {
     "store.over_quota": "Package is larger than the whole storage quota.",
     "tool.created": (
         "Job accepted. The learning package is being built in the background (usually 5-20 minutes). "
-        "Progress appears as a message; afterwards it is available in the CarLearn app under "
+        "Progress appears as a message; afterwards it is available in the LearnOnTheRoad app under "
         "'Packages from Hermes' (cloud icon)."
     ),
     "tool.deleted": "Learning package deleted.",
-    "chat.preparing": "⏳ CarLearn: preparing learning package …",
-    "chat.progress": "⏳ CarLearn: {progress} % - {message}",
-    "chat.done": "✅ CarLearn: “{title}” is ready ({duration}) and available in CarLearn.",
-    "chat.failed": "❌ CarLearn: the learning package could not be created. {error}",
-    "chat.cancelled": "⏹️ CarLearn: job cancelled.",
-    "command.summary": "CarLearn: {count} packages, {mb} MB used.",
+    "chat.preparing": "⏳ LearnOnTheRoad: preparing learning package …",
+    "chat.progress": "⏳ LearnOnTheRoad: {progress} % - {message}",
+    "chat.done": "✅ LearnOnTheRoad: “{title}” is ready ({duration}) and available in LearnOnTheRoad.",
+    "chat.failed": "❌ LearnOnTheRoad: the learning package could not be created. {error}",
+    "chat.cancelled": "⏹️ LearnOnTheRoad: job cancelled.",
+    "command.summary": "LearnOnTheRoad: {count} packages, {mb} MB used.",
     "command.fingerprint": "Signing key fingerprint: {fingerprint}…",
-    "command.error": "CarLearn: error - {detail}",
+    "command.error": "LearnOnTheRoad: error - {detail}",
     "llm.copilot_only": (
-        "CarLearn only uses GitHub Copilot; Hermes returned provider {provider}. "
+        "LearnOnTheRoad only uses GitHub Copilot; Hermes returned provider {provider}. "
         "Set auxiliary.carlearn.provider: copilot."
     ),
-    "skill.description": "Create CarLearn learning packages from Microsoft Learn",
-    "command.description": "Show CarLearn learning packages",
-    "aux.description": "AI requests while creating CarLearn learning packages (GitHub Copilot only).",
+    "skill.description": "Create LearnOnTheRoad learning packages from Microsoft Learn",
+    "command.description": "Show LearnOnTheRoad learning packages",
+    "aux.description": "AI requests while creating LearnOnTheRoad learning packages (GitHub Copilot only).",
     "tool.create.description": (
-        "Builds a CarLearn learning package (audiobook with visuals) in the background from a learning page "
+        "Builds a LearnOnTheRoad learning package (audiobook with visuals) in the background from a learning page "
         "(Microsoft Learn: module, learning path, certification/exam page). The package is then available for "
-        "download in the CarLearn app. "
+        "download in the LearnOnTheRoad app. "
         "LANGUAGE: pass 'language' if the user named one. If the URL has no locale path such as '/de-de/' or "
         "'/en-us/' and the user named no language, you MUST ask the user first ('German or English?') and only "
         "then call the tool. Supported: de, en. "
@@ -251,14 +251,16 @@ _EN: dict[str, str] = {
     "tool.create.ui_language": (
         "Language you use with the user (de/en), for progress messages. Omit = plugin setting ui_language."
     ),
-    "tool.status.description": "Shows status and progress of CarLearn jobs. Without job_id: the most recent jobs.",
+    "tool.status.description": (
+        "Shows status and progress of LearnOnTheRoad jobs. Without job_id: the most recent jobs."
+    ),
     "tool.status.job_id": "Job ID from carlearn_create_package (optional).",
     "tool.status.cancel": "true cancels the running job.",
     "tool.list.description": (
-        "Lists the finished CarLearn learning packages the app can download (title, language, duration, size)."
+        "Lists the finished LearnOnTheRoad learning packages the app can download (title, language, duration, size)."
     ),
     "tool.delete.description": (
-        "Deletes a finished CarLearn learning package from Hermes storage. Only when the user explicitly asks."
+        "Deletes a finished LearnOnTheRoad learning package from Hermes storage. Only when the user explicitly asks."
     ),
     "tool.delete.package_id": "ID from carlearn_list_packages.",
 }

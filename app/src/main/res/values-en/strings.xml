@@ -12,7 +12,7 @@
     <string name="studio_back_to_library">Back to library</string>
     <string name="studio_title">Create course on PC</string>
     <string name="studio_delegate_hermes">Delegate to Hermes (NAS) instead</string>
-    <string name="studio_intro">Start CarLearn Studio on a PC on the same Wi-Fi and scan the QR code it shows right here. No separate scanner app is needed.</string>
+    <string name="studio_intro">Start LearnOnTheRoad Studio on a PC on the same Wi-Fi and scan the QR code it shows right here. No separate scanner app is needed.</string>
     <string name="studio_paired_with">Paired with %1$s</string>
     <string name="studio_from_pc">From PC: %1$s</string>
     <string name="studio_scan_qr">Scan QR code</string>
@@ -63,7 +63,7 @@
     <string name="studio_busy_preview">Loading course preview. Large courses can take several minutes.</string>
     <string name="studio_stored_job_invalid">Saved job data is invalid. Please enter the job again.</string>
     <string name="studio_stored_job_unreadable">Saved job data cannot be read. Please check storage.</string>
-    <string name="studio_pair_first">Please pair with CarLearn Studio first</string>
+    <string name="studio_pair_first">Please pair with LearnOnTheRoad Studio first</string>
     <string name="studio_choose_language">Please choose an audiobook language</string>
     <string name="studio_load_preview_first">Please load the course preview first</string>
     <string name="studio_load_current_preview">Please load the current course preview</string>

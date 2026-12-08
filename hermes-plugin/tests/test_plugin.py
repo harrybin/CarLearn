@@ -8,20 +8,20 @@ from typing import Any
 import pytest
 
 import carlearn
-from carlearn import CarLearnPlugin, make_llm_bridge, register
-from carlearn.core.service import CarLearnService
+from carlearn import LearnOnTheRoadPlugin, make_llm_bridge, register
+from carlearn.core.service import LearnOnTheRoadService
 from carlearn.core.settings import Settings
 
 from .conftest import MS_URL, FakeBuilder, FakeCtx, FakeHandle, sync_spawn
 
 
-def _plugin(tmp_path: Path, ctx: FakeCtx, builder: Any = None) -> CarLearnPlugin:
+def _plugin(tmp_path: Path, ctx: FakeCtx, builder: Any = None) -> LearnOnTheRoadPlugin:
     chosen = builder or FakeBuilder()
 
-    def factory(settings: Settings) -> CarLearnService:
-        return CarLearnService(tmp_path / "data", settings, builder_factory=lambda: chosen, spawn=sync_spawn)
+    def factory(settings: Settings) -> LearnOnTheRoadService:
+        return LearnOnTheRoadService(tmp_path / "data", settings, builder_factory=lambda: chosen, spawn=sync_spawn)
 
-    return CarLearnPlugin(ctx, service_factory=factory, clock=lambda: 0.0)
+    return LearnOnTheRoadPlugin(ctx, service_factory=factory, clock=lambda: 0.0)
 
 
 def test_register_wires_tools_skill_command_and_aux_task() -> None:
@@ -51,7 +51,7 @@ def test_create_package_reports_progress_and_card(tmp_path: Path) -> None:
     assert result["language"] == "de"
     assert ctx.messages
     assert "vorbereitet" in ctx.messages[0]
-    assert "in CarLearn verfügbar" in ctx.handle.edits[-1]
+    assert "in LearnOnTheRoad verfügbar" in ctx.handle.edits[-1]
     assert ctx.cards
     assert ctx.cards[0][1] == "s1"
     assert "AB-730" in ctx.cards[0][0]["text"]
@@ -103,13 +103,13 @@ def test_conversation_listener_tolerates_missing_message_api(tmp_path: Path) -> 
 
 
 def test_handlers_never_raise(tmp_path: Path) -> None:
-    def broken(_settings: Settings) -> CarLearnService:
+    def broken(_settings: Settings) -> LearnOnTheRoadService:
         raise RuntimeError("boom")
 
-    plugin = CarLearnPlugin(FakeCtx(), service_factory=broken)
+    plugin = LearnOnTheRoadPlugin(FakeCtx(), service_factory=broken)
     for call in (plugin.create_package, plugin.job_status, plugin.list_packages, plugin.delete_package):
         assert json.loads(call({"url": MS_URL, "job_id": "x", "package_id": "x"}))["error"] == "internal"
-    assert plugin.command("").startswith("CarLearn: Fehler")
+    assert plugin.command("").startswith("LearnOnTheRoad: Fehler")
 
 
 def test_service_rebuilt_when_settings_change(tmp_path: Path) -> None:
@@ -165,9 +165,11 @@ def test_english_ui_language_setting_and_tool_argument(tmp_path: Path) -> None:
     assert missing["message"] == carlearn.core.i18n.t("language.ask", "en")
     result = json.loads(plugin.create_package({"url": MS_URL}, session_key="s1"))
     assert result["ok"] is True
-    assert "available in CarLearn" in ctx.handle.edits[-1]
+    assert "available in LearnOnTheRoad" in ctx.handle.edits[-1]
     assert "packages" in plugin.command("")
 
     german = _plugin(tmp_path / "de", FakeCtx())
     created = json.loads(german.create_package({"url": MS_URL, "ui_language": "en"}))
-    assert json.loads(german.job_status({"job_id": created["job_id"]}))["job"]["message"] == "Available in CarLearn."
+    assert (
+        json.loads(german.job_status({"job_id": created["job_id"]}))["job"]["message"] == "Available in LearnOnTheRoad."
+    )

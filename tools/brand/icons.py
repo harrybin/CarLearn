@@ -1,8 +1,7 @@
-"""Generates the CarLearn brand assets from one motif definition.
+"""Generates the LearnOnTheRoad brand assets from one motif definition.
 
-The icon shows a steering wheel whose hub carries a blue audio wave (learning by listening in the car).
-Style and colours follow the harrybin logo (dark gradients, 45 degree long shadow, slate shapes, one blue
-round-capped line); the harrybin logo itself is not part of the app.
+An open book and blue audio wave sit on a grey disc; only the space outside the disc is transparent.
+Dark gradients, slate surfaces and one blue accent form the app's own visual identity.
 
     uv run --with resvg-py --with pillow python tools/brand/icons.py
 
@@ -10,6 +9,7 @@ Keep `core/designsystem/src/main/res/drawable/ic_launcher_*.xml` in sync when ch
 """
 
 import io
+import shutil
 from pathlib import Path
 
 import resvg_py
@@ -31,56 +31,50 @@ DEFS = """<defs>
 
 # 108-unit adaptive-icon grid, centre (54,54); everything stays inside the 66-unit safe zone (r <= 33).
 DISC = '<circle cx="54" cy="54" r="32" fill="url(#disc)"/>'
-SHADOW = '<path clip-path="url(#clip)" d="M72.38 35.62 132.38 95.62 95.62 132.38 35.62 72.38Z" fill="#0c101b" opacity=".8"/>'
-WHEEL = (
-    '<circle cx="54" cy="54" r="22" fill="none" stroke="url(#slate)" stroke-width="7"/>'
-    '<path d="M33 51h5v6h-5zM70 51h5v6h-5zM50.5 64h7v12h-7z" fill="url(#slate)"/>'
-    '<rect x="37" y="43" width="34" height="22" rx="11" fill="url(#slate)"/>'
+SHADOW = '<path clip-path="url(#clip)" d="M72 48 116 92 90 118 36 70Z" fill="#0c101b" opacity=".8"/>'
+BOOK_D = "M33 49Q44 45 54 51Q64 45 75 49V71Q64 67 54 73Q44 67 33 71Z"
+BOOK = (
+    f'<path d="{BOOK_D}" fill="url(#slate)" stroke="#858995" stroke-width="1.2" stroke-linejoin="round"/>'
+    f'<path d="M54 52v19M38 56q6-2 11 1M38 62q6-2 11 1M59 57q5-3 11-1M59 63q5-3 11-1" '
+    f'fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round"/>'
 )
-HUB = f'<rect x="40.5" y="46.5" width="27" height="15" rx="7.5" fill="{INK}"/>'
-WAVE_D = "M46 52.5v3M50 50v8M54 47.5v13M58 50v8M62 52.5v3"
-WAVE = f'<path d="{WAVE_D}" stroke="{BLUE}" stroke-width="2.8" stroke-linecap="round"/>'
-MOTIF = DISC + SHADOW + WHEEL + HUB + WAVE
-
-BARS = ((46, 52.5, 55.5), (50, 50, 58), (54, 47.5, 60.5), (58, 50, 58), (62, 52.5, 55.5))
-# Solid hub with the wave bars cut out (even-odd), so the monochrome icon needs no second colour.
-HUB_MONO_D = "M48 43h12a11 11 0 0 1 0 22H48a11 11 0 0 1 0-22z" + "".join(
-    f"M{x - 1.4:g} {y1:g}a1.4 1.4 0 0 1 2.8 0v{y2 - y1:g}a1.4 1.4 0 0 1-2.8 0z" for x, y1, y2 in BARS
-)
+WAVE_D = "M42 39v3M48 35v10M54 31v16M60 35v10M66 39v3"
+WAVE = f'<path d="{WAVE_D}" stroke="{BLUE}" stroke-width="3.2" stroke-linecap="round"/>'
+MOTIF = DISC + SHADOW + BOOK + WAVE
 
 MONO = (
-    '<circle cx="54" cy="54" r="22" fill="none" stroke="#fff" stroke-width="7"/>'
-    '<path d="M33 51h5v6h-5zM70 51h5v6h-5zM50.5 64h7v12h-7z" fill="#fff"/>'
-    f'<path fill="#fff" fill-rule="evenodd" d="{HUB_MONO_D}"/>'
+    f'<path d="{BOOK_D}M54 52v19" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>'
+    f'<path d="{WAVE_D}" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>'
 )
 
 
-def svg(view: str, size: int, body: str, label: str = "CarLearn") -> str:
+def svg(view: str, size: int, body: str, label: str = "LearnOnTheRoad") -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" width="{size}" height="{size}" role="img" '
         f'aria-label="{label}">{DEFS}{body}</svg>\n'
     )
 
 
-LOGO = svg("0 0 108 108", 432, '<rect width="108" height="108" fill="url(#bg)"/>' + MOTIF)
-MONOCHROME = svg("0 0 108 108", 432, MONO, "CarLearn monochrom")
-# Play Store: full bleed square, Play applies its own mask; motif scaled up around the centre.
-PLAY = svg("14 14 80 80", 512, '<rect x="14" y="14" width="80" height="80" fill="url(#bg)"/>' + MOTIF)
-# Windows: transparent corners, rounded tile.
-WINDOWS = svg("20 20 68 68", 256, '<rect x="20" y="20" width="68" height="68" rx="15" fill="url(#bg)"/>' + MOTIF)
+LOGO = svg("0 0 108 108", 432, MOTIF)
+MONOCHROME = svg("0 0 108 108", 432, MONO, "LearnOnTheRoad monochrom")
+# Explicit branding choice: retain the disc and transparency outside it, including the Play export.
+PLAY = svg("14 14 80 80", 512, MOTIF)
+TRANSPARENT = svg("14 14 80 80", 512, MOTIF, "LearnOnTheRoad transparent")
+# Windows uses the same disc, with transparent corners.
+WINDOWS = svg("20 20 68 68", 256, MOTIF)
 
-FEATURE = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500" role="img" aria-label="CarLearn Feature Graphic">
+FEATURE = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500" role="img" aria-label="LearnOnTheRoad Feature Graphic">
 {DEFS}
 <rect width="1024" height="500" fill="url(#bg)"/>
 <g stroke="{BLUE}" stroke-opacity="0.14" stroke-width="10" stroke-linecap="round">
 <path d="M560 300v60M600 270v120M640 240v180M680 280v100M720 310v40M760 260v140M800 230v200M840 270v120M880 300v60M920 285v90M960 310v40"/>
 </g>
-<g transform="translate(205 250) scale(5.4) translate(-54 -54)">{MOTIF}</g>
-<text x="400" y="200" font-family="Atkinson Hyperlegible, sans-serif" font-size="92" font-weight="700" fill="#E8EAF0">Car<tspan fill="{BLUE}">Learn</tspan></text>
-<text x="404" y="262" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" fill="#A4A7B5">Zertifikate lernen – unterwegs hören,</text>
-<text x="404" y="306" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" fill="#A4A7B5">zu Hause verstehen.</text>
-<rect x="404" y="340" width="324" height="44" rx="22" fill="{BLUE}"/>
-<text x="566" y="370" text-anchor="middle" font-family="Atkinson Hyperlegible, sans-serif" font-size="22" font-weight="700" fill="#06080E">Android-App · Handy &amp; Auto</text>
+<g transform="translate(174 250) scale(4.4) translate(-54 -54)">{MOTIF}</g>
+<text x="340" y="190" font-family="Atkinson Hyperlegible, sans-serif" font-size="62" font-weight="700" fill="#E8EAF0">Learn<tspan fill="{BLUE}">OnTheRoad</tspan></text>
+<text x="344" y="256" font-family="Atkinson Hyperlegible, sans-serif" font-size="34" fill="#E8EAF0">Dein Wissen. Dein Tempo.</text>
+<text x="344" y="306" font-family="Atkinson Hyperlegible, sans-serif" font-size="30" fill="#A4A7B5">Hörbücher und Grafiken zum Lernen.</text>
+<rect x="344" y="342" width="608" height="46" rx="23" fill="{BLUE}"/>
+<text x="648" y="373" text-anchor="middle" font-family="Atkinson Hyperlegible, sans-serif" font-size="24" font-weight="700" fill="#06080E">Am Handy lernen · unterwegs weiterhören</text>
 </svg>
 """
 
@@ -116,14 +110,18 @@ def main() -> None:
         "logo.svg": LOGO,
         "logo-monochrome.svg": MONOCHROME,
         "play-icon.svg": PLAY,
-        "carlearn-windows.svg": WINDOWS,
+        "logo-transparent.svg": TRANSPARENT,
+        "learnontheroad-windows.svg": WINDOWS,
         "feature-graphic.svg": FEATURE,
     }.items():
         (DESIGN / name).write_text(markup, encoding="utf-8", newline="\n")
-    render(PLAY, 512).convert("RGB").save(DESIGN / "play-icon-512.png", optimize=True)
+    render(PLAY, 512).save(DESIGN / "play-icon-512.png", optimize=True)
+    render(TRANSPARENT, 512).save(DESIGN / "logo-transparent-512.png", optimize=True)
     render(FEATURE, 1024, 500).convert("RGB").save(DESIGN / "feature-graphic-1024x500.png", optimize=True)
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-    render(WINDOWS, 256).save(DESIGN / "carlearn.ico", sizes=[(s, s) for s in sizes])
+    render(WINDOWS, 256).save(DESIGN / "learnontheroad.ico", sizes=[(s, s) for s in sizes])
+    (ROOT / "desktop/src/ui/assets/learnontheroad.svg").write_text(LOGO, encoding="utf-8", newline="\n")
+    shutil.copyfile(DESIGN / "learnontheroad.ico", ROOT / "desktop/assets/learnontheroad.ico")
 
     previews = DESIGN / "previews"
     previews.mkdir(exist_ok=True)

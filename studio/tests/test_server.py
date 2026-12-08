@@ -10,10 +10,10 @@ import qrcode
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from carlearn_studio.crawler import CourseSource, UnitSource
-from carlearn_studio.pipeline import BuildResult, ProgressEvent
-from carlearn_studio.server import ExclusiveHTTPServer, StudioService, handler_for, print_qr, serve, tls_identity
-from carlearn_studio.state import signing_key
+from learnontheroad_studio.crawler import CourseSource, UnitSource
+from learnontheroad_studio.pipeline import BuildResult, ProgressEvent
+from learnontheroad_studio.server import ExclusiveHTTPServer, StudioService, handler_for, print_qr, serve, tls_identity
+from learnontheroad_studio.state import signing_key
 
 
 def test_one_time_pairing_returns_trusted_key_and_new_token(tmp_path: Path) -> None:
@@ -129,7 +129,7 @@ def test_job_progress_download_and_restart(tmp_path: Path, monkeypatch: pytest.M
             path.write_bytes(b"real-test-package")
             return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
-        monkeypatch.setattr("carlearn_studio.server.build_package", build)
+        monkeypatch.setattr("learnontheroad_studio.server.build_package", build)
         service._build(job_id, "https://learn.microsoft.com/de-de/x", "de", tmp_path / "jobs" / job_id)
         assert b'"completed"' in request(service, "/jobs/" + job_id, token=service.access_token)
         assert b"real-test-package" in request(service, "/jobs/" + job_id + "/package", token=service.access_token)
@@ -151,7 +151,7 @@ def test_job_failure_is_explicit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     def fail(*args: object, **kwargs: object) -> BuildResult:
         raise RuntimeError("Copilot authentication failed")
 
-    monkeypatch.setattr("carlearn_studio.server.build_package", fail)
+    monkeypatch.setattr("learnontheroad_studio.server.build_package", fail)
     try:
         job = service.submit("https://learn.microsoft.com/de-de/x", "de")
         service._build(job["id"], "https://learn.microsoft.com/de-de/x", "de", tmp_path / "jobs" / job["id"])
@@ -164,7 +164,7 @@ def test_job_failure_is_explicit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 def test_preview_is_available_before_submitting_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     url = "https://learn.microsoft.com/de-de/test"
     source = CourseSource(url, "Test course", "Skills 25\u201330%", [UnitSource(url, "Unit", "Actual content")])
-    monkeypatch.setattr("carlearn_studio.server.LearnCrawler.crawl", lambda self, url: source)
+    monkeypatch.setattr("learnontheroad_studio.server.LearnCrawler.crawl", lambda self, url: source)
     service = StudioService(tmp_path)
     try:
         response = request(service, "/preview", token=service.access_token, body={"url": url, "language": "de"})

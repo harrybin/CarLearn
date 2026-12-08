@@ -24,11 +24,11 @@ flowchart LR
 
 ```powershell
 Remove-Item Env:\GH_TOKEN,Env:\GITHUB_TOKEN -ErrorAction SilentlyContinue
-gh workflow run release-android -R harrybin/CarLearn --ref main -f test_only=true -f play_status=draft -f release_notes="Neue Visuals und Fehlerbehebungen"
+gh workflow run release-android -R harrybin/LearnOnTheRoad --ref main -f test_only=true -f play_status=draft -f release_notes="Neue Visuals und Fehlerbehebungen"
 ```
 
-- **Version:** `tools/release/next_version.py` computes versionName `X.Y.Z` and versionCode `X*1000000 + Y*10000 + Z*100` (0.1.1 → 10100, always above the first manual upload's 5). The version job pushes the tag `vX.Y.Z` first, so overlapping runs never share a version. Gradle reads `CARLEARN_VERSION_NAME`/`CARLEARN_VERSION_CODE` (locally: `0.1.0-dev`/1).
-- **Build:** refuses to run without all four `PLAY_UPLOAD_*` secrets (no debug-signed releases), builds the R8 bundle, deletes the keystore in an `if: always()` step and stores `CarLearn-<v>.aab`, `-mapping.txt`, `-upload-certificate.pem` and `SHA256SUMS.txt` as artifact `release-<v>` (90 days). The run summary shows the AAB signer fingerprint.
+- **Version:** `tools/release/next_version.py` computes versionName `X.Y.Z` and versionCode `X*1000000 + Y*10000 + Z*100` (0.1.1 → 10100, always above the first manual upload's 5). The version job pushes the tag `vX.Y.Z` first, so overlapping runs never share a version. Gradle reads `LEARNONTHEROAD_VERSION_NAME`/`LEARNONTHEROAD_VERSION_CODE`, with legacy `CARLEARN_*` fallback (locally: `0.1.0-dev`/1).
+- **Build:** refuses to run without all four `PLAY_UPLOAD_*` secrets (no debug-signed releases), builds the R8 bundle, deletes the keystore in an `if: always()` step and stores `LearnOnTheRoad-<v>.aab`, `-mapping.txt`, `-upload-certificate.pem` and `SHA256SUMS.txt` as artifact `release-<v>` (90 days). The run summary shows the AAB signer fingerprint. Package `harrybin.carlearn`, its debug suffix, signing keys and existing secret names remain unchanged ([ADR 006](adr/006-learnontheroad-rename.md)).
 - **Test** runs in parallel with **deploy-test**; production needs both.
 - **deploy-test** (environment `play-internal`): `tools/release/play_publish.py upload` sends AAB and mapping via the Play Developer API to the selected test track (default `internal`) with release name, notes and status, checks the versionCode and creates the GitHub pre-release `vX.Y.Z` with a deployments table. **If `PLAY_SERVICE_ACCOUNT_JSON` is missing, the run still succeeds:** deploy-test skips the upload with a notice in the run summary, the pre-release carries the signed AAB for a manual upload, and deploy-production is skipped.
 - **deploy-production** (only `main`, not `test_only`, and only after a successful Play upload): waits for approval in environment `play-production` (required reviewer: harrybin), promotes the same versionCode to `production` and marks the GitHub release as released.
@@ -36,7 +36,7 @@ gh workflow run release-android -R harrybin/CarLearn --ref main -f test_only=tru
 - R8 note: ML Kit discovers its component registrars by reflection; `app/proguard-rules.pro` keeps their constructors (otherwise the QR scanner fails in release builds).
 
 ```powershell
-gh run download <run-id> -R harrybin/CarLearn -n release-0.1.1 -D .\play-build
+gh run download <run-id> -R harrybin/LearnOnTheRoad -n release-0.1.1 -D .\play-build
 ```
 ### Secrets (repository; also apply in the `play-internal`/`play-production` environments)
 
@@ -46,65 +46,116 @@ gh run download <run-id> -R harrybin/CarLearn -n release-0.1.1 -D .\play-build
 | `PLAY_UPLOAD_KEYSTORE_PASSWORD` | Keystore password | set |
 | `PLAY_UPLOAD_KEY_ALIAS` | Alias of the key in the keystore | set |
 | `PLAY_UPLOAD_KEY_PASSWORD` | Key password (for PKCS12 usually = keystore password) | set |
-| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of the service account `play-publisher` | open; without it the run succeeds but skips the Play upload |
+| `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of the service account `play-publisher` | existing credential; listing-management permission is currently missing; without a key the release workflow skips upload |
 
-The workflow decodes the keystore to `$RUNNER_TEMP/upload.p12`. Beforehand, it uses `keytool -storetype PKCS12` to check that password and alias match. The Gradle `signingConfig` sets `storeType = pkcs12`; this can be overridden with `CARLEARN_KEYSTORE_TYPE=jks`. The file is deleted after the build. **Keystores (`*.p12`, `*.jks`, …) never belong in the repo**; `.gitignore` excludes them.
+The workflow decodes the keystore to `$RUNNER_TEMP/upload.p12`. Beforehand, it uses `keytool -storetype PKCS12` to check that password and alias match. The Gradle `signingConfig` sets `storeType = pkcs12`; this can be overridden with `LEARNONTHEROAD_KEYSTORE_TYPE=jks` (legacy `CARLEARN_KEYSTORE_TYPE` fallback). The file is deleted after the build. **Keystores (`*.p12`, `*.jks`, …) never belong in the repo**; `.gitignore` excludes them.
 
 Set secrets without values ending up in history or logs:
 
 ```powershell
 Remove-Item Env:\GH_TOKEN,Env:\GITHUB_TOKEN -ErrorAction SilentlyContinue
 # Keystore (adjust path)
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\Pfad\zu\upload-key-portable.p12')) | gh secret set PLAY_UPLOAD_KEYSTORE -R harrybin/CarLearn
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\Pfad\zu\upload-key-portable.p12')) | gh secret set PLAY_UPLOAD_KEYSTORE -R harrybin/LearnOnTheRoad
 # Read alias (prompts for the keystore password)
 & 'C:\Program Files\Android\openjdk\jdk-21.0.8\bin\keytool.exe' -list -storetype PKCS12 -keystore 'C:\Pfad\zu\upload-key-portable.p12'
 # Passwords and alias interactively
 foreach ($name in 'PLAY_UPLOAD_KEYSTORE_PASSWORD','PLAY_UPLOAD_KEY_PASSWORD','PLAY_UPLOAD_KEY_ALIAS') {
     $v = Read-Host -AsSecureString $name
-    [Net.NetworkCredential]::new('', $v).Password | gh secret set $name -R harrybin/CarLearn
+    [Net.NetworkCredential]::new('', $v).Password | gh secret set $name -R harrybin/LearnOnTheRoad
 }
-gh secret list -R harrybin/CarLearn
+gh secret list -R harrybin/LearnOnTheRoad
 ```
 
-Locally, Gradle signs if the environment variables `CARLEARN_KEYSTORE_PATH`, `CARLEARN_KEYSTORE_PASSWORD`, `CARLEARN_KEY_ALIAS` and `CARLEARN_KEY_PASSWORD` are set (optionally `CARLEARN_KEYSTORE_TYPE`, default `pkcs12`). Without them, an unsigned release build is produced.
+Locally, Gradle signs if `LEARNONTHEROAD_KEYSTORE_PATH`, `LEARNONTHEROAD_KEYSTORE_PASSWORD`, `LEARNONTHEROAD_KEY_ALIAS` and `LEARNONTHEROAD_KEY_PASSWORD` are set (optionally `LEARNONTHEROAD_KEYSTORE_TYPE`, default `pkcs12`). Existing `CARLEARN_*` counterparts remain fallback names. Without them, an unsigned release build is produced. Repository secrets remain `PLAY_UPLOAD_*`.
 
 ### Service account (`PLAY_SERVICE_ACCOUNT_JSON`)
 
-The service account already exists from Alfather: Google Cloud project `rising-field-516422-s3`, account `play-publisher`. For CarLearn:
+The service account already exists from Alfather: Google Cloud project `rising-field-516422-s3`, account `play-publisher`. For LearnOnTheRoad:
 
 1. **Set the key as a secret.** There are two ways:
    - *New key (recommended):* Google Cloud Console → IAM → Service Accounts → `play-publisher` → Keys → "Add key" → JSON. Then immediately set the file and delete it:
 
      ```powershell
-     Get-Content -Raw 'C:\Pfad\zu\play-publisher.json' | gh secret set PLAY_SERVICE_ACCOUNT_JSON -R harrybin/CarLearn
+     Get-Content -Raw 'C:\Pfad\zu\play-publisher.json' | gh secret set PLAY_SERVICE_ACCOUNT_JSON -R harrybin/LearnOnTheRoad
      Remove-Item 'C:\Pfad\zu\play-publisher.json'
      ```
 
    - *Reuse an existing key:* if the JSON file is still available locally, use the same command. A secret cannot be read out of the alfather repo.
-2. **Grant the service account access to CarLearn:** Play Console → **Users and permissions** → `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (if missing: **Invite new users** with this e-mail) → **App permissions** → **Add app** → CarLearn (`harrybin.carlearn`) → permissions **View app information**, **Release apps to testing tracks** (plus **Release to production** if the `production` track will be used) → **Apply** → **Save changes**. The Google Cloud project needs the *Google Play Android Developer API* enabled (already the case for Alfather). Changes can take a few minutes to apply.
+2. **Grant the service account access to LearnOnTheRoad:** Play Console → **Users and permissions** → `play-publisher@rising-field-516422-s3.iam.gserviceaccount.com` (if missing: **Invite new users** with this e-mail) → **App permissions** → select the existing app (`harrybin.carlearn`) → permissions **View app information**, **Release apps to testing tracks** (plus **Release to production** if the `production` track will be used) → **Apply** → **Save changes**. Listing-only updates separately need **Manage store presence**; release rights alone are insufficient. The Google Cloud project needs the *Google Play Android Developer API* enabled (already the case for Alfather). Changes can take a few minutes to apply.
 3. **Upload the first AAB manually.** The Play Developer API cannot create apps and only uploads once at least one release exists. So first build an AAB (`-f build_only=true`) and upload it manually in Play Console → Test → Internal testing. For `harrybin.carlearn` this is versionCode 5 (`CarLearn-harrybin.carlearn-0.1.0-beta.3.aab`). After that, `release-android` publishes automatically.
 
 ### One-time setup in the Play Console
 
-1. Create the app "CarLearn" (package `harrybin.carlearn`, same developer account as Alfather). The earlier draft with `de.harrybin.carlearn` cannot be renamed (Play does not allow package changes); delete it and create a new app.
+1. Use the existing app with package `harrybin.carlearn` in the same developer account as Alfather. Do not create a replacement app or change the applicationId. The Kotlin namespace `de.harrybin.learnontheroad` is independent of the Play identity.
 2. Enable **Play App Signing** and register `upload-key-portable.p12` as the upload key. The certificate is generated by `keytool -exportcert -rfc -storetype PKCS12 -keystore upload-key-portable.p12 -alias <alias>`.
 3. Upload the first AAB **manually** (see above). The Play API only allows uploads after that.
 4. Internal testing: tester list (≤ 100 e-mails) and opt-in link.
 5. Store listing de/en ([texts](store-listing.md)) with `docs/design/play-icon-512.png` and `docs/design/feature-graphic-1024x500.png`, plus screenshots from the phone (`docs/images/`) and Android Auto.
-6. Data safety: no data collection, no tracking (see [privacy.md](privacy.md)). Privacy URL via GitHub Pages: `https://harrybin.github.io/CarLearn/privacy`.
+6. Data safety: no data collection, no tracking (see [privacy.md](privacy.md)). Intended privacy URL after Pages deployment: `https://harrybin.github.io/LearnOnTheRoad/privacy`; verify it resolves before changing the Console link.
 7. Content rating, target audience.
 8. Android Auto: in a real car, Android Auto only lists media apps installed by Google Play (sideloaded APKs need the Android Auto developer setting "Unknown sources", which head units may still ignore). An internal-testing install from Play is therefore the way to test in the car. If the app does not appear, add the Android Auto form factor under Test and release → Advanced settings → Form factors. For closed testing and production, the app must pass the Android Auto quality review ([android-auto.md](android-auto.md)).
 9. Switching the phone from a debug or GitHub APK to the Play build requires uninstalling the old app first (different signature), which deletes its local courses and progress. Export the courses beforehand if needed.
 
-## CarLearn Studio
+## Listing-only metadata update after merge
+
+**Preparation only; no live update is authorized now.** The Play Console is not
+signed in and the existing service account lacks listing-management rights.
+Neither merge nor the release workflows automatically update store text.
+
+The authoritative files are [`play-listings/de-DE.json`](play-listings/de-DE.json)
+and [`play-listings/en-US.json`](play-listings/en-US.json). Both titles are exactly
+`LearnOnTheRoad`. Review the phone-first descriptions before proceeding.
+
+1. After merge, check out the reviewed `main` commit. Obtain explicit owner
+   authorization for this live metadata change and have the owner grant the
+   existing account **Manage store presence** for `harrybin.carlearn`. Do not
+   create/rotate credentials or broaden permissions automatically. Existing
+   `de-DE` and `en-US` locales must already exist in the Console.
+2. Save the current titles/descriptions as a private rollback copy in the same
+   three-field JSON format. Coordinate with Console editors; do not make
+   concurrent edits while applying.
+3. Validate offline (no credential, API or dependency installation needed):
+
+   ```powershell
+   python -m unittest discover -s tools/release/tests
+   python tools/release/play_listings.py
+   ```
+
+4. Only when authorized after merge, run from a trusted environment with the
+   existing `PLAY_SERVICE_ACCOUNT_JSON` injected as an environment secret. GitHub
+   secrets cannot be read back; do not print the JSON or place it in arguments.
+   The same secret may be injected by a separately reviewed manual workflow;
+   this repository intentionally provides no automatic live listing workflow.
+
+   ```powershell
+   python -m pip install -r tools/release/requirements-play.txt
+   python tools/release/play_listings.py --apply --confirm-package harrybin.carlearn
+   ```
+
+The default is an entirely offline dry-run. Apply uses a **fresh Play edit**,
+`edits.listings.list/update`, `edits.validate` and `edits.commit`, with the package
+hard-coded to `harrybin.carlearn`. Only the title, short description and full
+description of those two existing locales are changed. An existing listing
+video is preserved. Tracks, binaries, screenshots, icons, release notes and
+other app details are not modified. Matching text is a no-op; failed uncommitted
+edits are deleted. Permission errors stop the script without automatic retry.
+
+Verify both locales in Console and the public listing after Play review and
+propagation. Stop and investigate any unexpected difference. Rollback is the
+same reviewed/authorized command with `--listings-dir` pointing to the saved
+prior JSON files, including their prior titles. Never publish an AAB or promote
+a track just to change text.
+Offline regression checks run in `release-tools-ci.yml` without any Play secrets.
+
+## LearnOnTheRoad Studio
 
 A tag `studio-v0.2.0` triggers `release-studio.yml`. The workflow builds a wheel and sdist as well as a Windows EXE with PyInstaller and attaches everything to a GitHub release.
 
 ### Windows EXE signing (CLI and desktop)
 
 Authenticode signing is optional until a real certificate is configured. It applies
-to `studio\dist\carlearn-studio.exe` in `release-studio.yml` (Studio tags and manual
-runs on `main`) and to `CarLearn-Studio.exe` **before** the desktop ZIP is built in
+to `studio\dist\learnontheroad_studio.exe` in `release-studio.yml` (Studio tags and manual
+runs on `main`) and to `LearnOnTheRoad-Studio.exe` **before** the desktop ZIP is built in
 `desktop-ci.yml` (push/manual runs on `main`). PRs and other branches remain unsigned
 and receive no signing credentials. No certificate is generated by the workflows.
 

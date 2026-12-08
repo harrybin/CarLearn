@@ -1,9 +1,9 @@
 export const app = Object.freeze({
-    name: "CarLearn",
-    // applicationId is harrybin.carlearn; Kotlin classes keep the de.harrybin.carlearn namespace.
+    name: "LearnOnTheRoad",
+    // Keep the published applicationId so existing Play installations receive updates.
     packageName: "harrybin.carlearn",
-    activity: "harrybin.carlearn/de.harrybin.carlearn.MainActivity",
-    service: "harrybin.carlearn/de.harrybin.carlearn.core.playback.CarLearnPlaybackService",
+    activity: "harrybin.carlearn/de.harrybin.learnontheroad.MainActivity",
+    service: "harrybin.carlearn/de.harrybin.learnontheroad.core.playback.LearnOnTheRoadPlaybackService",
 });
 
 export function isAppInstalled(packageList, packageName = app.packageName) {

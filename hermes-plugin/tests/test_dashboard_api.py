@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import carlearn
-from carlearn.core.service import CarLearnService
+from carlearn.core.service import LearnOnTheRoadService
 from carlearn.core.settings import Settings
 
 from .conftest import MS_URL, FakeBuilder, sync_spawn
@@ -22,8 +22,8 @@ from carlearn.dashboard import plugin_api  # noqa: E402
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, CarLearnService]]:
-    service = CarLearnService(tmp_path / "data", Settings(), builder_factory=FakeBuilder, spawn=sync_spawn)
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, LearnOnTheRoadService]]:
+    service = LearnOnTheRoadService(tmp_path / "data", Settings(), builder_factory=FakeBuilder, spawn=sync_spawn)
     monkeypatch.setattr(plugin_api, "service", lambda: service)
     app = FastAPI()
     app.include_router(plugin_api.router, prefix="/api/plugins/carlearn")
@@ -31,7 +31,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Te
         yield test_client, service
 
 
-def test_full_app_flow(client: tuple[TestClient, CarLearnService]) -> None:
+def test_full_app_flow(client: tuple[TestClient, LearnOnTheRoadService]) -> None:
     http, _service = client
     info = http.get("/api/plugins/carlearn/info").json()
     assert info["apiVersion"] == 1
@@ -74,14 +74,14 @@ def test_full_app_flow(client: tuple[TestClient, CarLearnService]) -> None:
         ("delete", "/jobs/0123456789abcdef0123456789abcdef"),
     ],
 )
-def test_bad_ids_are_404(client: tuple[TestClient, CarLearnService], method: str, path: str) -> None:
+def test_bad_ids_are_404(client: tuple[TestClient, LearnOnTheRoadService], method: str, path: str) -> None:
     http, _ = client
     response = getattr(http, method)("/api/plugins/carlearn" + path)
     assert response.status_code == 404
     assert response.json().get("ok") is False or "detail" in response.json()
 
 
-def test_job_validation(client: tuple[TestClient, CarLearnService]) -> None:
+def test_job_validation(client: tuple[TestClient, LearnOnTheRoadService]) -> None:
     http, _ = client
     response = http.post("/api/plugins/carlearn/jobs", json={"url": "https://learn.microsoft.com/training/x"})
     assert response.status_code == 422
@@ -93,7 +93,7 @@ def test_job_validation(client: tuple[TestClient, CarLearnService]) -> None:
 
 
 def test_cancel_job_via_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    service = CarLearnService(tmp_path / "d", Settings(), builder_factory=FakeBuilder, spawn=lambda _t: None)
+    service = LearnOnTheRoadService(tmp_path / "d", Settings(), builder_factory=FakeBuilder, spawn=lambda _t: None)
     monkeypatch.setattr(plugin_api, "service", lambda: service)
     app = FastAPI()
     app.include_router(plugin_api.router)
@@ -124,7 +124,7 @@ def test_settings_and_service_from_config(tmp_path: Path, monkeypatch: pytest.Mo
 
 def test_unavailable_working_directory_is_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings.from_getter(lambda k, d: str(tmp_path / "nas") if k == "working_directory" else d)
-    service = CarLearnService(tmp_path / "data", settings, builder_factory=FakeBuilder, spawn=sync_spawn)
+    service = LearnOnTheRoadService(tmp_path / "data", settings, builder_factory=FakeBuilder, spawn=sync_spawn)
     monkeypatch.setattr(plugin_api, "service", lambda: service)
     app = FastAPI()
     app.include_router(plugin_api.router, prefix="/api/plugins/carlearn")
@@ -138,7 +138,7 @@ def test_unavailable_working_directory_is_503(tmp_path: Path, monkeypatch: pytes
         assert job.json()["error"] == "workdir_unavailable"
 
 
-def test_accept_language_selects_english(client: tuple[TestClient, CarLearnService]) -> None:
+def test_accept_language_selects_english(client: tuple[TestClient, LearnOnTheRoadService]) -> None:
     http, _service = client
     english = {"Accept-Language": "en-US,en;q=0.9"}
     info = http.get("/api/plugins/carlearn/info", headers=english).json()
@@ -153,6 +153,6 @@ def test_accept_language_selects_english(client: tuple[TestClient, CarLearnServi
     job = http.post("/api/plugins/carlearn/jobs", json={"url": MS_URL, "uiLanguage": "en"}).json()
     assert job["uiLanguage"] == "en"
     assert job["message"] == "Waiting for a free build slot."
-    assert http.get(f"/api/plugins/carlearn/jobs/{job['id']}").json()["message"] == "Available in CarLearn."
+    assert http.get(f"/api/plugins/carlearn/jobs/{job['id']}").json()["message"] == "Available in LearnOnTheRoad."
     rejected = http.post("/api/plugins/carlearn/jobs", json={"url": "https://evil.example/x"}, headers=english)
     assert "not allowed" in rejected.json()["message"]

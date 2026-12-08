@@ -11,13 +11,13 @@ Invoke-Checked npm @('ci', '--no-audit', '--no-fund')
 Invoke-Checked npm @('run', 'build')
 Invoke-Checked uv @('sync', '--locked')
 # Every pronunciation lexicon the bundled Studio ships (lexicon.de.yaml, lexicon.en.yaml, ...).
-$lexicons = Get-ChildItem '..\studio\src\carlearn_studio\lexicon.*.yaml' |
-    ForEach-Object { '--add-data', "$($_.FullName);carlearn_studio" }
+$lexicons = Get-ChildItem '..\studio\src\learnontheroad_studio\lexicon.*.yaml' |
+    ForEach-Object { '--add-data', "$($_.FullName);learnontheroad_studio" }
 if (-not ($lexicons -match 'lexicon\.de\.yaml')) { throw 'German lexicon missing' }
 Invoke-Checked uv (@(
     'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
-    '--hide-console', 'hide-early', '--name', 'CarLearn-Studio',
-    '--icon', 'assets\carlearn.ico',
+    '--hide-console', 'hide-early', '--name', 'LearnOnTheRoad-Studio',
+    '--icon', 'assets\learnontheroad.ico',
     '--paths', 'src', '--paths', '..\studio\src',
     '--collect-all', 'webview', '--collect-all', 'copilot',
     '--collect-all', 'sherpa_onnx', '--collect-all', 'onnxruntime',
@@ -26,23 +26,23 @@ Invoke-Checked uv (@(
     '--copy-metadata', 'lameenc', '--copy-metadata', 'pillow',
     '--copy-metadata', 'numpy', '--copy-metadata', 'cryptography',
     '--copy-metadata', 'phonemizer-fork',
-    '--add-data', 'src\carlearn_desktop\web;carlearn_desktop\web',
-    '--add-data', '..\core\designsystem\src\main\res\font;carlearn_desktop\fonts',
-    'src\carlearn_desktop\app.py'
+    '--add-data', 'src\learnontheroad_desktop\web;learnontheroad_desktop\web',
+    '--add-data', '..\core\designsystem\src\main\res\font;learnontheroad_desktop\fonts',
+    'src\learnontheroad_desktop\app.py'
 ) + $lexicons)
-Copy-Item 'assets\CarLearn-Studio.exe.config' 'dist\CarLearn-Studio\CarLearn-Studio.exe.config'
-& '..\tools\windows\sign-executable.ps1' -Path 'dist\CarLearn-Studio\CarLearn-Studio.exe'
-Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--selfcheck')
-Invoke-Checked '.\dist\CarLearn-Studio\CarLearn-Studio.exe' @('--smoke')
-Copy-Item '..\docs\desktop.md' 'dist\CarLearn-Studio\README.md'
-Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\CarLearn-Studio'
-Compress-Archive -Path 'dist\CarLearn-Studio' -DestinationPath 'dist\CarLearn-Studio-windows-x64.zip' -Force
+Copy-Item 'assets\LearnOnTheRoad-Studio.exe.config' 'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe.config'
+& '..\tools\windows\sign-executable.ps1' -Path 'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe'
+Invoke-Checked '.\dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe' @('--selfcheck')
+Invoke-Checked '.\dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe' @('--smoke')
+Copy-Item '..\docs\desktop.md' 'dist\LearnOnTheRoad-Studio\README.md'
+Copy-Item 'THIRD-PARTY-NOTICES.md', 'FONT-LICENSE-OFL.txt' 'dist\LearnOnTheRoad-Studio'
+Compress-Archive -Path 'dist\LearnOnTheRoad-Studio' -DestinationPath 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Force
 
 # Release test: a browser-downloaded ZIP marks every extracted file with Mark-of-the-Web (ZoneId=3);
 # pythonnet must still load Python.Runtime.dll from such a copy.
-$motw = Join-Path ([IO.Path]::GetTempPath()) "carlearn-motw-$PID"
+$motw = Join-Path ([IO.Path]::GetTempPath()) "learnontheroad-motw-$PID"
 Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
-Expand-Archive 'dist\CarLearn-Studio-windows-x64.zip' $motw
+Expand-Archive 'dist\LearnOnTheRoad-Studio-windows-x64.zip' $motw
 try {
     Get-ChildItem $motw -Recurse -File | ForEach-Object {
         Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
@@ -51,9 +51,9 @@ try {
     if (-not $runtime -or -not (Get-Item -LiteralPath $runtime.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue)) {
         throw 'MOTW release test could not mark Python.Runtime.dll'
     }
-    $smoke = & (Join-Path $motw 'CarLearn-Studio\CarLearn-Studio.exe') --smoke
+    $smoke = & (Join-Path $motw 'LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe') --smoke
     if ($LASTEXITCODE -ne 0 -or -not ($smoke -match '"clr": true')) { throw "MOTW smoke failed: $smoke" }
 } finally {
     Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
 }
-Get-FileHash 'dist\CarLearn-Studio-windows-x64.zip' -Algorithm SHA256
+Get-FileHash 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Algorithm SHA256

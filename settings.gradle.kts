@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CarLearn"
+rootProject.name = "LearnOnTheRoad"
 
 include(
     ":app",

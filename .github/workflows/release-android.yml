@@ -90,8 +90,8 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      CARLEARN_VERSION_NAME: ${{ needs.version.outputs.version }}
-      CARLEARN_VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      LEARNONTHEROAD_VERSION_NAME: ${{ needs.version.outputs.version }}
+      LEARNONTHEROAD_VERSION_CODE: ${{ needs.version.outputs.version_code }}
     steps:
       - uses: actions/checkout@v7
 
@@ -123,17 +123,17 @@ jobs:
             echo "::error::Upload keystore is not a readable PKCS12 store with alias PLAY_UPLOAD_KEY_ALIAS (wrong password or alias?)"
             exit 1
           fi
-          echo "CARLEARN_KEYSTORE_PATH=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
-          echo "CARLEARN_KEYSTORE_TYPE=pkcs12" >> "$GITHUB_ENV"
+          echo "LEARNONTHEROAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
+          echo "LEARNONTHEROAD_KEYSTORE_TYPE=pkcs12" >> "$GITHUB_ENV"
           mkdir -p dist
           # Public upload certificate (no secret) for Play App Signing.
-          keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > "dist/CarLearn-$VERSION-upload-certificate.pem"
+          keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > "dist/LearnOnTheRoad-$VERSION-upload-certificate.pem"
 
       - name: Signed bundle
         env:
-          CARLEARN_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
-          CARLEARN_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
-          CARLEARN_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          LEARNONTHEROAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          LEARNONTHEROAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          LEARNONTHEROAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew :app:bundleRelease --console=plain
 
       - name: Remove signing material
@@ -142,15 +142,15 @@ jobs:
 
       - name: Collect release files
         run: |
-          cp app/build/outputs/bundle/release/app-release.aab "dist/CarLearn-$VERSION.aab"
-          cp app/build/outputs/mapping/release/mapping.txt "dist/CarLearn-$VERSION-mapping.txt"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/LearnOnTheRoad-$VERSION.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "dist/LearnOnTheRoad-$VERSION-mapping.txt"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           ls -l dist
           {
-            echo "### CarLearn $VERSION"
-            echo "- Package \`$PACKAGE\`, versionName \`$VERSION\`, versionCode \`$CARLEARN_VERSION_CODE\`"
+            echo "### LearnOnTheRoad $VERSION"
+            echo "- Package \`$PACKAGE\`, versionName \`$VERSION\`, versionCode \`$LEARNONTHEROAD_VERSION_CODE\`"
             echo '```'
-            keytool -printcert -jarfile "dist/CarLearn-$VERSION.aab" | grep -E 'Owner|SHA256:'
+            keytool -printcert -jarfile "dist/LearnOnTheRoad-$VERSION.aab" | grep -E 'Owner|SHA256:'
             cat dist/SHA256SUMS.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -226,7 +226,7 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            msg="PLAY_SERVICE_ACCOUNT_JSON is not set: skipping the Google Play upload. Upload dist/CarLearn-$VERSION.aab from the GitHub pre-release $TAG manually, or link the service account (docs/release.md)."
+            msg="PLAY_SERVICE_ACCOUNT_JSON is not set: skipping the Google Play upload. Upload dist/LearnOnTheRoad-$VERSION.aab from the GitHub pre-release $TAG manually, or link the service account (docs/release.md)."
             echo "::notice::$msg"
             echo "### Google Play upload skipped" >> "$GITHUB_STEP_SUMMARY"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
@@ -244,7 +244,7 @@ jobs:
         run: |
           python3 tools/release/play_publish.py upload --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
             --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track "$TEST_TRACK" \
-            --bundle "dist/CarLearn-$VERSION.aab" --mapping "dist/CarLearn-$VERSION-mapping.txt" --expected-code "$CODE"
+            --bundle "dist/LearnOnTheRoad-$VERSION.aab" --mapping "dist/LearnOnTheRoad-$VERSION-mapping.txt" --expected-code "$CODE"
 
       - name: Create GitHub pre-release
         env:
@@ -272,7 +272,7 @@ jobs:
           | Test (Google Play $TEST_TRACK) | $test_status | $CODE |
           | Release (Google Play production) | $production | same artifact |
           EOF
-          gh release create "$TAG" dist/* --verify-tag --prerelease --title "CarLearn $VERSION" \
+          gh release create "$TAG" dist/* --verify-tag --prerelease --title "LearnOnTheRoad $VERSION" \
             --notes-file notes.md --generate-notes
 
   deploy-production:

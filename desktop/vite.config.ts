@@ -4,5 +4,5 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
     base: "./",
     plugins: [react()],
-    build: { outDir: "src/carlearn_desktop/web", emptyOutDir: true },
+    build: { outDir: "src/learnontheroad_desktop/web", emptyOutDir: true },
 });

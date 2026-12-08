@@ -1,9 +1,9 @@
 ---
 name: hermes-plugin
-description: Change, test, review or install the CarLearn Hermes-Agent plugin (hermes-plugin/) and its app counterpart core:hermes. Use when touching plugin tools, the dashboard API, job/storage/signing logic, the in-container installer, or the Hermes import UI in the app.
+description: Change, test, review or install the LearnOnTheRoad Hermes-Agent plugin (hermes-plugin/) and its app counterpart core:hermes. Use when touching plugin tools, the dashboard API, job/storage/signing logic, the in-container installer, or the Hermes import UI in the app.
 ---
 
-# CarLearn Hermes plugin
+# LearnOnTheRoad Hermes plugin
 
 Read `docs/hermes.md` (usage, Docker install, API) and `docs/adr/005-hermes-plugin.md` (decisions) first.
 
@@ -37,7 +37,7 @@ The tests use fakes for the Hermes API and the Studio pipeline, with no network 
 - **Language:** `carlearn_create_package` must reject a missing language with `language_required` unless the URL locale gives one. The tool description and the bundled skill must keep telling the model to ask the user first.
 - **DE/EN (`core/i18n.py`):**
   - Every user-facing text lives in the `_DE`/`_EN` catalogs (same keys; a test enforces this). Raise errors via `XxxError.of(key, **params)` (a `LocalizedError`; `str()` stays German) and render with `render(exc, lang)` / `ServiceError.to_dict(lang)`.
-  - `language` = course (audio) language; `ui_language` / `uiLanguage` / `Accept-Language` = message language only. Resolve with `CarLearnService.ui_language()`; fallback is the `ui_language` setting (default `de`).
+  - `language` = course (audio) language; `ui_language` / `uiLanguage` / `Accept-Language` = message language only. Resolve with `LearnOnTheRoadService.ui_language()` (legacy alias `CarLearnService`); fallback is the `ui_language` setting (default `de`).
   - The job stores `ui_language` and passes it to Studio (`--ui-language`, `CARLEARN_STUDIO_UI_LANGUAGE`); the runner only forwards it if `build_package` accepts `ui_language`.
   - Runner errors travel as `key`/`params` JSON so the plugin can re-render them; only `RUNNER_ERROR_KEYS` are accepted.
 - **Untrusted input:**
@@ -54,11 +54,11 @@ The tests use fakes for the Hermes API and the Studio pipeline, with no network 
   - The app enforces its own download size cap and SHA-256 check.
 - **Storage (`working_directory`, `core/workdir.py`):**
   - Empty = old layout under the plugin data dir. Set = large files only (`packages/`, `work/<job>/` incl. Studio `TMPDIR`, `studio-cache/`); keys, job JSON and `studio-home/` (Studio's key) stay in the data dir.
-  - A configured dir must exist, contain `.carlearn-workdir`, hold nothing but CarLearn entries (`OWN_ENTRIES`; strict whitelist, NAS system entries count as foreign) and pass a write probe; otherwise raise `workdir_unavailable` (503). Never create it, never fall back to local storage, never delete or migrate data.
-  - `CarLearnService.__init__` must not touch the working dir, so registration and `/info` survive an NAS outage.
+  - A configured dir must exist, contain `.carlearn-workdir`, hold nothing but project entries (`OWN_ENTRIES`; strict whitelist, NAS system entries count as foreign) and pass a write probe; otherwise raise `workdir_unavailable` (503). Never create it, never fall back to local storage, never delete or migrate data.
+  - `LearnOnTheRoadService.__init__` must not touch the working dir, so registration and `/info` survive an NAS outage.
 - **Model:** only GitHub Copilot: the Copilot SDK in the sidecar, or Hermes only if its provider is Copilot. No other AI or cloud services.
 - **Studio:**
-  - Never reimplement pipeline logic here; call `carlearn_studio.pipeline.build_package`.
+  - Never reimplement pipeline logic here; prefer `learnontheroad_studio.pipeline.build_package`, retaining the legacy `carlearn_studio` fallback for installed hosts.
   - sherpa-onnx stays pinned at 1.12.40; the installer asserts it.
 - **API compatibility:**
   - The app parses camelCase JSON from `/info`, `/packages` and `/jobs`.
@@ -83,4 +83,4 @@ docker rm -f clhermes; docker volume rm clhermes-data
 ```
 - Always use `docker exec -u hermes`; a root shell has `HOME=/root`.
 - Granting `conversation.cards` needs `docker exec -it`.
-- Never install on the user's Raspberry Pi without asking.
+- Never install on the user's Hermes/Docker host without asking.

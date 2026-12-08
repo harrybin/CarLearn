@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_app_title" translatable="false">CarLearn</string>
+    <string name="library_app_title" translatable="false">LearnOnTheRoad</string>
     <string name="library_pc_not_paired">Nicht gekoppelt – QR-Code im Studio scannen</string>
     <string name="library_hermes_not_connected">Nicht verbunden</string>
     <string name="library_delete_title">Kurs löschen?</string>
@@ -10,9 +10,9 @@
     <string name="library_hermes_action">Hermes (NAS): Kurs erstellen und Pakete laden</string>
     <string name="library_scan_action">QR-Code scannen (mit Studio koppeln)</string>
     <string name="library_create_course">Kurs erstellen</string>
-    <string name="library_empty">Noch keine Kurse. Importiere ein .clpkg-Lernpaket, koppel CarLearn Studio oder lade Pakete von Hermes.</string>
+    <string name="library_empty">Noch keine Kurse. Importiere ein .clpkg-Lernpaket, koppel LearnOnTheRoad Studio oder lade Pakete von Hermes.</string>
     <string name="library_target_title">Wo soll der Kurs entstehen?</string>
-    <string name="library_target_pc">PC (CarLearn Studio)</string>
+    <string name="library_target_pc">PC (LearnOnTheRoad Studio)</string>
     <string name="library_target_hermes">Hermes (NAS)</string>
     <string name="library_target_file">Datei öffnen …</string>
     <string name="library_target_file_status">Vorhandenes .clpkg-Lernpaket importieren</string>

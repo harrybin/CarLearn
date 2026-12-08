@@ -1,6 +1,6 @@
 {
   "name": "carlearn",
-  "label": "CarLearn",
+  "label": "LearnOnTheRoad",
   "icon": "Headphones",
   "version": "0.1.0",
   "tab": { "path": "/carlearn", "hidden": true },
