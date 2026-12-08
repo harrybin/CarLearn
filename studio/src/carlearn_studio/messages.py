@@ -14,6 +14,13 @@ MESSAGES: Mapping[str, Mapping[str, str]] = {
         "structure.chapter": "Kapitel {completed}/{total}: {title}",
         "media.start": "Sprache wird offline erzeugt, Visuals werden gerendert",
         "media.chapter": "Audio und Visuals: Kapitel {completed}/{total}",
+        "phase.draft": "Kapitel {chapter}: Text {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.synthesis": (
+            "Kapitel {chapter}: Sprache {phaseCompleted}/{phaseTotal} Absätze ({elapsedMs} ms) - {title}"
+        ),
+        "phase.encode": "Kapitel {chapter}: MP3 {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.visuals": "Kapitel {chapter}: Visuals {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.packaging": "Paket {phaseCompleted}/{phaseTotal} ({elapsedMs} ms)",
         "completed": "Fertig: {title}",
         "cli.url_not_allowed": "Fehler: URL nicht erlaubt (nur https://learn.microsoft.com): {url}",
         "cli.error": "Fehler: {error}",
@@ -28,6 +35,13 @@ MESSAGES: Mapping[str, Mapping[str, str]] = {
         "structure.chapter": "Chapter {completed}/{total}: {title}",
         "media.start": "Synthesizing offline speech and rendering visuals",
         "media.chapter": "Audio and visuals: chapter {completed}/{total}",
+        "phase.draft": "Chapter {chapter}: text {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.synthesis": (
+            "Chapter {chapter}: speech {phaseCompleted}/{phaseTotal} paragraphs ({elapsedMs} ms) - {title}"
+        ),
+        "phase.encode": "Chapter {chapter}: MP3 {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.visuals": "Chapter {chapter}: visuals {phaseCompleted}/{phaseTotal} ({elapsedMs} ms) - {title}",
+        "phase.packaging": "Package {phaseCompleted}/{phaseTotal} ({elapsedMs} ms)",
         "completed": "Done: {title}",
         "cli.url_not_allowed": "error: URL not allowed (https://learn.microsoft.com only): {url}",
         "cli.error": "error: {error}",

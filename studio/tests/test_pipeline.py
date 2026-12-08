@@ -3,6 +3,7 @@ import json
 import threading
 import zipfile
 from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
@@ -75,7 +76,7 @@ class FakeVoice:
 def fake_media(
     source_url: str,
     title: str,
-    drafts: list[tuple[str, ChapterDraft]],
+    drafts: list[tuple[str, ChapterDraft | Future[ChapterDraft]]],
     output: Path,
     key: Ed25519PrivateKey,
     *,
@@ -89,6 +90,8 @@ def fake_media(
     original_url: str | None = None,
     authoring_notes: str = "",
     chapter_parallelism: int = 2,
+    speech_processes: bool = False,
+    timing: Callable[[int, str, str, int, int, int], None] | None = None,
 ) -> Path:
     return package_media(
         source_url,
@@ -106,6 +109,7 @@ def fake_media(
         original_url=original_url,
         authoring_notes=authoring_notes,
         chapter_parallelism=chapter_parallelism,
+        timing=timing,
     )
 
 
@@ -315,13 +319,15 @@ def test_parallel_drafts_are_bounded_isolated_and_ordered(
     chapters = manifest["chapters"]
     assert isinstance(chapters, list)
     assert [item["title"] for item in chapters] == [unit.title for unit in source.units]
-    for stage in ("structure", "media"):
-        counts = [event.completed for event in events if event.stage == stage]
+    for field in ("draftsCompleted", "mediaCompleted"):
+        counts = [int(event.params[field]) for event in events if field in event.params]
         assert counts == sorted(counts)
         assert counts[-1] == 7
-    assert all(
-        event.params["title"] == "" for event in events if event.stage == "media" and event.completed not in (0, 7)
-    )
+    assert [event.progress for event in events] == sorted(event.progress for event in events)
+    for event in events:
+        index = event.params.get("chapter", 0)
+        if isinstance(index, int) and index > 0:
+            assert event.params["title"] == source.units[index - 1].title
     # The concurrency limit is execution policy, not content: neither draft nor audio cache is invalidated.
     build_package(URL, "de", tmp_path / "again", chapter_parallelism=5 if parallelism == 2 else 2)
     assert len(instances) == 7
@@ -360,6 +366,126 @@ def test_active_ai_requests_are_drained_on_cancel_or_failure(
     assert not list((tmp_path / "state" / "drafts").glob("*.tmp"))
 
 
+def test_media_starts_before_all_drafts_and_cached_resume_does_not_load_voice(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = CourseSource(URL, "Kurs", "", [UnitSource(URL + str(i), f"Kapitel {i}", str(i)) for i in range(2)])
+    install_fakes(monkeypatch, tmp_path, source)
+    synthesized = threading.Event()
+    waiting_for_media = False
+
+    class ObservedVoice(FakeVoice):
+        def generate(self, text: str) -> VoiceAudio:
+            assert waiting_for_media
+            synthesized.set()
+            return super().generate(text)
+
+    class PipelinedAI(FakeAI):
+        async def generate(
+            self,
+            unit: UnitSource,
+            language: str,
+            skills: str,
+            prefix: str,
+            instructions: str = "",
+        ) -> ChapterDraft:
+            nonlocal waiting_for_media
+            if prefix == "c2":
+                waiting_for_media = True
+                async with asyncio.timeout(3):
+                    while not synthesized.is_set():
+                        await asyncio.sleep(0.01)
+            return await super().generate(unit, language, skills, prefix, instructions)
+
+    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: ObservedVoice())
+    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", PipelinedAI)
+    events: list[ProgressEvent] = []
+    result = build_package(URL, "de", tmp_path / "first", progress=events.append)
+    assert synthesized.is_set()
+    assert result.chapter_count == 2
+    assert [event.progress for event in events] == sorted(event.progress for event in events)
+
+    # Production's lazy speech pool must remain unopened when all audio is cached.
+    monkeypatch.setattr("carlearn_studio.builder.package_media", package_media)
+    prepare = Mock(side_effect=AssertionError("Cached audio must not load a model"))
+    monkeypatch.setattr("carlearn_studio.speech_pool.prepare_voice", prepare)
+    resumed = build_package(URL, "de", tmp_path / "second")
+    assert resumed.chapter_count == 2
+    prepare.assert_not_called()
+
+
+def test_media_failure_cancels_pending_drafts_and_preserves_previous_package(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = CourseSource(URL, "Kurs", "", [UnitSource(URL + str(i), f"Kapitel {i}", str(i)) for i in range(2)])
+    install_fakes(monkeypatch, tmp_path, source)
+    drained = threading.Event()
+
+    class WaitingAI(FakeAI):
+        async def generate(
+            self,
+            unit: UnitSource,
+            language: str,
+            skills: str,
+            prefix: str,
+            instructions: str = "",
+        ) -> ChapterDraft:
+            if prefix == "c2":
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    drained.set()
+            return await super().generate(unit, language, skills, prefix, instructions)
+
+    class FailedVoice:
+        def generate(self, _text: str) -> VoiceAudio:
+            raise RuntimeError("Measured voice failure")
+
+    monkeypatch.setattr("carlearn_studio.builder.StudioCopilot", WaitingAI)
+    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: FailedVoice())
+    output = tmp_path / "out"
+    output.mkdir()
+    (output / "course.clpkg").write_bytes(b"previous")
+    with pytest.raises(RuntimeError, match="Measured voice failure"):
+        build_package(URL, "de", output)
+    assert drained.is_set()
+    assert (output / "course.clpkg").read_bytes() == b"previous"
+    assert len(list((tmp_path / "state" / "drafts").glob("*.json"))) == 1
+
+
+def test_cancel_during_overlapping_media_drains_work_without_publishing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    external_cancel = threading.Event()
+    drained = threading.Event()
+
+    def synthesis(
+        _voice: object,
+        _draft: ChapterDraft,
+        _cache: Path,
+        *,
+        cancel: threading.Event,
+        **_kwargs: object,
+    ) -> object:
+        external_cancel.set()
+        try:
+            assert cancel.wait(timeout=3)
+            raise InterruptedError("Package generation cancelled")
+        finally:
+            drained.set()
+
+    monkeypatch.setattr("carlearn_studio.packaging.cached_synthesize_chapter", synthesis)
+    with pytest.raises(RuntimeError, match="cancelled"):
+        build_package(URL, "de", tmp_path / "out", cancel=external_cancel)
+    assert drained.is_set()
+    assert not (tmp_path / "out" / "course.clpkg").exists()
+    assert len(list((tmp_path / "state" / "drafts").glob("*.json"))) == 1
+
+
 @pytest.mark.parametrize("value", [1, 6, 0, True, 2.5, "3"])
 def test_parallelism_rejected_before_io(tmp_path: Path, value: int) -> None:
     with pytest.raises(ValueError, match="between 2 and 5"):
@@ -367,37 +493,27 @@ def test_parallelism_rejected_before_io(tmp_path: Path, value: int) -> None:
     assert not (tmp_path / "out").exists()
 
 
-STAGES = ["crawl", "structure", "structure", "structure", "media", "media", "completed"]
-KEYS = [
-    "crawl.discovering",
-    "structure.discovered",
-    "structure.chapter",
-    "structure.chapter",
-    "media.start",
-    "media.chapter",
-    "completed",
-]
-
-
 def test_progress_texts_default_to_german_with_stable_keys(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     install_fakes(monkeypatch, tmp_path)
     monkeypatch.delenv("CARLEARN_STUDIO_UI_LANGUAGE", raising=False)
     events: list[ProgressEvent] = []
     build_package(URL, "de", tmp_path / "output", progress=events.append)
-    assert [event.stage for event in events] == STAGES
-    assert [event.message_key for event in events] == KEYS
+    assert [*dict.fromkeys(event.stage for event in events)] == ["crawl", "structure", "media", "completed"]
     assert events[0].message == "Lerneinheiten auf Microsoft Learn werden ermittelt"
     assert events[1].message == "1 Lerneinheiten gefunden"
-    assert events[3].message == "Kapitel 1/1: Grundlagen"
-    assert events[3].params == {
-        "completed": 1,
-        "total": 1,
-        "title": "Grundlagen",
-        "course": "Einführung",
-        "examCode": "",
-    }
+    draft = next(
+        event for event in events if event.message_key == "phase.draft" and event.params["phaseCompleted"] == 1
+    )
+    assert draft.message.startswith("Kapitel 1: Text 1/1")
+    assert draft.params["title"] == "Grundlagen"
+    assert draft.params["course"] == "Einführung"
+    assert draft.params["examCode"] == ""
+    assert draft.params["draftsCompleted"] == 1
     assert "course" not in events[0].params
-    assert events[4].params["title"] == events[5].params["title"] == "Grundlagen"
+    phases = {event.params.get("phase") for event in events}
+    assert {"crawl", "draft", "synthesis", "encode", "visuals", "packaging"} <= phases
+    for event in events:
+        assert event.message == MESSAGES["de"][event.message_key].format_map(event.params)
     assert events[-1].message == "Fertig: Einführung"
 
 
@@ -407,9 +523,10 @@ def test_progress_texts_switch_to_english(monkeypatch: pytest.MonkeyPatch, tmp_p
     monkeypatch.setenv("CARLEARN_STUDIO_UI_LANGUAGE", "de" if explicit else "en-US")
     events: list[ProgressEvent] = []
     build_package(URL, "de", tmp_path / "output", progress=events.append, ui_language="en" if explicit else None)
-    assert [event.message_key for event in events] == KEYS
+    for event in events:
+        assert event.message == MESSAGES["en"][event.message_key].format_map(event.params)
     assert events[0].message == "Discovering Microsoft Learn units"
-    assert events[-2].message == "Audio and visuals: chapter 1/1"
+    assert any(event.message == "Audio and visuals: chapter 1/1" for event in events)
 
 
 def test_ui_language_catalogs_are_complete_and_fall_back_to_german() -> None:

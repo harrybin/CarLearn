@@ -57,12 +57,21 @@ export function isStalled(job: Job, now: number): boolean {
     );
 }
 
-/**
- * Chapter counter for the card. While a chapter is still being worked on the
- * counter names that chapter ("Chapter 1 of 8"), not the finished count.
- */
 export function chapterCounter(job: Job): string | undefined {
     if (job.total <= 0) return undefined;
+    const chapter = job.progressParams?.chapter;
+    if (chapter === 0)
+        return t("counter.done", {
+            completed: job.progressParams?.mediaCompleted ?? job.completed,
+            total: job.total,
+        });
+    if (
+        job.status !== "completed" &&
+        chapter !== undefined &&
+        chapter > 0 &&
+        chapter <= job.total
+    )
+        return t("counter.working", { current: chapter, total: job.total });
     const working =
         productionState(job) === "running" &&
         (job.stage === "structure" || job.stage === "media") &&
@@ -81,6 +90,22 @@ export function stageStatus(
 ): "done" | "current" | "pending" {
     if (!job) return "pending";
     if (job.status === "completed") return "done";
+    const count =
+        stage === "structure"
+            ? job.progressParams?.draftsCompleted
+            : stage === "media"
+              ? job.progressParams?.mediaCompleted
+              : undefined;
+    if (count !== undefined && job.total > 0) {
+        if (count >= job.total) return "done";
+        if (
+            count > 0 ||
+            job.stage === stage ||
+            (stage === "structure" && job.stage === "media")
+        )
+            return "current";
+        return "pending";
+    }
     const current = productionStages.indexOf(job.stage);
     const index = productionStages.indexOf(stage);
     if (current < 0) return "pending";

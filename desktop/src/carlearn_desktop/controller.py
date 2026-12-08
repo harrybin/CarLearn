@@ -121,7 +121,7 @@ def validate_request(url: str, language: str) -> tuple[str, str]:
 
 
 def terminate_worker(process: subprocess.Popen[str]) -> None:
-    """Include the Windows venv launcher child and any dedicated SDK child."""
+    """Terminate only this worker tree, including launcher, SDK and speech-pool children."""
     try:
         parent = psutil.Process(process.pid)
         descendants = parent.children(recursive=True)
@@ -320,6 +320,7 @@ class Controller:
                 total=0,
                 message=tr("job.starting"),
                 currentTitle="",
+                progressParams={},
                 startedAt=now,
                 updatedAt=now,
                 resumed=bool(resume_id),
@@ -365,6 +366,24 @@ class Controller:
                             for key in ("progress", "stage", "completed", "total", "message"):
                                 job[key] = event[key]
                             params = event.get("params") or {}
+                            counters = {
+                                key: value
+                                for key, value in job.get("progressParams", {}).items()
+                                if key in ("draftsCompleted", "mediaCompleted")
+                            }
+                            for key in (
+                                "phaseCompleted", "phaseTotal", "chapter", "elapsedMs", "etaSeconds",
+                                "draftsCompleted", "mediaCompleted",
+                            ):
+                                value = params.get(key)
+                                minimum = -1 if key == "etaSeconds" else 0
+                                if type(value) is int and value >= minimum:
+                                    counters[key] = value
+                            if params.get("phase") in (
+                                "crawl", "draft", "synthesis", "encode", "visuals", "packaging", "chapter",
+                            ):
+                                counters["phase"] = params["phase"]
+                            job["progressParams"] = counters
                             if isinstance(params.get("course"), str):
                                 job["courseTitle"] = display_title(params["course"])
                             code = params.get("examCode")

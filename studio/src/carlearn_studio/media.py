@@ -10,7 +10,9 @@ import re
 import sys
 import tarfile
 import threading
+import time
 import uuid
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -41,6 +43,7 @@ ENGLISH_MODEL_SHA256 = "8619d204c7005866fe4f420181dfa79622af6a6222389f0b0818d2af
 _MODEL_LIMIT = 150 * 1024 * 1024
 _EXTRACT_LIMIT = 512 * 1024 * 1024
 Samples = NDArray[np.float32]
+PhaseProgress = Callable[[str, int, int, int], None]
 
 
 @dataclass(frozen=True)
@@ -216,18 +219,32 @@ def synthesize_chapter(
     *,
     language: str = "de",
     cancel: threading.Event | None = None,
+    batch: Callable[[list[str]], Iterable[VoiceAudio]] | None = None,
+    timing: PhaseProgress | None = None,
 ) -> ChapterAudio:
     _model(language)
     chapter = ChapterDraft.model_validate(chapter.model_dump())
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Package generation cancelled")
     pieces: list[Samples] = []
     timed: list[TimedSegment] = []
     total = MP3_DELAY_SAMPLES
     pause = np.zeros(OUT_RATE * PAUSE_MS // 1000, dtype=np.float32)
-    for segment in chapter.segments:
+    started = time.perf_counter()
+    texts = [normalize_speech(segment.text, language) for segment in chapter.segments]
+
+    def generate() -> Iterable[VoiceAudio]:
+        for text in texts:
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError("Package generation cancelled")
+            yield voice.generate(text)
+
+    generated = batch(texts) if batch is not None else generate()
+    if timing is not None:
+        timing("synthesis", 0, 0, len(texts))
+    for index, (segment, audio) in enumerate(zip(chapter.segments, generated, strict=True), start=1):
         if cancel is not None and cancel.is_set():
             raise InterruptedError("Package generation cancelled")
-        text = normalize_speech(segment.text, language)
-        audio = voice.generate(text)
         speech = resample(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate)
         if len(speech) < OUT_RATE // 1000:
             raise ValueError("Synthesized speech is shorter than one millisecond")
@@ -235,11 +252,20 @@ def synthesize_chapter(
         pieces.extend((speech, pause))
         total += len(speech) + len(pause)
         timed.append(TimedSegment(segment.segmentId, segment.text, start * 1000 // OUT_RATE, total * 1000 // OUT_RATE))
+        if timing is not None:
+            timing("synthesis", round((time.perf_counter() - started) * 1000), index, len(texts))
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Package generation cancelled")
+    started = time.perf_counter()
+    if timing is not None:
+        timing("encode", 0, 0, 1)
     samples = normalize_loudness(np.concatenate(pieces))
     mp3 = _encode_mp3(samples, timed, chapter.title)
     duration = round(cast(Any, mutagen_mp3).MP3(io.BytesIO(mp3)).info.length * 1000)
     if duration < timed[-1].end_ms:
         raise ValueError("MP3 duration is shorter than the synthesized segment timeline")
+    if timing is not None:
+        timing("encode", round((time.perf_counter() - started) * 1000), 1, 1)
     return ChapterAudio(mp3, timed, duration)
 
 
@@ -250,8 +276,12 @@ def cached_synthesize_chapter(
     *,
     language: str = "de",
     cancel: threading.Event | None = None,
+    batch: Callable[[list[str]], Iterable[VoiceAudio]] | None = None,
+    timing: PhaseProgress | None = None,
 ) -> ChapterAudio:
     """Resume support: reuse finished chapter audio keyed by text, voice model and lexicon."""
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError("Package generation cancelled")
     material = json.dumps(
         {
             "chapter": chapter.model_dump(),
@@ -265,6 +295,7 @@ def cached_synthesize_chapter(
     key = hashlib.sha256(material.encode("utf-8")).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     audio_path, meta_path = cache / f"{key}.mp3", cache / f"{key}.json"
+    cached: ChapterAudio | None = None
     if meta_path.is_file() and audio_path.is_file():
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -274,14 +305,18 @@ def cached_synthesize_chapter(
                     TimedSegment(item["id"], item["text"], int(item["startMs"]), int(item["endMs"]))
                     for item in meta["segments"]
                 ]
-                return ChapterAudio(mp3, segments, int(meta["durationMs"]))
+                cached = ChapterAudio(mp3, segments, int(meta["durationMs"]))
         except (ValueError, KeyError, TypeError):
             pass
-    audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel)
-    temporary = audio_path.with_suffix(".tmp")
+    if cached is not None:
+        if timing is not None:
+            timing("synthesis", 0, len(cached.segments), len(cached.segments))
+        return cached
+    audio = synthesize_chapter(voice, chapter, language=language, cancel=cancel, batch=batch, timing=timing)
+    temporary = audio_path.with_suffix(f".{uuid.uuid4().hex}.tmp")
     temporary.write_bytes(audio.mp3)
     temporary.replace(audio_path)
-    meta_temporary = meta_path.with_suffix(".jtmp")
+    meta_temporary = meta_path.with_suffix(f".{uuid.uuid4().hex}.jtmp")
     meta_temporary.write_text(
         json.dumps(
             {
@@ -412,7 +447,9 @@ def _piper_phonemizer(language: str) -> Any:
 class PiperVoice:
     """One loaded engine per instance; synthesis is serialized for native safety."""
 
-    def __init__(self, model_dir: Path, filename: str = "de_DE-thorsten-high.onnx") -> None:
+    def __init__(
+        self, model_dir: Path, filename: str = "de_DE-thorsten-high.onnx", *, num_threads: int | None = None
+    ) -> None:
         self._runtime = _preload_windows_runtime()
         import sherpa_onnx  # type: ignore[import-untyped]
 
@@ -426,7 +463,7 @@ class PiperVoice:
                     tokens=str(model_dir / "tokens.txt"),
                     data_dir=str(model_dir / "espeak-ng-data"),
                 ),
-                num_threads=max(1, min(4, os.cpu_count() or 1)),
+                num_threads=num_threads if num_threads is not None else max(1, min(4, os.cpu_count() or 1)),
             )
         )
         self._engine = sherpa_onnx.OfflineTts(config)
@@ -448,6 +485,19 @@ class PiperVoice:
         if samples.ndim != 1 or not len(samples) or rate <= 0 or not np.isfinite(samples).all():
             raise RuntimeError("Piper produced invalid or empty audio; check the voice model and eSpeak frontend")
         return VoiceAudio(samples, rate)
+
+
+def prepare_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> tuple[Path, str]:
+    """Verify shared files once before launching independent inference processes."""
+    model = model or _model(language)
+    cache = cache_dir.resolve()
+    cache.mkdir(parents=True, exist_ok=True)
+    lock_path = cache / f"{model.name}.lock"
+    if lock_path.is_symlink():
+        raise ValueError("Voice cache lock must not be a symbolic link")
+    with FileLock(lock_path, timeout=600):
+        archive = _verified_archive(cache, model)
+        return _extract_model(archive, cache, model), model.filename
 
 
 def load_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> Voice:

@@ -85,7 +85,8 @@ def build_package(
     """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code.
 
     `instructions` are optional authoring notes (max. 2000 characters) passed to the model as user guidance.
-    `chapter_parallelism` limits active chapters in each AI/media phase to 2-5 (default 2).
+    `chapter_parallelism` limits active chapters in the overlapping AI/media stages to 2-5 (default 2).
+    Speech uses a CPU-budgeted process pool and parallelizes original paragraphs without changing cue timing.
     """
     from carlearn_studio.builder import run_build
 

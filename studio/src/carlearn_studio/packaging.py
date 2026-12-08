@@ -9,10 +9,11 @@ import os
 import re
 import sys
 import threading
+import time
 import uuid
 import zipfile
-from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from collections.abc import Callable, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,9 +24,10 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from carlearn_studio.allowlist import is_allowed_url
-from carlearn_studio.media import Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
+from carlearn_studio.media import PhaseProgress, Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
 from carlearn_studio.models import ChapterDraft, normalize_instructions, safe_text
 from carlearn_studio.renderer import render_cover, render_drive, render_phone
+from carlearn_studio.speech_pool import SpeechPool, default_speech_workers
 
 
 def public_key_base64(private_key: Ed25519PrivateKey) -> str:
@@ -208,7 +210,7 @@ def retitle_package(
 def build_package(
     source_url: str,
     title: str,
-    chapters: list[tuple[str, ChapterDraft]],
+    chapters: Sequence[tuple[str, ChapterDraft | Future[ChapterDraft]]],
     output: Path,
     private_key: Ed25519PrivateKey,
     *,
@@ -223,13 +225,16 @@ def build_package(
     original_url: str | None = None,
     authoring_notes: str = "",
     chapter_parallelism: int = 1,
+    speech_processes: bool = False,
+    timing: Callable[[int, str, str, int, int, int], None] | None = None,
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
     IDs from individual chapter drafts are namespaced by chapter index so the
     language model may safely reuse its local segment/node/visual identifiers.
     The low-level default stays sequential for injected voices; the public
-    pipeline supplies 2-5 workers, each loading its own engine from model_cache.
+    pipeline supplies futures so media can overlap drafting. Production uses a
+    job-owned speech process pool; injected voices retain the sequential path.
     """
     if not is_allowed_url(source_url):
         raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
@@ -241,28 +246,58 @@ def build_package(
     authoring_notes = normalize_instructions(authoring_notes)
     if not chapters or len(chapters) > 100:
         raise ValueError("Course requires between one and one hundred chapters")
-    validated: list[tuple[str, ChapterDraft]] = []
+    validated: list[tuple[str, ChapterDraft | Future[ChapterDraft]]] = []
     for unit_url, draft in chapters:
         if not is_allowed_url(unit_url):
             raise ValueError("Unit source must be a Microsoft Learn HTTPS URL")
-        validated.append((unit_url, ChapterDraft.model_validate(draft.model_dump())))
+        validated.append(
+            (unit_url, draft if isinstance(draft, Future) else ChapterDraft.model_validate(draft.model_dump()))
+        )
     if type(chapter_parallelism) is not int or not 1 <= chapter_parallelism <= 5:
         raise ValueError("Chapter parallelism must be an integer between 1 and 5")
     if voice is not None and chapter_parallelism > 1:
         raise ValueError("Parallel media requires worker-owned voices, not an injected shared voice")
+    if speech_processes and voice is not None:
+        raise ValueError("Process synthesis requires worker-owned voices, not an injected shared voice")
     if voice is None and model_cache is None:
         raise ValueError("A model_cache directory or an injected voice is required")
     stop = threading.Event()
     worker = _WorkerVoice()
+    speech = (
+        SpeechPool(model_cache, language, default_speech_workers(chapter_parallelism), stop)
+        if speech_processes and model_cache is not None
+        else None
+    )
 
     def check_cancelled() -> None:
         if stop.is_set() or (cancel is not None and cancel.is_set()):
             raise InterruptedError("Package generation cancelled")
 
-    def create_media(index: int, unit_url: str, draft: ChapterDraft) -> _ChapterMedia:
+    def create_media(index: int, unit_url: str, pending_draft: ChapterDraft | Future[ChapterDraft]) -> _ChapterMedia:
         check_cancelled()
+        if isinstance(pending_draft, Future):
+            while True:
+                check_cancelled()
+                try:
+                    draft = pending_draft.result(timeout=0.1)
+                    break
+                except TimeoutError:
+                    if pending_draft.done():
+                        raise
+                    continue
+        else:
+            draft = pending_draft
+        draft = ChapterDraft.model_validate(draft.model_dump())
+        phase: PhaseProgress | None = None
+        if timing is not None:
+
+            def phase(name: str, elapsed: int, completed: int, total: int) -> None:
+                timing(index, draft.title, name, elapsed, completed, total)
+
         if worker.voice is None:
-            if voice is not None:
+            if speech is not None:
+                worker.voice = speech
+            elif voice is not None:
                 worker.voice = voice
             elif model_cache is not None:
                 worker.voice = load_voice(model_cache, language)
@@ -283,9 +318,24 @@ def build_package(
             visual["segmentIds"] = [segment_ids[identifier] for identifier in visual["segmentIds"]]
         chapter = ChapterDraft.model_validate(data)
         if audio_cache is None:
-            audio = synthesize_chapter(chapter_voice, chapter, language=language, cancel=stop)
+            audio = synthesize_chapter(
+                chapter_voice,
+                chapter,
+                language=language,
+                cancel=stop,
+                batch=speech.generate_many if speech is not None else None,
+                timing=phase,
+            )
         else:
-            audio = cached_synthesize_chapter(chapter_voice, chapter, audio_cache, language=language, cancel=stop)
+            audio = cached_synthesize_chapter(
+                chapter_voice,
+                chapter,
+                audio_cache,
+                language=language,
+                cancel=stop,
+                batch=speech.generate_many if speech is not None else None,
+                timing=phase,
+            )
         audio_path = f"chapters/{chapter_id}.mp3"
         files[audio_path] = audio.mp3
         manifest_chapter = {
@@ -298,7 +348,8 @@ def build_package(
         }
         by_id = {segment.id: segment for segment in audio.segments}
         chapter_cues: list[dict[str, str | int]] = []
-        for visual in chapter.visuals:
+        started = time.perf_counter()
+        for visual_index, visual in enumerate(chapter.visuals, start=1):
             check_cancelled()
             image_path = f"visuals/{visual.id}.png"
             drive_path = f"visuals/{visual.id}_drive.png"
@@ -324,6 +375,8 @@ def build_package(
                     "endMs": max(segment.end_ms for segment in referenced),
                 }
             )
+            if phase is not None:
+                phase("visuals", round((time.perf_counter() - started) * 1000), visual_index, len(chapter.visuals))
         check_cancelled()
         return _ChapterMedia(
             files, manifest_chapter, visuals, sorted(chapter_cues, key=lambda cue: int(cue["startMs"]))
@@ -355,7 +408,12 @@ def build_package(
     finally:
         stop.set()
         executor.shutdown(wait=True, cancel_futures=True)
+        if speech is not None:
+            speech.close()
 
+    started = time.perf_counter()
+    if timing is not None:
+        timing(0, title, "packaging", 0, 0, 1)
     files = {}
     manifest_chapters: list[dict[str, Any]] = []
     manifest_visuals: list[dict[str, Any]] = []
@@ -409,4 +467,6 @@ def build_package(
     if cancel is not None and cancel.is_set():
         raise InterruptedError("Package generation cancelled")
     _write_package(output, manifest, files, private_key)
+    if timing is not None:
+        timing(0, title, "packaging", round((time.perf_counter() - started) * 1000), 1, 1)
     return output
