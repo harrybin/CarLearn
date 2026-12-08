@@ -15,8 +15,6 @@ from typing import Any
 from urllib.parse import urlencode
 
 import qrcode
-from learnontheroad_studio.server import StudioService, handler_for, tls_identity
-from learnontheroad_studio.state import signing_key
 
 from learnontheroad_desktop.i18n import tr
 
@@ -60,6 +58,10 @@ class PairingServer:
         self._notify: PairingEvent = on_event or (lambda *args, **kwargs: None)
         if not 1024 <= port <= 65535:
             raise ValueError(tr("pair.port"))
+        # Deferred so opening the desktop UI does not import the Studio server stack.
+        from learnontheroad_studio.server import StudioService, handler_for, tls_identity
+        from learnontheroad_studio.state import signing_key
+
         signing_key(root)
         cert, key, fingerprint = tls_identity(root, host)
         self._service = StudioService(root)

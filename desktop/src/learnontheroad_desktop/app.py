@@ -9,6 +9,8 @@ import threading
 from importlib.resources import files
 from pathlib import Path
 
+from learnontheroad_desktop import splash
+
 _NATIVE_SUFFIXES = {".dll", ".pyd", ".exe"}
 
 
@@ -37,6 +39,11 @@ def _main() -> None:
     parser.add_argument("--gui-smoke", action="store_true", help="Initialize the real Windows webview, then exit")
     parser.add_argument("--apply-update", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    gui = not (
+        args.apply_update or args.selfcheck or args.identity or args.worker or args.auth or args.smoke or args.gui_smoke
+    )
+    if not gui:
+        splash.close()
     if args.apply_update:
         from learnontheroad_desktop.updater import run_helper
 
@@ -57,6 +64,14 @@ def _main() -> None:
 
         sys.exit(run_worker(args.worker, auth_only=args.auth))
 
+    if gui:
+        from learnontheroad_desktop.i18n import read_setting, resolve, set_language
+        from learnontheroad_desktop.i18n import tr as early_tr
+        from learnontheroad_desktop.paths import desktop_home
+
+        splash.suppress_for_children()
+        set_language(resolve(read_setting(desktop_home())))
+        splash.status(early_tr("splash.runtime"))
     bundle = getattr(sys, "_MEIPASS", None)
     if sys.platform == "win32" and bundle:
         unblock_bundle(Path(bundle))
@@ -141,14 +156,16 @@ def _main() -> None:
         return
     from filelock import FileLock, Timeout
 
-    from learnontheroad_desktop.controller import desktop_home
+    from learnontheroad_desktop.paths import desktop_home
 
     root = desktop_home()
     root.mkdir(parents=True, exist_ok=True)
     instance = FileLock(root / "desktop.lock", timeout=0)
     controller: Controller | None = None
+    fallback: threading.Timer | None = None
     try:
         instance.acquire()
+        splash.status(tr("splash.ui"))
         controller = Controller(root)
         window = webview.create_window(
             "LearnOnTheRoad Studio",
@@ -158,10 +175,17 @@ def _main() -> None:
             height=900,
             min_size=(960, 720),
             background_color="#0C0E16",
+            hidden=True,
         )
         if window is None:
             raise RuntimeError(tr("app.windowFailed"))
         controller.request_exit = window.destroy
+        # Stay hidden behind the splash until the UI has loaded; never stay invisible if that event is lost.
+        reveal = splash.reveal_once(window.show)
+        window.events.loaded += reveal
+        fallback = threading.Timer(60, reveal)
+        fallback.daemon = True
+        fallback.start()
 
         def ask(message: str) -> bool:
             if sys.platform != "win32":
@@ -187,6 +211,9 @@ def _main() -> None:
         message = tr("app.running") if isinstance(error, Timeout) else safe_message(str(error))
         raise RuntimeError(message) from error
     finally:
+        if fallback:
+            fallback.cancel()
+        splash.close()
         if controller:
             controller.close()
         instance.release()
@@ -199,6 +226,7 @@ def main() -> None:
     except Exception as error:
         from learnontheroad_desktop.i18n import tr
 
+        splash.close()
         message = str(error)
         if sys.platform == "win32" and not any(flag in sys.argv for flag in ("--smoke", "--gui-smoke", "--selfcheck")):
             import ctypes

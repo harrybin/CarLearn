@@ -21,7 +21,6 @@ from urllib.parse import urlencode
 
 import httpx
 import qrcode
-from copilot import CopilotClient
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -283,6 +282,9 @@ class StudioService:
 
 
 async def list_models() -> list[dict[str, str]]:
+    # Imported lazily: the SDK takes seconds to import and the desktop UI process only needs it here.
+    from copilot import CopilotClient
+
     async with CopilotClient() as client:
         status = await client.get_auth_status()
         if not status.isAuthenticated:

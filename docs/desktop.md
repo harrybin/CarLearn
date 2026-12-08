@@ -70,6 +70,14 @@ The v0.1.3 ZIP contained the managed WebView2 DLLs but could fail resolving
 `_internal\webview\lib` bundle layout explicitly. Reinstall using the new setup;
 do not copy DLLs from another machine or add a system-Python dependency.
 
+Starting Studio shows a splash screen (logo, status in the app language) about
+one second after launch, before Python has loaded. The main window stays hidden
+until its interface has loaded, then replaces the splash; if loading never
+reports back, the window is shown after 60 seconds anyway. A startup error
+closes the splash before the error message appears. Command-line modes and the
+background worker processes show no splash. Startup also defers loading the
+GitHub Copilot SDK and the phone pairing server until they are needed.
+
 The app needs no Windows service, no administrator rights and no cloud server.
 Uninstall through Windows **Installed apps** after production finishes.
 User data is intentionally kept; setup/uninstall never force-stop a generation.

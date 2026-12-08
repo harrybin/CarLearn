@@ -28,8 +28,10 @@ if ($compilerBanner -notmatch '(?m)^Inno Setup 6 Command-Line Compiler') { throw
 $lexicons = Get-ChildItem '..\studio\src\learnontheroad_studio\lexicon.*.yaml' |
     ForEach-Object { '--add-data', "$($_.FullName);learnontheroad_studio" }
 if (-not ($lexicons -match 'lexicon\.de\.yaml')) { throw 'German lexicon missing' }
+# The bootloader splash shows before Python starts; the CLI cannot set its status-text options, so patch the spec.
+Remove-Item 'LearnOnTheRoad-Studio.spec' -ErrorAction SilentlyContinue
 Invoke-Checked uv (@(
-    'run', 'pyinstaller', '--noconfirm', '--clean', '--onedir', '--console',
+    'run', 'pyi-makespec', '--specpath', '.', '--onedir', '--console', '--splash', 'assets\splash.png',
     '--hide-console', 'hide-early', '--name', 'LearnOnTheRoad-Studio',
     '--icon', 'assets\learnontheroad.ico',
     '--paths', 'src', '--paths', '..\studio\src',
@@ -44,6 +46,16 @@ Invoke-Checked uv (@(
     '--add-data', '..\core\designsystem\src\main\res\font;learnontheroad_desktop\fonts',
     'src\learnontheroad_desktop\app.py'
 ) + $lexicons)
+$spec = Get-Content -Raw 'LearnOnTheRoad-Studio.spec'
+$splashDefaults = '(?s)text_pos=None,\s*text_size=12,\s*minify_script=True,\s*always_on_top=True,'
+if ($spec -notmatch $splashDefaults) { throw 'PyInstaller spec has no default Splash text options to configure' }
+# Status line left-aligned with the accent bar (PyInstaller anchors it bottom-left). PyInstaller inserts the font family
+# into Tcl unquoted, hence the braces. Not always-on-top, so users can switch windows while Studio starts.
+$spec = $spec -replace $splashDefaults, (
+    "text_pos=(200, 308),`n    text_size=-14,`n    text_font='{Segoe UI}',`n    text_color='#A4A7B5',`n" +
+    "    minify_script=True,`n    always_on_top=False,")
+Set-Content 'LearnOnTheRoad-Studio.spec' $spec -Encoding utf8NoBOM
+Invoke-Checked uv @('run', 'pyinstaller', '--noconfirm', '--clean', 'LearnOnTheRoad-Studio.spec')
 Copy-Item 'assets\LearnOnTheRoad-Studio.exe.config' 'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe.config'
 & '..\tools\windows\sign-executable.ps1' -Path 'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe'
 Invoke-Checked '.\dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe' @('--selfcheck')
