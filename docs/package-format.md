@@ -65,6 +65,15 @@ course.clpkg
 - `authoringNotes` are the user's optional notes for authoring (max. 2000 characters, no markup, no `<<<`/`>>>` delimiters). They serve traceability; the app only displays them.
 - Packages without both fields remain valid.
 
+### Narrator voice (optional, informational)
+
+```json
+{ "voice": { "gender": "female", "id": "de_DE-kerstin-low", "license": "CC0-1.0", "attribution": "Kerstin (Piper, rhasspy/dataset-voice-kerstin)" } }
+```
+
+- Studio records the Piper voice used for the audio. `gender` is `female` or `male`; `id`, `license` and `attribution` describe the voice model.
+- The field is informational only; apps ignore it for playback. Packages without it (all packages before voice selection) remain valid.
+
 ## `cues.json`
 
 ```json

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import ClassVar, cast
 from unittest.mock import Mock
 
 import numpy as np
@@ -92,6 +92,7 @@ def fake_media(
     chapter_parallelism: int = 2,
     speech_processes: bool = False,
     timing: Callable[[int, str, str, int, int, int], None] | None = None,
+    voice_gender: str | None = None,
 ) -> Path:
     return package_media(
         source_url,
@@ -110,6 +111,7 @@ def fake_media(
         authoring_notes=authoring_notes,
         chapter_parallelism=chapter_parallelism,
         timing=timing,
+        voice_gender=voice_gender,
     )
 
 
@@ -121,7 +123,7 @@ def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: Cours
         source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
     monkeypatch.setattr("learnontheroad_studio.builder.LearnCrawler.crawl", lambda self, url: source)
     monkeypatch.setattr("learnontheroad_studio.builder.package_media", fake_media)
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: FakeVoice())
 
 
 def read_manifest(path: Path) -> dict[str, object]:
@@ -244,6 +246,32 @@ def test_original_url_and_authoring_notes_are_kept_and_key_the_draft_cache(
     build_package(entered, "de", tmp_path / "changed", instructions="Kurze Kapitel")
     build_package(entered, "de", tmp_path / "none", instructions="   ")
     assert FakeAI.instructions == ["", "Fokus auf Prüfungsfragen", "Kurze Kapitel"]
+
+
+def test_voice_choice_is_written_to_manifest_and_default_stays(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    loaded: list[object] = []
+
+    def load(*_args: object, **kwargs: object) -> FakeVoice:
+        loaded.append(kwargs.get("gender"))
+        return FakeVoice()
+
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", load)
+    default = build_package(URL, "de", tmp_path / "default")
+    assert default.voice == "male"
+    assert read_manifest(default.package_path)["voice"] == {
+        "gender": "male",
+        "id": "de_DE-thorsten-high",
+        "license": "CC0-1.0",
+        "attribution": "Piper voice Thorsten (Thorsten-Voice dataset, Thorsten Müller)",
+    }
+    female = build_package(URL, "de", tmp_path / "female", voice="Female")
+    assert female.voice == "female"
+    manifest = read_manifest(female.package_path)
+    assert cast(dict[str, str], manifest["voice"])["id"] == "de_DE-kerstin-low"
+    assert loaded == ["male", "female"]
+    with pytest.raises(ValueError, match="Unsupported voice"):
+        build_package(URL, "de", tmp_path / "bad", voice="robot")
 
 
 @pytest.mark.parametrize(
@@ -398,7 +426,7 @@ def test_media_starts_before_all_drafts_and_cached_resume_does_not_load_voice(
                         await asyncio.sleep(0.01)
             return await super().generate(unit, language, skills, prefix, instructions)
 
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: ObservedVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: ObservedVoice())
     monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", PipelinedAI)
     events: list[ProgressEvent] = []
     result = build_package(URL, "de", tmp_path / "first", progress=events.append)
@@ -444,7 +472,7 @@ def test_media_failure_cancels_pending_drafts_and_preserves_previous_package(
             raise RuntimeError("Measured voice failure")
 
     monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", WaitingAI)
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FailedVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: FailedVoice())
     output = tmp_path / "out"
     output.mkdir()
     (output / "course.clpkg").write_bytes(b"previous")

@@ -24,7 +24,14 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from learnontheroad_studio.allowlist import is_allowed_url
-from learnontheroad_studio.media import PhaseProgress, Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
+from learnontheroad_studio.media import (
+    PhaseProgress,
+    Voice,
+    cached_synthesize_chapter,
+    load_voice,
+    synthesize_chapter,
+    voice_option,
+)
 from learnontheroad_studio.models import ChapterDraft, normalize_instructions, safe_text
 from learnontheroad_studio.renderer import render_cover, render_drive, render_phone
 from learnontheroad_studio.speech_pool import SpeechPool, default_speech_workers
@@ -227,6 +234,7 @@ def build_package(
     chapter_parallelism: int = 1,
     speech_processes: bool = False,
     timing: Callable[[int, str, str, int, int, int], None] | None = None,
+    voice_gender: str | None = None,
 ) -> Path:
     """Generate a signed .clpkg; unit source URLs stay attached to every visual.
 
@@ -240,6 +248,7 @@ def build_package(
         raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
     if language not in {"de", "en", "de-DE", "en-US"}:
         raise ValueError("Supported speech languages are de and en")
+    narrator = voice_option(language, voice_gender)
     validate_identity(title, exam_code, official_title or None)
     if original_url is not None and (not is_allowed_url(original_url) or len(original_url) > 2048):
         raise ValueError("Original URL must be a Microsoft Learn HTTPS URL")
@@ -264,7 +273,7 @@ def build_package(
     stop = threading.Event()
     worker = _WorkerVoice()
     speech = (
-        SpeechPool(model_cache, language, default_speech_workers(chapter_parallelism), stop)
+        SpeechPool(model_cache, language, default_speech_workers(chapter_parallelism), stop, gender=narrator.gender)
         if speech_processes and model_cache is not None
         else None
     )
@@ -300,7 +309,7 @@ def build_package(
             elif voice is not None:
                 worker.voice = voice
             elif model_cache is not None:
-                worker.voice = load_voice(model_cache, language)
+                worker.voice = load_voice(model_cache, language, gender=narrator.gender)
             else:
                 raise ValueError("A model_cache directory or an injected voice is required")
         check_cancelled()
@@ -335,6 +344,7 @@ def build_package(
                 cancel=stop,
                 batch=speech.generate_many if speech is not None else None,
                 timing=phase,
+                gender=narrator.gender,
             )
         audio_path = f"chapters/{chapter_id}.mp3"
         files[audio_path] = audio.mp3
@@ -452,6 +462,7 @@ def build_package(
                 "license": "CC BY 4.0",
                 "attribution": "Microsoft Learn",
             },
+            "voice": narrator.as_manifest(),
             "cover": "visuals/cover.png",
             "chapters": manifest_chapters,
             "visuals": manifest_visuals,

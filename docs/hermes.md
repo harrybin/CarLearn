@@ -301,6 +301,7 @@ stays in the volume; it is small.
 | `max_concurrent_jobs` | `1` | Parallel builds (leave at 1 on low-power hosts). |
 | `job_timeout_minutes` | `90` | Abort hanging builds. |
 | `completion_card` | `true` | Additional card on completion. |
+| `voice` | `default` | Narrator voice when a job does not choose one: `female`, `male` or `default` (original voice of the course language: de male Thorsten, en female Lessac). The tool argument `voice` of `carlearn_create_package` overrides it per job. |
 | `extra_env` | `[]` | Names of further environment variables for the Studio process, e.g. `HTTPS_PROXY`. |
 
 Data is stored under `/opt/data/plugin-data/carlearn/`: `packages/` (finished packages), `jobs/` (job status),
@@ -321,7 +322,7 @@ prefix `/api/plugins/carlearn`.
 | `GET /packages/{id}` | A single package |
 | `GET /packages/{id}/download` | `.clpkg`, header `X-Content-SHA256` |
 | `DELETE /packages/{id}` | Delete a package |
-| `GET /jobs`, `POST /jobs` | List jobs, start a new job `{"url","language","instructions"?}` (`422 language_required`, `400 url_rejected`, `400 instructions_invalid`). `instructions` are optional **Authoring notes** ("Hinweise zur Erstellung") (≤ 2000 characters, no markup). The entered URL is passed unchanged to Studio and ends up as `originalUrl` in the manifest; jobs return `originalUrl` and `instructions` |
+| `GET /jobs`, `POST /jobs` | List jobs, start a new job `{"url","language","instructions"?,"voice"?}` (`422 language_required`, `400 url_rejected`, `400 instructions_invalid`, `400 voice_invalid`). `voice` is `female` or `male`; omitted = setting `voice`, else the default voice of the course language. `instructions` are optional **Authoring notes** ("Hinweise zur Erstellung") (≤ 2000 characters, no markup). The entered URL is passed unchanged to Studio and ends up as `originalUrl` in the manifest; jobs return `originalUrl` and `instructions` |
 | `GET /jobs/{id}`, `DELETE /jobs/{id}` | Status, cancel |
 
 If the configured working directory is unavailable, package and job routes respond with

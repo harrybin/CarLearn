@@ -43,6 +43,7 @@ class JobRecord:
     error: str | None = None
     original_url: str = ""
     instructions: str = ""
+    voice: str = ""  # "" = Studio default voice of the language; records from older versions have none
     ui_language: str = DEFAULT_UI_LANGUAGE  # language of message/error; records from older versions are German
 
     def to_dict(self) -> dict[str, Any]:
@@ -68,6 +69,7 @@ class JobRecord:
                 error=_opt_str(data.get("error")),
                 original_url=str(data.get("original_url") or ""),
                 instructions=str(data.get("instructions") or ""),
+                voice=str(data.get("voice") or ""),
                 ui_language=resolve_ui_language(_opt_str(data.get("ui_language"))),
             )
         except (KeyError, TypeError, ValueError):
@@ -184,6 +186,7 @@ class JobManager:
         *,
         original_url: str = "",
         instructions: str = "",
+        voice: str = "",
         ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> JobRecord:
         """``language`` is the course language; ``ui_language`` the language of job messages and errors."""
@@ -208,6 +211,7 @@ class JobManager:
                     updated_at=now,
                     original_url=original_url,
                     instructions=instructions,
+                    voice=voice,
                     ui_language=ui_language,
                 )
             )
@@ -266,6 +270,8 @@ class JobManager:
         # Studio stores the URL it receives unchanged as `originalUrl`; it was validated by the SSRF guard.
         source = job.original_url or job.url
         extra: dict[str, Any] = {"instructions": job.instructions} if job.instructions else {}
+        if job.voice:
+            extra["voice"] = job.voice
         built = self.builder_factory().build(
             source, job.language, work / "out", on_progress, cancel, ui_language=job.ui_language, **extra
         )

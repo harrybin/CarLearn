@@ -120,6 +120,19 @@ def validate_request(url: str, language: str) -> tuple[str, str]:
     return url, language
 
 
+VOICES = ("female", "male")
+DEFAULT_VOICES = {"de": "male", "en": "female"}
+
+
+def validate_voice(voice: str | None, language: str) -> str:
+    """Narrator gender; empty selects the language's original default voice."""
+    if voice is None or voice == "":
+        return DEFAULT_VOICES[language]
+    if voice not in VOICES:
+        raise ValueError(tr("request.voice"))
+    return voice
+
+
 def terminate_worker(process: subprocess.Popen[str]) -> None:
     """Terminate only this worker tree, including launcher, SDK and speech-pool children."""
     try:
@@ -260,9 +273,11 @@ class Controller:
         exam_code: str | None = None,
         instructions: str | None = None,
         chapter_parallelism: int = 2,
+        voice: str | None = None,
         resume_id: str | None = None,
     ) -> dict[str, Any]:
         url, language = validate_request(url, language)
+        selected_voice = validate_voice(voice, language)
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
         instructions = validate_instructions(instructions)
         chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
@@ -291,6 +306,7 @@ class Controller:
                 job["titleOverride"], job["examCodeOverride"] = title, exam_code
                 job["instructions"] = instructions
                 job["chapterParallelism"] = chapter_parallelism
+                job["voice"] = selected_voice
                 if title:
                     job["title"] = title
                 if exam_code is not None:
@@ -307,6 +323,9 @@ class Controller:
                 request["examCode"] = job["examCodeOverride"]
             if job.get("instructions"):
                 request["instructions"] = job["instructions"]
+            # Jobs created before voice selection have no entry and keep the Studio default voice.
+            if job.get("voice"):
+                request["voice"] = job["voice"]
             directory = self.jobs_root / job["id"]
             directory.mkdir(exist_ok=True)
             (directory / "cancel.request").unlink(missing_ok=True)
@@ -434,11 +453,14 @@ class Controller:
                     elif code == 0 and result is not None and (self.jobs_root / job_id / "course.clpkg").is_file():
                         original_url = str(result.pop("originalUrl", "") or "")
                         notes = str(result.pop("authoringNotes", "") or "")
+                        voice = str(result.pop("voice", "") or "")
                         job.update(result)
                         if original_url and not job.get("url"):
                             job["url"] = original_url
                         if notes and not job.get("instructions"):
                             job["instructions"] = notes
+                        if voice in VOICES:
+                            job["voice"] = voice
                         job.update(status="completed", progress=100, stage="completed", message=tr("job.ready"))
                     else:
                         job.update(status="failed", message=failure or tr("job.workerExit", code=code))
@@ -465,7 +487,7 @@ class Controller:
             shutil.rmtree(self.jobs_root / job_id, ignore_errors=True)
             del self._jobs[job_id]
             self._log(tr("log.discarded", id=job_id))
-            return {"url": job["url"], "language": job["language"]}
+            return {"url": job["url"], "language": job["language"], "voice": job.get("voice", "")}
 
     def delete(self, job_id: str, stop_running: bool = False) -> None:
         """Remove a course or job with its working data. Nothing on the phone is touched.
@@ -707,6 +729,7 @@ class Bridge:
         exam_code: str | None = None,
         instructions: str | None = None,
         chapter_parallelism: int = 2,
+        voice: str | None = None,
     ) -> dict[str, Any]:
         return self._controller.start(
             url,
@@ -715,6 +738,7 @@ class Bridge:
             exam_code=exam_code,
             instructions=instructions,
             chapter_parallelism=chapter_parallelism,
+            voice=voice,
         )
 
     def detect_course(self, url: str, language: str) -> dict[str, str]:

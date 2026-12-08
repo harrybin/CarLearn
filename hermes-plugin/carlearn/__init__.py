@@ -21,7 +21,7 @@ from .core.i18n import DEFAULT_UI_LANGUAGE, UI_LANGUAGES, resolve_ui_language, t
 from .core.jobs import JobRecord
 from .core.language import COURSE_LANGUAGES
 from .core.service import format_duration, job_to_api, package_to_api
-from .core.settings import COPILOT_PROVIDERS
+from .core.settings import COPILOT_PROVIDERS, VOICES
 
 logger = logging.getLogger("hermes_plugins.carlearn")
 
@@ -46,6 +46,11 @@ def tool_schemas(lang: str = DEFAULT_UI_LANGUAGE) -> dict[str, dict[str, Any]]:
                         "type": "string",
                         "enum": list(COURSE_LANGUAGES),
                         "description": t("tool.create.language", lang),
+                    },
+                    "voice": {
+                        "type": "string",
+                        "enum": list(VOICES),
+                        "description": t("tool.create.voice", lang),
                     },
                     "ui_language": {
                         "type": "string",
@@ -209,12 +214,14 @@ class LearnOnTheRoadPlugin:
                 origin="chat",
                 listener=listener,
                 instructions=args.get("instructions"),
+                voice=args.get("voice"),
                 ui_language=lang,
             )
             return _ok(
                 job_id=job.id,
                 state=job.state,
                 language=job.language,
+                voice=job.voice,
                 ui_language=job.ui_language,
                 message=t("tool.created", lang),
             )

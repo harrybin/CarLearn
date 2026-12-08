@@ -27,3 +27,15 @@ def validate_language(language: str) -> str:
     if language not in {"de", "en"}:
         raise ValueError(f"Unsupported speech language: {language}; supported: de, en")
     return language
+
+
+VOICES = ("female", "male")
+
+
+def validate_voice(voice: str | None) -> str | None:
+    """Narrator gender; `None` or "" keeps the course language's default voice."""
+    if voice is None or voice == "":
+        return None
+    if not isinstance(voice, str) or voice.lower() not in VOICES:
+        raise ValueError(f"Unsupported voice: {voice}; supported: female, male")
+    return voice.lower()

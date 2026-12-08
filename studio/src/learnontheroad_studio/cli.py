@@ -41,6 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["de", "en"],
         help="course language for speech and content (default: language of the source page)",
     )
+    build.add_argument(
+        "--voice",
+        choices=["female", "male"],
+        help="narrator voice (default: the language's default voice; de: male, en: female)",
+    )
     build.add_argument("--model", default="auto", help="Copilot model ID (default: auto)")
     build.add_argument(
         "--chapter-parallelism", type=int, choices=range(2, 6), default=2, help="parallel chapters (default: 2)"
@@ -118,6 +123,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 exam_code=args.exam_code,
                 instructions=args.instructions,
                 chapter_parallelism=args.chapter_parallelism,
+                voice=args.voice,
             )
             if result.package_path != output:
                 result.package_path.replace(output)

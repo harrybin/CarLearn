@@ -9,6 +9,7 @@ from typing import Any
 from .i18n import DEFAULT_UI_LANGUAGE, resolve_ui_language
 
 DEFAULT_ALLOWED_HOSTS: tuple[str, ...] = ("learn.microsoft.com",)
+VOICES: tuple[str, ...] = ("female", "male")
 MODEL_BACKENDS: frozenset[str] = frozenset({"copilot-sdk", "hermes"})
 COPILOT_PROVIDERS: frozenset[str] = frozenset({"copilot", "copilot-acp"})
 
@@ -26,6 +27,7 @@ class Settings:
     working_directory: str = ""
     completion_card: bool = True
     ui_language: str = DEFAULT_UI_LANGUAGE
+    voice: str = ""  # "" = default voice of the course language
     extra_env: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -48,6 +50,7 @@ class Settings:
         if backend not in MODEL_BACKENDS:
             backend = d.model_backend
         extra = get("extra_env", [])
+        voice = str(get("voice", d.voice) or "").strip().lower()
         return cls(
             allowed_hosts=allowed or d.allowed_hosts,
             quota_mb=_clamp(get("quota_mb", d.quota_mb), 100, 1_000_000, d.quota_mb),
@@ -62,6 +65,7 @@ class Settings:
             working_directory=str(get("working_directory", "") or "").strip(),
             completion_card=bool(get("completion_card", d.completion_card)),
             ui_language=resolve_ui_language(str(get("ui_language", d.ui_language) or "")),
+            voice=voice if voice in VOICES else d.voice,
             extra_env=tuple(str(e) for e in extra if isinstance(e, str)) if isinstance(extra, list) else (),
         )
 

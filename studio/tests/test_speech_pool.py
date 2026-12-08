@@ -80,7 +80,7 @@ def test_real_spawn_workers_reuse_engines_and_keep_paragraph_order(
     assert len(configurations) == 1
     assert configurations[0]["mp_context"].get_start_method() == "spawn"
     assert configurations[0]["initializer"] is speech_pool._initialize
-    prepare.assert_called_once_with(tmp_path, "de")
+    prepare.assert_called_once_with(tmp_path, "de", gender=None)
     assert multiprocessing.active_children() == []
 
 
@@ -103,7 +103,7 @@ def test_paragraph_failure_is_not_swallowed_and_workers_are_drained(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(speech_pool, "prepare_voice", lambda *_args: (tmp_path, "voice.onnx"))
+    monkeypatch.setattr(speech_pool, "prepare_voice", lambda *_args, **_kwargs: (tmp_path, "voice.onnx"))
 
     def executor(**kwargs: Any) -> ThreadPoolExecutor:
         return ThreadPoolExecutor(max_workers=kwargs["max_workers"])

@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from learnontheroad_studio.allowlist import is_allowed_url
 from learnontheroad_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
 from learnontheroad_studio.crawler import CourseSource, LearnCrawler
-from learnontheroad_studio.language import validate_language
+from learnontheroad_studio.language import validate_language, validate_voice
 from learnontheroad_studio.messages import localize, resolve_ui_language
 from learnontheroad_studio.models import ChapterDraft, normalize_instructions
 from learnontheroad_studio.packaging import build_package as package_media
@@ -31,6 +31,10 @@ class ChapterDuration(BaseModel):
     durationMs: int  # noqa: N815
 
 
+class VoiceMetadata(BaseModel):
+    gender: str = ""
+
+
 class PackageMetadata(BaseModel):
     title: str
     language: str
@@ -39,6 +43,7 @@ class PackageMetadata(BaseModel):
     officialTitle: str = ""  # noqa: N815
     originalUrl: str = ""  # noqa: N815
     authoringNotes: str = ""  # noqa: N815
+    voice: VoiceMetadata | None = None
 
 
 def _result(path: Path) -> BuildResult:
@@ -57,6 +62,7 @@ def _result(path: Path) -> BuildResult:
         metadata.officialTitle,
         metadata.originalUrl,
         metadata.authoringNotes,
+        metadata.voice.gender if metadata.voice else "",
     )
 
 
@@ -88,9 +94,11 @@ def run_build(
     exam_code: str | None = None,
     instructions: str | None = None,
     chapter_parallelism: int = 2,
+    voice: str | None = None,
 ) -> BuildResult:
     chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
     language = validate_language(language)
+    voice = validate_voice(voice)
     notes = normalize_instructions(instructions)
     url = url.strip()
     if len(url) > 2048 or not is_allowed_url(url):
@@ -172,6 +180,7 @@ def run_build(
                     chapter_parallelism=chapter_parallelism,
                     speech_processes=True,
                     timing=media_timing,
+                    voice_gender=voice,
                 )
             )
 

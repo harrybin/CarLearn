@@ -30,6 +30,7 @@ export type Job = {
     officialTitle?: string;
     instructions?: string;
     chapterParallelism?: number;
+    voice?: Voice;
     progressParams?: {
         phase?: string;
         phaseCompleted?: number;
@@ -88,6 +89,7 @@ export interface DesktopApi {
         examCode: string | null,
         instructions: string | null,
         chapterParallelism: number,
+        voice: Voice,
     ): Promise<Job>;
     detect_course(url: string, language: string): Promise<CourseIdentity>;
     rename_course(
@@ -104,7 +106,9 @@ export interface DesktopApi {
     cancel_build(id: string): Promise<void>;
     resume_build(id: string): Promise<Job>;
     delete_course(id: string, stopRunning: boolean): Promise<void>;
-    discard_build(id: string): Promise<{ url: string; language: string }>;
+    discard_build(
+        id: string,
+    ): Promise<{ url: string; language: string; voice?: Voice | "" }>;
     save_token(token: string): Promise<void>;
     delete_token(): Promise<void>;
     auth_status(): Promise<AuthStatus>;
@@ -135,6 +139,31 @@ export const isActive = (job: Job) =>
 export const EXAM_CODE = /^[A-Z]{2,5}-\d{2,4}$/;
 
 export const MAX_INSTRUCTIONS = 2000;
+
+export type Voice = "female" | "male";
+
+/** Mirrors Studio's catalog: the first voice per language is its original default. */
+export const VOICES: Record<string, { gender: Voice; name: string }[]> = {
+    de: [
+        { gender: "male", name: "Thorsten" },
+        { gender: "female", name: "Kerstin" },
+    ],
+    en: [
+        { gender: "female", name: "Lessac" },
+        { gender: "male", name: "Norman" },
+    ],
+};
+
+export function defaultVoice(language: string): Voice {
+    return (VOICES[language] ?? VOICES.de)[0].gender;
+}
+
+export function voiceLabel(language: string, voice: Voice): string {
+    const name = (VOICES[language] ?? VOICES.de).find(
+        (option) => option.gender === voice,
+    )?.name;
+    return t("voice.option", { gender: t(`voice.${voice}`), name: name ?? "" });
+}
 
 /** Mirrors the backend and Android rule: only https URLs with a host, no whitespace, quotes or angle brackets. */
 export function isHttpsUrl(value: string): boolean {

@@ -21,6 +21,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "url.invalid": "Bitte eine gültige https-Adresse angeben",
         "request.url": "Nur Kurs- oder Lerneinheiten-Adressen von https://learn.microsoft.com werden unterstützt",
         "request.language": "Bitte Deutsch oder Englisch wählen",
+        "request.voice": "Bitte eine männliche oder weibliche Stimme wählen",
         "language.invalid": "Unbekannte Sprache",
         "close.prompt": (
             "„{title}“ wird gerade erzeugt.\n\n"
@@ -45,6 +46,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "worker.loading": "Studio-Bibliotheken werden geladen …",
         "worker.notesUnsupported": "Diese Studio-Version unterstützt noch keine Hinweise zur Erstellung",
         "worker.parallelismUnsupported": "Diese Studio-Version unterstützt noch keine einstellbare Kapitelparallelität",
+        "worker.voiceUnsupported": "Diese Studio-Version unterstützt noch keine Stimmenauswahl",
         "worker.failed": "Worker fehlgeschlagen",
         "task.failed": "Studio-Aufgabe fehlgeschlagen",
         "course.notFound": "Kurs nicht gefunden",
@@ -118,6 +120,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "url.invalid": "Please enter a valid https address",
         "request.url": "Only course or unit addresses on https://learn.microsoft.com are supported",
         "request.language": "Please choose German or English",
+        "request.voice": "Please choose a male or female voice",
         "language.invalid": "Unknown language",
         "close.prompt": (
             "“{title}” is being produced.\n\n"
@@ -142,6 +145,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "worker.loading": "Loading Studio libraries …",
         "worker.notesUnsupported": "This Studio version doesn't support authoring notes yet",
         "worker.parallelismUnsupported": "This Studio version doesn't support configurable chapter parallelism yet",
+        "worker.voiceUnsupported": "This Studio version doesn't support voice selection yet",
         "worker.failed": "Worker failed",
         "task.failed": "Studio task failed",
         "course.notFound": "Course not found",

@@ -9,7 +9,7 @@ LearnOnTheRoad Studio is the local content pipeline. It runs in Python 3.12 (uv)
 | Crawler | httpx, robots.txt, rate limit, Learn Catalog API + HTML fallback | M2 |
 | AI | Copilot SDK, JSON-schema-validated, fake Copilot for tests | M2 |
 | Visuals | Pillow renderer for visual JSON (no Mermaid CLI, no HTML) | M2 (prototype: `tools/sample`) |
-| TTS | sherpa-onnx + Piper `de_DE-thorsten-high` (CC0), offline | M2 (prototype: `tools/sample`) |
+| TTS | sherpa-onnx + Piper, offline; male/female voice per language (see [Voices](#voices)) | M2 (prototype: `tools/sample`) |
 | MP3 | `lameenc` 24 kHz mono 64 kbit/s, `mutagen` ID3 chapters | M2 (prototype: `tools/sample`) |
 | Signature | Ed25519 over the manifest | M2 |
 | Pairing + API | HTTPS with self-signed certificate, QR code `carlearn://pair?host=&port=&fp=&token=`, fingerprint pinning in the app | M3 |
@@ -126,6 +126,26 @@ display_title(renamed.title, renamed.exam_code)       # "Neuer Titel" or "GH-200
   their previous drafts. The manifest stores them as `authoringNotes`.
 - Every package stores the entered URL unchanged as `originalUrl`;
   `BuildResult` contains `original_url` and `authoring_notes`.
+- `build_package(..., voice="female")` or CLI `--voice female|male` selects the
+  narrator voice. Omitting it keeps the original default voice of the course
+  language, so older jobs and resumes keep their voice. The manifest records the
+  voice as `voice`, `BuildResult.voice` contains the gender.
+
+### Voices
+
+All voices are Piper models from the sherpa-onnx `tts-models` release, pinned by
+SHA-256 and verified once (verification stamp) like the default voice. They are
+downloaded on first use into the Studio voice cache. Chapter audio is cached per
+voice, so switching voices never reuses audio from another voice.
+
+| Language | Gender | Voice | License |
+|---|---|---|---|
+| de | male (default) | `de_DE-thorsten-high` | CC0 (Thorsten Müller) |
+| de | female | `de_DE-kerstin-low` | CC0 ([rhasspy/dataset-voice-kerstin](https://huggingface.co/datasets/rhasspy/dataset-voice-kerstin)) |
+| en | female (default) | `en_US-lessac-high` | Blizzard 2013 Lessac license ([terms](https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html)) |
+| en | male | `en_US-norman-medium` | Public domain (LibriVox recordings by Bryce Beattie) |
+
+Kerstin is a 16 kHz `low` model; Studio resamples it like all voices for the MP3.
 
 ### Scope of a Learn URL
 

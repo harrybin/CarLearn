@@ -73,6 +73,53 @@ def test_cached_chapter_audio_is_reused_and_rebuilt_when_corrupt(tmp_path: Path)
     assert third.mp3 == first.mp3
 
 
+def test_bare_english_espeak_voice_is_accepted() -> None:
+    assert media._piper_phonemizer("en").language == "en-gb"
+
+
+def test_voice_catalog_keeps_defaults_and_pins_alternatives() -> None:
+    assert media.voice_option("de").model == media.voice_option("de-DE", "male").model
+    assert media.voice_option("de").model.sha256 == media.MODEL_SHA256
+    assert media.voice_option("en").id == "en_US-lessac-high"
+    assert media.default_voice("de") == "male"
+    assert media.default_voice("en-US") == "female"
+    female_de, male_en = media.voice_option("de", "female"), media.voice_option("en", "male")
+    assert female_de.id == "de_DE-kerstin-low"
+    assert female_de.model.url.endswith("/tts-models/vits-piper-de_DE-kerstin-low.tar.bz2")
+    assert male_en.model.url.endswith("/tts-models/vits-piper-en_US-norman-medium.tar.bz2")
+    assert len({option.model.sha256 for options in media.voices().values() for option in options}) == 4
+    assert female_de.as_manifest() == {
+        "gender": "female",
+        "id": "de_DE-kerstin-low",
+        "license": "CC0-1.0",
+        "attribution": female_de.attribution,
+    }
+    with pytest.raises(ValueError, match="female and male"):
+        media.voice_option("de", "child")
+
+
+def test_cached_chapter_audio_is_keyed_by_selected_voice(tmp_path: Path) -> None:
+    voice = FakeVoice()
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path)
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path, gender="male")
+    assert len(voice.texts) == 2
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path, gender="female")
+    assert len(voice.texts) == 4
+
+
+def test_selected_voice_reuses_pinned_verification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    verified: list[media.VoiceModel] = []
+
+    def archive(cache: Path, model: media.VoiceModel) -> Path:
+        verified.append(model)
+        return cache / "a"
+
+    monkeypatch.setattr(media, "_verified_archive", archive)
+    monkeypatch.setattr(media, "_verified_model", lambda archive, cache, model: cache)
+    assert media.prepare_voice(tmp_path, "en", gender="male") == (tmp_path.resolve(), "en_US-norman-medium.onnx")
+    assert verified == [media.voice_option("en", "male").model]
+
+
 def test_local_mp3_sample_timing_and_chapter_tags() -> None:
     voice = FakeVoice()
     result = synthesize_chapter(voice, chapter())

@@ -15,7 +15,7 @@ from .i18n import DEFAULT_UI_LANGUAGE, render, resolve_ui_language, t
 from .jobs import JobListener, JobManager, JobRecord, Spawner, thread_spawner
 from .language import LanguageError, language_names, resolve_language
 from .package import Signer
-from .settings import Settings
+from .settings import VOICES, Settings
 from .store import PackageRecord, PackageStore
 from .urls import UrlRejectedError, validate_source_url
 from .workdir import WorkdirError, WorkingDirectory
@@ -37,6 +37,16 @@ def normalize_instructions(value: object) -> str:
         raise ServiceError.of("instructions_invalid", "instructions.too_long", max=MAX_INSTRUCTIONS)
     if "<<<" in text or ">>>" in text or _MARKUP_RE.search(text) or _CONTROL_RE.search(text):
         raise ServiceError.of("instructions_invalid", "instructions.markup")
+    return text
+
+
+def normalize_voice(value: object) -> str:
+    """``female``/``male``; ``None``/blank means the default voice of the course language (``""``)."""
+    if value is None or value == "":
+        return ""
+    text = str(value).strip().lower()
+    if text not in VOICES:
+        raise ServiceError.of("voice_invalid", "voice.unsupported", value=str(value)[:32])
     return text
 
 
@@ -159,10 +169,12 @@ class LearnOnTheRoadService:
         origin: str,
         listener: JobListener | None = None,
         instructions: object = None,
+        voice: object = None,
         ui_language: str | None = None,
     ) -> JobRecord:
         """``language`` is the course (audio) language; ``ui_language`` only selects message texts."""
         notes = normalize_instructions(instructions)
+        narrator = normalize_voice(voice) or self.settings.voice
         try:
             clean_url = validate_source_url(url, self.settings.allowed_hosts)
         except UrlRejectedError as exc:
@@ -179,6 +191,7 @@ class LearnOnTheRoadService:
                 listener,
                 original_url=url.strip(),
                 instructions=notes,
+                voice=narrator,
                 ui_language=self.ui_language(ui_language),
             )
         except WorkdirError as exc:
@@ -290,6 +303,7 @@ def job_to_api(job: JobRecord) -> dict[str, Any]:
         "error": job.error,
         "originalUrl": job.original_url or job.url,
         "instructions": job.instructions,
+        "voice": job.voice,
         "uiLanguage": job.ui_language,
         "createdAt": int(job.created_at * 1000),
         "updatedAt": int(job.updated_at * 1000),

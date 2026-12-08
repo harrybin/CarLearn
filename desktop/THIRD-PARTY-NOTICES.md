@@ -25,6 +25,9 @@
   <https://github.com/espeak-ng/espeak-ng>,
   <https://github.com/thewh1teagle/espeakng-loader>.
 - Voices are downloaded separately by Studio with checksum verification.
-  See Studio's voice metadata for the selected voice's license.
+  Thorsten (`de_DE-thorsten-high`) and Kerstin (`de_DE-kerstin-low`) are CC0,
+  Norman (`en_US-norman-medium`) is based on public-domain LibriVox recordings,
+  and Lessac (`en_US-lessac-high`) is subject to the Blizzard 2013 Lessac
+  license. Packages record the voice used in the manifest field `voice`.
 - Microsoft Learn course attribution is embedded in generated manifests;
   no generated courses or voice models are part of the application repository.
