@@ -162,7 +162,11 @@ dispatches multiprocessing children before desktop argument parsing or UI startu
 
 1. Under **"Create course"**, enter an HTTPS URL from `learn.microsoft.com`:
    a certification, learning path, module or single unit.
-2. Choose **Deutsch** or **English** as the **"Audio course language"**. When
+2. Choose **Deutsch** or **English** as the **"Audio course language"** and a
+   **"Voice"** ("Stimme"): male or female (German: Thorsten/Kerstin, English:
+   Lessac/Norman). Changing the language selects that language's original
+   default voice; **"Resume production"** keeps the saved voice. The library
+   shows the voice of each course. When
    you leave the URL field, the app detects the **"Exam code"** (e.g. `GH-200`,
    `AB-730`) and **"Course title"** of the page (only the course page is read,
    no AI). Both are prefilled and editable; **"Detect"** reads them again.
@@ -390,7 +394,7 @@ keys or credentials ([ADR 006](adr/006-learnontheroad-rename.md)).
 
 | Content | Purpose |
 |---|---|
-| `desktop-jobs\<id>\request.json` | URL, language, optional title/exam code and authoring notes; no credentials |
+| `desktop-jobs\<id>\request.json` | URL, language, voice, optional title/exam code and authoring notes; no credentials |
 | `desktop-jobs\<id>\status.json` | Persistent job state |
 | `desktop-jobs\<id>\course.clpkg` | Finished package |
 | `drafts\` | Validated chapter drafts for resuming |

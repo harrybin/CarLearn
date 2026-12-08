@@ -299,7 +299,7 @@ def test_discard_forgets_only_unfinished_jobs(monkeypatch: pytest.MonkeyPatch, t
     controller.cancel(job["id"])
     process.done.set()
     controller._reader.join(timeout=3)
-    assert controller.discard(job["id"]) == {"url": URL, "language": "en"}
+    assert controller.discard(job["id"]) == {"url": URL, "language": "en", "voice": "female"}
     assert controller.snapshot()["jobs"] == []
     assert not (controller.jobs_root / job["id"]).exists()
     assert Controller(tmp_path).snapshot()["jobs"] == []
@@ -797,6 +797,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "language": "de",
         "uiLanguage": "de",
         "chapterParallelism": 2,
+        "voice": "male",
         "title": "Meine Actions",
         "examCode": "GH-200",
     }
@@ -813,7 +814,39 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "language": "de",
         "uiLanguage": "de",
         "chapterParallelism": 2,
+        "voice": "male",
     }
+
+
+def test_voice_choice_is_validated_and_kept_on_resume(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Stimme"):
+        Controller(tmp_path).start(URL, "de", voice="robot")
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "de", voice="female")
+    controller._reader.join(timeout=3)
+    request_path = controller.jobs_root / job["id"] / "request.json"
+    assert json.loads(request_path.read_text())["voice"] == "female"
+    request_path.unlink()
+    resumed = Controller(tmp_path)
+    resumed.resume(job["id"])
+    resumed._reader.join(timeout=3)
+    assert json.loads(request_path.read_text())["voice"] == "female"
+
+
+def test_jobs_without_stored_voice_resume_with_studio_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    job = controller.start(URL, "en")
+    controller._reader.join(timeout=3)
+    status_path = controller.jobs_root / job["id"] / "status.json"
+    legacy = json.loads(status_path.read_text())
+    legacy.pop("voice")
+    status_path.write_text(json.dumps(legacy))
+    restored = Controller(tmp_path)
+    restored.resume(job["id"])
+    restored._reader.join(timeout=3)
+    assert "voice" not in json.loads((restored.jobs_root / job["id"] / "request.json").read_text())
 
 
 @pytest.mark.parametrize("value", [1, 6, True, 3.5, "4"])
@@ -850,6 +883,7 @@ def test_worker_passes_overrides_and_reports_identity(
     result = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (seen["title"], seen["exam_code"]) == ("T", "")
     assert seen["chapter_parallelism"] == 4
+    assert "voice" not in seen
     assert (result["examCode"], result["officialTitle"]) == ("", "Official")
 
 
@@ -909,6 +943,7 @@ def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
     [
         ("instructions", "Kurz", "instructions", "Hinweise"),
         ("chapterParallelism", 5, "chapter_parallelism", "Kapitelparallelität"),
+        ("voice", "female", "voice", "Stimmenauswahl"),
     ],
 )
 def test_worker_refuses_unsupported_options_instead_of_ignoring_them(

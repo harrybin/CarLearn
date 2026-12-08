@@ -204,6 +204,26 @@ def test_ui_language_reaches_pipeline(studio: Path) -> None:
     assert updates[0].message == "en/en"
 
 
+def test_voice_reaches_pipeline_and_old_studio_refuses_it(studio: Path) -> None:
+    with pytest.raises(BuildError) as info:
+        _builder().build(
+            "https://learn.microsoft.com/x", "de", studio / "out", lambda _u: None, threading.Event(), voice="female"
+        )
+    assert render(info.value, "en") == "This Studio version does not support voice selection."
+    pipeline = studio / "site" / "learnontheroad_studio" / "pipeline.py"
+    pipeline.write_text(
+        FAKE_PIPELINE.replace("instructions=None):", "instructions=None, voice=None):").replace(
+            'progress(Event("crawl", 20, "Seiten laden"))', 'progress(Event("crawl", 20, str(voice)))'
+        ),
+        encoding="utf-8",
+    )
+    updates: list[ProgressUpdate] = []
+    _builder().build(
+        "https://learn.microsoft.com/x", "de", studio / "out", updates.append, threading.Event(), voice="female"
+    )
+    assert updates[0].message == "female"
+
+
 def test_build_errors_render_in_english(studio: Path) -> None:
     with pytest.raises(BuildError) as info:
         _build(_builder(), "https://learn.microsoft.com/escape", studio / "out")

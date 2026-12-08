@@ -29,6 +29,12 @@ config_schema:
     default: de
     label: "Message language"
     description: "Default language (de/en) of tool descriptions, progress messages and errors. The app selects its own via Accept-Language; the course language is chosen per job."
+  voice:
+    type: str
+    choices: [default, female, male]
+    default: default
+    label: "Default voice"
+    description: "Narrator voice when a job does not choose one: female or male. default = original voice of the course language (de: male Thorsten, en: female Lessac)."
   model_backend:
     type: str
     choices: [copilot-sdk, hermes]

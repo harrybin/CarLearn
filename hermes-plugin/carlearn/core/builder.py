@@ -62,7 +62,7 @@ class Builder(Protocol):
         *,
         ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> Path:
-        """Build a package. Implementations that support authoring notes also accept ``instructions=``."""
+        """Build a package. Implementations supporting notes or voices also accept ``instructions=``/``voice=``."""
         ...
 
 
@@ -132,6 +132,7 @@ class SubprocessBuilder:
         cancel: threading.Event,
         *,
         instructions: str = "",
+        voice: str = "",
         ui_language: str = DEFAULT_UI_LANGUAGE,
     ) -> Path:
         if not self.python:
@@ -142,6 +143,8 @@ class SubprocessBuilder:
             command.append("--llm-bridge")
         if instructions:
             command += ["--instructions", instructions]
+        if voice:
+            command += ["--voice", voice]
         out_dir.mkdir(parents=True, exist_ok=True)
         tmp_dir = None
         if self.temp_in_workdir:

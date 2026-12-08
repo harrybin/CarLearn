@@ -33,6 +33,8 @@ Two separate language settings exist:
 - **Message language** (`de` | `en`): tool descriptions, chat messages, job states and errors.
   - Plugin setting `ui_language` (default `de`) for tool schemas, the skill command and chat messages.
   - Tool argument `ui_language` on `carlearn_create_package` overrides it per job (the model passes the user's language).
+- Voice selection: tool argument / `POST /jobs` field `voice` (`female`/`male`), else plugin setting `voice`
+  (`default` = original voice of the course language). It is stored with the job and passed to Studio as `--voice`.
   - Dashboard API: `Accept-Language` header on every route; `POST /jobs` also accepts `uiLanguage` in the body.
     Error responses carry `Content-Language`. `/info` returns localized `languages` and `uiLanguage`.
   - The job's message language is passed to Studio as `--ui-language` and `CARLEARN_STUDIO_UI_LANGUAGE`.

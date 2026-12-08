@@ -153,6 +153,13 @@ describe("desktop actions", () => {
         fireEvent.change(screen.getByLabelText("Sprache des Hörkurses"), {
             target: { value: "en" },
         });
+        const voice = screen.getByLabelText("Stimme") as HTMLSelectElement;
+        expect(Array.from(voice.options, (option) => option.text)).toEqual([
+            "Weiblich · Lessac",
+            "Männlich · Norman",
+        ]);
+        expect(voice.value).toBe("female");
+        fireEvent.change(voice, { target: { value: "male" } });
         fireEvent.click(
             screen.getByRole("button", { name: /Hörkurs erstellen/ }),
         );
@@ -164,6 +171,7 @@ describe("desktop actions", () => {
                 null,
                 null,
                 2,
+                "male",
             ),
         );
     });
@@ -212,6 +220,7 @@ describe("desktop actions", () => {
                 "",
                 null,
                 2,
+                "male",
             ),
         );
     });
@@ -528,6 +537,7 @@ describe("authoring notes and original URL", () => {
                 null,
                 "Mehr Beispiele",
                 5,
+                "male",
             ),
         );
     });

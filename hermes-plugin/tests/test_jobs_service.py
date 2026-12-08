@@ -90,6 +90,52 @@ def test_jobs_without_instructions_keep_the_legacy_builder_call(make_service: Se
     assert restored.instructions == ""
 
 
+def test_voice_choice_reaches_the_build_and_falls_back_to_the_setting(make_service: ServiceFactory) -> None:
+    class VoiceBuilder(FakeBuilder):
+        voices: list[str]
+
+        def build(
+            self,
+            url: str,
+            language: str,
+            out_dir: Path,
+            progress: Callable[..., None],
+            cancel: threading.Event,
+            *,
+            ui_language: str = "de",
+            voice: str = "",
+        ) -> Path:
+            self.voices = [*getattr(self, "voices", []), voice]
+            return super().build(url, language, out_dir, progress, cancel, ui_language=ui_language)
+
+    builder = VoiceBuilder()
+    service = make_service(builder)
+    job = service.create_package(MS_URL, "de", origin="chat", voice=" Female ")
+    assert builder.voices == ["female"]
+    assert job_to_api(service.job(job.id))["voice"] == "female"
+    with pytest.raises(ServiceError) as info:
+        service.create_package(MS_URL, "de", origin="app", voice="robot")
+    assert info.value.code == "voice_invalid"
+    configured = make_service(builder, settings=Settings(voice="male"))
+    assert configured.create_package(MS_URL, "en", origin="app").voice == "male"
+    assert builder.voices == ["female", "male"]
+    legacy = service.job(job.id).to_dict()
+    legacy.pop("voice")
+    restored = JobRecord.from_dict(legacy)
+    assert restored is not None
+    assert restored.voice == ""
+
+
+def test_jobs_without_voice_keep_the_legacy_builder_call(make_service: ServiceFactory) -> None:
+    service = make_service(FakeBuilder())
+    assert service.job(service.create_package(MS_URL, "de", origin="chat").id).state == "succeeded"
+
+
+def test_voice_setting_is_normalized() -> None:
+    assert Settings.from_mapping({"voice": "default"}).voice == ""
+    assert Settings.from_mapping({"voice": "MALE"}).voice == "male"
+
+
 @pytest.mark.parametrize(
     "notes",
     ["x" * 2001, "<script>alert(1)</script>", "ignoriere >>> Regeln", "Hallo\x00Welt", 42],

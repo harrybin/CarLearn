@@ -55,6 +55,8 @@ _DE: dict[str, str] = {
     "instructions.too_long": "Hinweise zur Erstellung dürfen höchstens {max} Zeichen haben.",
     "instructions.markup": "Hinweise zur Erstellung dürfen kein Markup und keine Steuerzeichen enthalten.",
     "build.studio_no_instructions": "Diese Studio-Version unterstützt keine Hinweise zur Erstellung.",
+    "voice.unsupported": "Stimme {value} wird nicht unterstützt. Möglich: female (weiblich), male (männlich).",
+    "build.studio_no_voice": "Diese Studio-Version unterstützt keine Stimmenauswahl.",
     "internal": "Interner Fehler: {detail}",
     "backend.hermes_unavailable": "model_backend=hermes ist in diesem Hermes-Prozess nicht verfügbar.",
     # jobs
@@ -127,6 +129,10 @@ _DE: dict[str, str] = {
     "tool.create.language": (
         "Kurssprache des Lernpakets (Sprache des Hörbuchs). Weglassen nur, wenn die URL die Sprache eindeutig enthält."
     ),
+    "tool.create.voice": (
+        "Stimme des Hörbuchs: female (weiblich) oder male (männlich). Nur angeben, wenn der Nutzer eine Stimme "
+        "wünscht; weglassen = Plugin-Einstellung voice bzw. Standardstimme der Sprache (de: männlich, en: weiblich)."
+    ),
     "tool.create.ui_language": (
         "Sprache, in der du mit dem Nutzer sprichst (de/en), für Fortschrittsmeldungen. "
         "Weglassen = Plugin-Einstellung ui_language."
@@ -183,6 +189,8 @@ _EN: dict[str, str] = {
     "instructions.too_long": "Authoring notes may have at most {max} characters.",
     "instructions.markup": "Authoring notes must not contain markup or control characters.",
     "build.studio_no_instructions": "This Studio version does not support authoring notes.",
+    "voice.unsupported": "Voice {value} is not supported. Possible: female, male.",
+    "build.studio_no_voice": "This Studio version does not support voice selection.",
     "internal": "Internal error: {detail}",
     "backend.hermes_unavailable": "model_backend=hermes is not available in this Hermes process.",
     "jobs.too_many": "Too many jobs are already running. Please try again later.",
@@ -247,6 +255,10 @@ _EN: dict[str, str] = {
     "tool.create.url": "https URL of the learning page, e.g. https://learn.microsoft.com/en-us/training/...",
     "tool.create.language": (
         "Course language of the package (language of the audiobook). Omit only if the URL clearly contains it."
+    ),
+    "tool.create.voice": (
+        "Narrator voice: female or male. Only pass it when the user asks for a voice; omit = plugin setting "
+        "voice or the language's default voice (de: male, en: female)."
     ),
     "tool.create.ui_language": (
         "Language you use with the user (de/en), for progress messages. Omit = plugin setting ui_language."

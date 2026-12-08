@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm-bridge", action="store_true")
     parser.add_argument("--instructions", default="")
     parser.add_argument("--ui-language", default=None)
+    parser.add_argument("--voice", choices=("female", "male"), default=None)
     args = parser.parse_args(argv)
 
     protocol = sys.stdout
@@ -97,6 +98,13 @@ def main(argv: list[str] | None = None) -> int:
             emit({"type": "error", "key": "build.studio_no_instructions", "params": {}, "message": message})
             return 2
         kwargs["instructions"] = args.instructions
+
+    if args.voice:
+        if "voice" not in parameters:
+            message = "This Studio version does not support voice selection."
+            emit({"type": "error", "key": "build.studio_no_voice", "params": {}, "message": message})
+            return 2
+        kwargs["voice"] = args.voice
 
     try:
         result = pipeline.build_package(args.url, args.language, Path(args.out), **kwargs)

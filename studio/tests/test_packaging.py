@@ -40,7 +40,7 @@ def test_parallel_media_owns_voices_and_merges_in_source_order(
     events: list[tuple[int, int]] = []
     caller = threading.get_ident()
 
-    def voice(*args: object) -> Voice:
+    def voice(*args: object, **_kwargs: object) -> Voice:
         instance = FakeVoice()
         with lock:
             owners[instance] = threading.get_ident()
@@ -132,7 +132,7 @@ def test_parallel_media_stops_and_drains_without_publishing(
             with lock:
                 drained.add(prefix)
 
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: FakeVoice())
     monkeypatch.setattr("learnontheroad_studio.packaging.synthesize_chapter", synthesize)
     output = tmp_path / "course.clpkg"
     output.write_bytes(b"previous")

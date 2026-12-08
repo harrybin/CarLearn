@@ -53,9 +53,12 @@ def default_speech_workers(chapter_parallelism: int) -> int:
 class SpeechPool:
     """Bounded paragraph prefetch; preserve each original paragraph's complete waveform."""
 
-    def __init__(self, cache: Path, language: str, workers: int, cancel: Cancellation) -> None:
+    def __init__(
+        self, cache: Path, language: str, workers: int, cancel: Cancellation, *, gender: str | None = None
+    ) -> None:
         self.cache = cache
         self.language = language
+        self.gender = gender
         self.workers = workers
         self.cancel = cancel
         self._pool: ProcessPoolExecutor | None = None
@@ -67,7 +70,7 @@ class SpeechPool:
             if self.cancel.is_set():
                 raise InterruptedError("Package generation cancelled")
             if self._pool is None:
-                model_dir, filename = prepare_voice(self.cache, self.language)
+                model_dir, filename = prepare_voice(self.cache, self.language, gender=self.gender)
                 context = multiprocessing.get_context("spawn")
                 self._process_stop = context.Event()
                 self._pool = ProcessPoolExecutor(

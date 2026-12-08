@@ -37,6 +37,7 @@ def result_event(result: Any) -> dict[str, object]:
         "chapterCount": result.chapter_count,
         "originalUrl": getattr(result, "original_url", None) or "",
         "authoringNotes": getattr(result, "authoring_notes", None) or "",
+        "voice": getattr(result, "voice", None) or "",
     }
 
 
@@ -157,6 +158,7 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                     ("examCode", "exam_code"),
                     ("instructions", "instructions"),
                     ("chapterParallelism", "chapter_parallelism"),
+                    ("voice", "voice"),
                 )
                 if name in request
             }
@@ -164,6 +166,8 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                 raise ValueError(tr("worker.notesUnsupported"))
             if "chapter_parallelism" in overrides and "chapter_parallelism" not in supported(build_package, overrides):
                 raise ValueError(tr("worker.parallelismUnsupported"))
+            if "voice" in overrides and "voice" not in supported(build_package, overrides):
+                raise ValueError(tr("worker.voiceUnsupported"))
             result = build_package(
                 request["url"],
                 request["language"],

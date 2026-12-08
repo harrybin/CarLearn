@@ -85,17 +85,87 @@ class VoiceModel:
         object.__setattr__(self, "sha256", self.sha256.lower())
 
 
-def _model(language: str) -> VoiceModel:
+@dataclass(frozen=True)
+class VoiceOption:
+    """Selectable narrator: a pinned Piper model plus license data for attribution."""
+
+    gender: str
+    model: VoiceModel
+    license: str
+    attribution: str
+
+    @property
+    def id(self) -> str:
+        return self.model.filename.removesuffix(".onnx")
+
+    def as_manifest(self) -> dict[str, str]:
+        return {"gender": self.gender, "id": self.id, "license": self.license, "attribution": self.attribution}
+
+
+def _piper(name: str, sha256: str) -> VoiceModel:
+    return VoiceModel(f"vits-piper-{name}", f"{name}.onnx", MODEL_URL.replace(MODEL_NAME, f"vits-piper-{name}"), sha256)
+
+
+# Archive digests from the public sherpa-onnx `tts-models` release API (verified 2026-12-08);
+# licenses from the rhasspy/piper-voices model cards. The first entry per language stays the default.
+def voices() -> dict[str, tuple[VoiceOption, ...]]:
+    return {
+        "de": (
+            VoiceOption(
+                "male",
+                VoiceModel(MODEL_NAME, "de_DE-thorsten-high.onnx", MODEL_URL, MODEL_SHA256),
+                "CC0-1.0",
+                "Piper voice Thorsten (Thorsten-Voice dataset, Thorsten Müller)",
+            ),
+            VoiceOption(
+                "female",
+                _piper("de_DE-kerstin-low", "4bfe121d5f690a3b87acecd7ae1e70b48f4589ce6ae9f45a1809e6eb19fad97b"),
+                "CC0-1.0",
+                "Piper voice Kerstin (rhasspy dataset-voice-kerstin)",
+            ),
+        ),
+        "en": (
+            VoiceOption(
+                "female",
+                _piper("en_US-lessac-high", ENGLISH_MODEL_SHA256),
+                "Blizzard 2013 Lessac license",
+                "Piper voice Lessac (Blizzard Challenge 2013 Lessac data, CSTR Edinburgh)",
+            ),
+            VoiceOption(
+                "male",
+                _piper("en_US-norman-medium", "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"),
+                "Public domain",
+                "Piper voice Norman (LibriVox public-domain recordings, Bryce Beattie)",
+            ),
+        ),
+    }
+
+
+def _voice_language(language: str) -> str:
     if language in {"de", "de-DE"}:
-        return VoiceModel(MODEL_NAME, "de_DE-thorsten-high.onnx", MODEL_URL, MODEL_SHA256)
+        return "de"
     if language in {"en", "en-US"}:
-        return VoiceModel(
-            ENGLISH_MODEL_NAME,
-            "en_US-lessac-high.onnx",
-            MODEL_URL.replace(MODEL_NAME, ENGLISH_MODEL_NAME),
-            ENGLISH_MODEL_SHA256,
-        )
+        return "en"
     raise ValueError("Supported speech languages are de and en")
+
+
+def voice_option(language: str, gender: str | None = None) -> VoiceOption:
+    """Narrator for a course language; `None` selects the language's original default voice."""
+    options = voices()[_voice_language(language)]
+    if gender is None:
+        return options[0]
+    for option in options:
+        if option.gender == gender:
+            return option
+    raise ValueError("Supported voices are female and male")
+
+
+def default_voice(language: str) -> str:
+    return voice_option(language).gender
+
+
+def _model(language: str, gender: str | None = None) -> VoiceModel:
+    return voice_option(language, gender).model
 
 
 class Voice(Protocol):
@@ -278,6 +348,7 @@ def cached_synthesize_chapter(
     cancel: threading.Event | None = None,
     batch: Callable[[list[str]], Iterable[VoiceAudio]] | None = None,
     timing: PhaseProgress | None = None,
+    gender: str | None = None,
 ) -> ChapterAudio:
     """Resume support: reuse finished chapter audio keyed by text, voice model and lexicon."""
     if cancel is not None and cancel.is_set():
@@ -286,7 +357,7 @@ def cached_synthesize_chapter(
         {
             "chapter": chapter.model_dump(),
             "language": language,
-            "voice": _model(language).sha256,
+            "voice": _model(language, gender).sha256,
             "lexicon": _lexicon(language),
             "format": [OUT_RATE, PAUSE_MS, MP3_DELAY_SAMPLES, 1],
         },
@@ -503,6 +574,9 @@ def _preload_windows_runtime() -> object | None:
     return None
 
 
+_ESPEAK_ALIASES = {"en": "en-gb"}
+
+
 def _piper_phonemizer(language: str) -> Any:
     import espeakng_loader  # type: ignore[import-untyped]
     from phonemizer.backend import EspeakBackend  # type: ignore[import-untyped]
@@ -510,6 +584,8 @@ def _piper_phonemizer(language: str) -> Any:
 
     EspeakWrapper.set_library(espeakng_loader.get_library_path())
     EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+    # espeak-ng resolves the bare "en" voice (used by e.g. Norman) to en-gb; phonemizer needs the full code.
+    language = _ESPEAK_ALIASES.get(language, language)
     return EspeakBackend(language, preserve_punctuation=True, with_stress=True, language_switch="remove-flags")
 
 
@@ -556,9 +632,11 @@ class PiperVoice:
         return VoiceAudio(samples, rate)
 
 
-def prepare_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> tuple[Path, str]:
+def prepare_voice(
+    cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None, gender: str | None = None
+) -> tuple[Path, str]:
     """Verify shared files once before launching independent inference processes."""
-    model = model or _model(language)
+    model = model or _model(language, gender)
     cache = cache_dir.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     lock_path = cache / f"{model.name}.lock"
@@ -569,15 +647,16 @@ def prepare_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | 
         return _verified_model(archive, cache, model), model.filename
 
 
-def load_voice(cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None) -> Voice:
+def load_voice(
+    cache_dir: Path, language: str = "de", *, model: VoiceModel | None = None, gender: str | None = None
+) -> Voice:
     """Create one worker-owned engine while sharing only verified files on disk.
 
     The filesystem lock serializes download, verification, extraction and native
     loading across threads and processes. The caller reuses the returned engine
     for its own chapters; no engine or lock lives in global state.
     """
-    default = _model(language)
-    model = model or default
+    model = model or _model(language, gender)
     cache = cache_dir.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     lock_path = cache / f"{model.name}.lock"

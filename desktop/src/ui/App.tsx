@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import {
     courseLabel,
+    defaultVoice,
     deliveryText,
     desktopApi,
     EXAM_CODE,
     isActive,
+    voiceLabel,
+    VOICES,
+    type Voice,
     MAX_INSTRUCTIONS,
     shortUrl,
     urlOk,
@@ -48,6 +52,7 @@ export function App() {
     const [busy, setBusy] = useState(false);
     const [url, setUrl] = useState("");
     const [language, setLanguage] = useState("de");
+    const [voice, setVoice] = useState<Voice>(defaultVoice("de"));
     const [host, setHost] = useState("");
     const [hosts, setHosts] = useState<HostCandidate[] | null>(null);
     const [selectedHost, setSelectedHost] = useState("");
@@ -324,6 +329,7 @@ export function App() {
                                                     : null,
                                                 instructions.trim() || null,
                                                 chapterParallelism,
+                                                voice,
                                             ),
                                         );
                                     }}
@@ -353,13 +359,48 @@ export function App() {
                                     <select
                                         id="language"
                                         value={language}
-                                        onChange={(event) =>
-                                            setLanguage(event.target.value)
-                                        }
+                                        onChange={(event) => {
+                                            setLanguage(event.target.value);
+                                            setVoice(
+                                                defaultVoice(
+                                                    event.target.value,
+                                                ),
+                                            );
+                                        }}
                                     >
                                         <option value="de">Deutsch</option>
                                         <option value="en">English</option>
                                     </select>
+                                    <label htmlFor="voice">
+                                        {t("form.voice")}
+                                    </label>
+                                    <select
+                                        id="voice"
+                                        aria-describedby="voice-hint"
+                                        value={voice}
+                                        onChange={(event) =>
+                                            setVoice(
+                                                event.target.value as Voice,
+                                            )
+                                        }
+                                    >
+                                        {(VOICES[language] ?? VOICES.de).map(
+                                            (option) => (
+                                                <option
+                                                    key={option.gender}
+                                                    value={option.gender}
+                                                >
+                                                    {voiceLabel(
+                                                        language,
+                                                        option.gender,
+                                                    )}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                    <p className="hint" id="voice-hint">
+                                        {t("form.voiceHint")}
+                                    </p>
                                     <label htmlFor="chapter-parallelism">
                                         {t("form.parallelism")}
                                     </label>
@@ -505,6 +546,10 @@ export function App() {
                                             );
                                         setUrl(request.url);
                                         setLanguage(request.language);
+                                        setVoice(
+                                            request.voice ||
+                                                defaultVoice(request.language),
+                                        );
                                     }, t("studio.discarded"))
                                 }
                             />
@@ -596,6 +641,16 @@ export function App() {
                                                     job.language.toUpperCase(),
                                             })}
                                         </p>
+                                        {job.voice ? (
+                                            <p className="hint">
+                                                {t("library.voice", {
+                                                    voice: voiceLabel(
+                                                        job.language,
+                                                        job.voice,
+                                                    ),
+                                                })}
+                                            </p>
+                                        ) : null}
                                         <p className="hint">
                                             {t("library.signed", {
                                                 date: new Date(

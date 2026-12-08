@@ -56,6 +56,7 @@ class CreateJobBody(BaseModel):
     # Course (audio) language; uiLanguage only selects the language of job messages.
     language: str | None = Field(default=None, max_length=16)
     instructions: str | None = Field(default=None, max_length=2000)
+    voice: str | None = Field(default=None, max_length=16)
     ui_language: str | None = Field(default=None, max_length=16, alias="uiLanguage")
 
 
@@ -184,7 +185,7 @@ def create_job(body: CreateJobBody, accept_language: AcceptLanguage = None) -> d
     lang = svc.ui_language(body.ui_language or accept_language)
     try:
         job = svc.create_package(
-            body.url, body.language, origin="app", instructions=body.instructions, ui_language=lang
+            body.url, body.language, origin="app", instructions=body.instructions, voice=body.voice, ui_language=lang
         )
     except plugin.ServiceError as exc:
         return _error(exc, lang)
