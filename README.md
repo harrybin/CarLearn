@@ -89,7 +89,13 @@ Prerequisites: JDK 21, Android SDK with platform 37, and for Studio additionally
 cd studio; uv sync; uv run learnontheroad-studio --help; uv run pytest
 ```
 
-For user-friendly course creation, use the [Windows PC app](docs/desktop.md).
+For user-friendly course creation, run **LearnOnTheRoad-Studio-Setup-windows-x64.exe**
+from a stable [release](https://github.com/harrybin/LearnOnTheRoad/releases).
+The installed [Windows PC app](docs/desktop.md) includes Python and native
+dependencies: **no separate Python or Node installation is required**.
+It needs Windows 10/11 x64, .NET Framework 4.6.2+ and WebView2 Evergreen;
+setup checks these prerequisites. Settings offers verified, confirmed in-place
+updates without stopping active production. Uninstall keeps courses and settings.
 Android plays offline; Hermes automates agent tasks on your own host. Long TTS jobs
 belong on a suitably powerful PC rather than a low-power host.
 
@@ -102,16 +108,9 @@ uv sync --locked
 uv run learnontheroad-desktop
 ```
 
-> **Migration note (PC app ZIP up to v0.1.0-beta.2):** a ZIP downloaded with a browser
-> carries Windows' Mark-of-the-Web, and these builds fail with *"startup error: Failed to
-> resolve Python.Runtime.Loader.Initialize"*. Use the newer ZIP, or unblock the old one
-> before extracting (Properties → **Unblock**) or afterwards:
->
-> ```powershell
-> Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\learnontheroad_desktop-windows-x64" | Unblock-File
-> ```
->
-> Details: [docs/desktop.md](docs/desktop.md).
+Older portable ZIPs could fail loading Python.Runtime or resolving the managed
+WebView2 DLL. Use the current complete setup rather than copying DLLs or
+installing Python. Details: [Windows installation](docs/desktop.md).
 
 For testing in Android Auto, see the [DHU guide](docs/android-auto.md#testing-with-the-desktop-head-unit-dhu).
 

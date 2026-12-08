@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ProductionCard } from "./ProductionCard";
+import { UpdateCard } from "./UpdateCard";
 import { activeCue, activeSegment, clampSeek, formatClock } from "./playback";
 import type { DesktopApi, Job, Snapshot } from "./bridge";
 import {
@@ -27,8 +28,65 @@ const state: Snapshot = {
     libraryPath: "test-library",
 };
 
+describe("confirmed Studio updates", () => {
+    it("requires confirmation before installation", async () => {
+        setLanguage("en");
+        const api = installBridge();
+        render(
+            <UpdateCard
+                update={{
+                    state: "ready",
+                    current: "1.0.0",
+                    available: "1.1.0",
+                    supported: true,
+                }}
+                active={false}
+                busy={false}
+                act={async (action) => {
+                    await action();
+                }}
+            />,
+        );
+        fireEvent.click(
+            screen.getByRole("button", { name: "Install and restart" }),
+        );
+        expect(api.install_update).not.toHaveBeenCalled();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        fireEvent.click(
+            screen.getAllByRole("button", { name: "Install and restart" })[1],
+        );
+        await waitFor(() => expect(api.install_update).toHaveBeenCalledOnce());
+    });
+
+    it("blocks installation while a production is active", () => {
+        setLanguage("en");
+        installBridge();
+        render(
+            <UpdateCard
+                update={{ state: "ready", current: "1.0.0", supported: true }}
+                active={true}
+                busy={false}
+                act={async (action) => {
+                    await action();
+                }}
+            />,
+        );
+        expect(
+            (
+                screen.getByRole("button", {
+                    name: "Install and restart",
+                }) as HTMLButtonElement
+            ).disabled,
+        ).toBe(true);
+        expect(screen.getByText(/Installation is blocked/)).toBeTruthy();
+    });
+});
+
 function installBridge(snapshot = state) {
     const api: DesktopApi = {
+        check_update: vi.fn().mockResolvedValue(undefined),
+        download_update: vi.fn().mockResolvedValue(undefined),
+        install_update: vi.fn().mockResolvedValue(undefined),
         get_snapshot: vi.fn().mockResolvedValue(snapshot),
         start_build: vi.fn().mockResolvedValue({}),
         cancel_build: vi.fn().mockResolvedValue(undefined),

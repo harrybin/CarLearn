@@ -32,41 +32,89 @@ courses.
 
 <img src="images/studio-library.png" alt="Studio library with the completed AB-730 example course" width="900">
 
-## Installation: portable ZIP
+## Installation: Windows setup
 
-1. Download the **learnontheroad_desktop-windows-x64** artifact from a **desktop-ci**
-   GitHub Actions run and extract it completely.
-2. Use Windows 10/11 x64 with the Microsoft Edge **WebView2 Evergreen Runtime**.
-   It is normally present on Windows 11; otherwise install the runtime from
-   Microsoft. Do not copy just the EXE out of the folder.
-3. Start `LearnOnTheRoad-Studio.exe` in the extracted folder. The EXE, window and
+1. Download **LearnOnTheRoad-Studio-Setup-windows-x64.exe** from a stable
+   [GitHub release](https://github.com/harrybin/LearnOnTheRoad/releases).
+   `SHA256SUMS.txt` includes its checksum. Run setup, not the bare app EXE.
+2. Use Windows 10/11 **x64**, .NET Framework **4.6.2+** and Microsoft's
+   **WebView2 Evergreen Runtime**. Setup checks them and offers Microsoft's
+   download page when WebView2 is absent; install it and retry. It does not
+   silently switch to an old browser engine.
+3. Setup installs to `%LOCALAPPDATA%\Programs\LearnOnTheRoad Studio` by
+   default, creates a Start menu shortcut and an uninstall entry. Start Studio
+   from the shortcut. The EXE, window and
    taskbar show the open-book/blue-audio-wave icon on a grey disc, transparent
    outside the disc, with LearnOnTheRoad branding (icon:
    `desktop/assets/learnontheroad.ico` from `docs/design/learnontheroad.ico`). Python and
-   Node are not required for the portable app. Builds are unsigned until the
+   Node are not required for the installed app: **Python 3.12 x64 is bundled**,
+   including native dependencies and the WebView2 managed assemblies/loader.
+   WebView2 Evergreen is an external browser runtime, not a Python package.
+   Builds are unsigned until the
    optional [CI code-signing configuration](release.md#windows-exe-signing-cli-and-desktop)
    is set up; PR builds always remain unsigned. A valid signature identifies
    the publisher but does not guarantee SmartScreen reputation. Do not bypass
    security warnings automatically.
 
+The portable ZIP remains an internal CI artifact, not the normal download.
 ZIPs downloaded with a browser carry Windows' Mark-of-the-Web. Current builds
 ship `LearnOnTheRoad-Studio.exe.config` (`loadFromRemoteSources`) and remove the mark
 from bundled DLLs at startup, and the build tests a marked copy. With older
-builds (up to v0.1.0-beta.2), the window fails with *"startup error: Failed to
-resolve Python.Runtime.Loader.Initialize"*. Workaround: before extracting, open
-the ZIP's **Properties** and select **Unblock**, or unblock the extracted folder:
-
-```powershell
-Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\learnontheroad_desktop-windows-x64" | Unblock-File
-```
+builds (up to v0.1.0-beta.2), the window could fail loading Python.Runtime.
+The v0.1.3 ZIP contained the managed WebView2 DLLs but could fail resolving
+`Microsoft.Web.WebView2.Core.dll`. Current startup resolves the known
+`_internal\webview\lib` bundle layout explicitly. Reinstall using the new setup;
+do not copy DLLs from another machine or add a system-Python dependency.
 
 The app needs no Windows service, no administrator rights and no cloud server.
-To uninstall, close the app and delete the extracted program folder. User data
-is intentionally kept.
+Uninstall through Windows **Installed apps** after production finishes.
+User data is intentionally kept; setup/uninstall never force-stop a generation.
+
+## Updates and recovery
+
+**Settings → Update Studio** shows the installed and available version.
+Checking uses this public repository's latest **stable** GitHub release,
+ignoring equal/older versions; no credentials or background update timer are needed.
+Choose **Download and verify setup**, then explicitly confirm **Install and restart**.
+Download, checksum validation, preparation and failure are separate UI states.
+Installation is disabled while any generation is running/cancelling, and the
+backend rechecks that condition under the job lock.
+
+The updater accepts only the canonical setup and `SHA256SUMS.txt` release URLs
+from this repository. It verifies SHA-256 **before running setup**.
+Setup's staging mode extracts only the built program inventory into a fresh
+directory; there is no generic untrusted ZIP extractor. Unsafe paths, path
+aliases, symlinks/junctions and unrelated-file collisions are rejected.
+The inventory never includes courses, settings, credentials, signing keys or
+job/resume state. `_internal` is reserved for app runtime files; keep personal
+files outside it. For legacy ZIP installations without an inventory,
+unrecognized files are retained rather than deleted.
+
+A copied helper outside the program directory waits for the old process and
+desktop lock, backs up files, updates the same directory through setup and
+runs pipeline/import/**real GUI** checks before restarting. Failed setup or
+startup restores the previous program files and uninstall log. Setup may have
+already refreshed the Windows uninstall display version/shortcut; a binary
+rollback does not undo that cosmetic registration change.
+
+Staged downloads, a helper, setup log, journal and backups remain under
+`%LOCALAPPDATA%\CarLearnStudio\studio-update-*` (or `CARLEARN_DESKTOP_HOME`).
+They require disk space for the download plus two runtime copies and a backup.
+`update-result.json` surfaces the outcome after restart.
+If Windows/power loss interrupts recovery, do not start the partial app:
+rerun the **copied helper EXE** with `--apply-update` and that directory's
+`plan.json`. It restores the journaled backup first; then download/retry.
+When a custom data directory is inside the program folder, staging uses the
+Windows temporary directory instead, keeping the helper outside locked files.
+For persistent file locks or a corrupt helper, close Studio and repair with
+the previous setup. Keep backups until recovery is complete.
+Updates require network access and a writable installation; they do not
+elevate or bypass antivirus/Windows security decisions.
 
 ## Running from the repository
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), Node.js 22+ and WebView2.
+Prerequisites: [uv](https://docs.astral.sh/uv/) with Python 3.12,
+Node.js 22+, .NET Framework 4.6.2+ and WebView2.
 From the repository root:
 
 ```powershell
@@ -77,20 +125,21 @@ uv sync --locked
 uv run learnontheroad-desktop
 ```
 
-Build the portable ZIP locally:
+Build setup locally (requires Inno Setup 6):
 
 ```powershell
 Set-Location desktop
 .\build.ps1
 ```
 
-The result is written to `desktop\dist\LearnOnTheRoad-Studio-windows-x64.zip`.
+The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe`;
+an internal portable ZIP is also produced.
 The build bundles Python, Studio, the native TTS/MP3 libraries and the UI.
 Both Atkinson fonts for course visuals are included and made available to the
 worker via `CARLEARN_STUDIO_FONT_DIR`; the smoke test actually loads them.
 The Copilot runtime and verified Piper voices are downloaded on demand, as in
 Studio. Plan for an internet connection and enough free disk space on the first
-run; voices and runtime are not included in the ZIP.
+run; Piper voices and the on-demand Copilot CLI are not bundled.
 
 ## Sign-in
 
@@ -422,14 +471,17 @@ pywebview's bridge evaluation, not for model content.
 
 | Symptom | Action |
 |---|---|
-| Window does not start / WebView2 missing | Check the WebView2 Runtime; extract the entire ZIP |
-| "startup error: Failed to resolve Python.Runtime.Loader.Initialize" | Build up to v0.1.0-beta.2 blocked by Mark-of-the-Web: unblock the ZIP before extracting or run `Get-ChildItem -Recurse <folder> \| Unblock-File`; newer builds fix this |
+| WebView2 Evergreen missing | Install Microsoft's Evergreen Runtime as directed by setup; Python is not needed |
+| `Cannot find Microsoft.Web.WebView2.Core.dll` / missing bundled DLL | Run the current complete setup to repair program files; the managed assembly is shipped, not supplied by Evergreen or Python |
+| Python.Runtime startup error in an old ZIP | Use the current setup; the build verifies the marked bundle and actual GUI initialization |
 | "UI missing" when running from source | Run `npm ci` and `npm run build` in `desktop` |
 | Not signed in | Check the CLI sign-in or the Copilot-enabled vault token |
 | "Copilot CLI missing" when signing in | Install the CLI and check PATH; alternatively use a vault token |
 | First run is slow | Voices/runtime are downloaded once; check disk space and internet |
-| ONNX DLL error | Use Python 3.12 x64 and the locked dependencies; do not upgrade to sherpa-onnx 2.x |
-| `FileNotFoundError … lexicon.de.yaml` (German course, ZIP) | Use a ZIP from this version or rebuild with `build.ps1`; then resume the job in the library |
+| ONNX DLL error | Repair the installed bundle; for source development use Python 3.12 x64 and locked dependencies |
+| `FileNotFoundError … lexicon.de.yaml` | Run current setup or rebuild with `build.ps1`; then resume the job in the library |
+| Update unavailable/checksum mismatch | Retry later; stable releases must contain the canonical setup and matching SHA256SUMS.txt. No program files are replaced |
+| Update rollback failed | Keep the update directory/backups; close Studio and run the copied helper again or repair with the previous setup |
 | Cancelling takes time | The running step ends cooperatively; then use **"Resume production"** |
 | "Still working ..." stays for a long time | Long synthesis/encoding steps can take time; check the current phase, segment counter and timing log. Estimates cover only the current phase. If it hangs, close the app and use **"Resume production"** - finished work is kept |
 | Phone cannot reach the PC | Under **"Advanced"**, choose the address of the shared Wi-Fi; private network, firewall port 8765, no guest network/AP isolation |
@@ -462,16 +514,21 @@ uv run python -m learnontheroad_desktop --smoke
 
 Tests replace Copilot and the pipeline with fakes; one HTTPS test uses loopback
 only and checks pairing, authentication and package download. No real model
-access in CI. `desktop-ci.yml` checks Windows and uploads a portable ZIP.
+access in CI. `desktop-ci.yml` checks Windows and uploads setup plus internal artifacts.
 `--selfcheck` corresponds to `learnontheroad-studio selfcheck` (version and number of
 lexicon entries as JSON, exit code ≠ 0 if the lexicon is missing). `--smoke`
 additionally checks the native bundled imports, fonts and the German
 pronunciation lexicon without sign-in or a course run; `build.ps1` runs both
-against the finished EXE. New data files in `studio/` must be added to
+against the finished EXE. `--gui-smoke` initializes a real hidden EdgeChromium
+window; it has no controller, production, credentials or network API.
+`build.ps1` checks a fresh marked ZIP and invokes `test-install.ps1` for a
+fresh temporary setup, missing-DLL diagnosis, upgrade and uninstall/data
+preservation without production shortcuts/registration or developer tools in PATH.
+New data files in `studio/` must be added to
 `build.ps1` via `--add-data`. Progress texts come from Studio (`message`) in
 the UI language selected when the production starts; `stage` and the other
 status fields stay unchanged.
-Switching back to the previous portable ZIP does not change user data.
+Repairing with a previous setup does not change user data.
 
 ### Security boundaries (OWASP check of the desktop integration)
 

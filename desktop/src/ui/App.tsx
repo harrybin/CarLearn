@@ -20,6 +20,7 @@ import {
 import logo from "./assets/learnontheroad.svg";
 import { ProductionCard } from "./ProductionCard";
 import { Player } from "./Player";
+import { UpdateCard } from "./UpdateCard";
 import {
     language as uiLanguage,
     locale,
@@ -241,7 +242,8 @@ export function App() {
                     </p>
                 </div>
                 <div className="version">
-                    LearnOnTheRoad Studio · Windows · v0.1
+                    LearnOnTheRoad Studio · Windows ·{" "}
+                    {snapshot.update?.current ?? "…"}
                 </div>
             </aside>
             <main>
@@ -1120,6 +1122,14 @@ export function App() {
 
                 {tab === "settings" ? (
                     <>
+                        {snapshot.update ? (
+                            <UpdateCard
+                                update={snapshot.update}
+                                active={active}
+                                busy={busy}
+                                act={act}
+                            />
+                        ) : null}
                         <section className="card language-card">
                             <p className="eyebrow">
                                 {t("settings.languageEyebrow")}

@@ -4,8 +4,45 @@ Create audio courses on the PC and learn with LearnOnTheRoad on your phone.
 
 Python distribution/command: `learnontheroad-desktop`.
 Python module: `learnontheroad_desktop` (`python -m learnontheroad_desktop`).
-The Windows build produces `LearnOnTheRoad-Studio.exe` in
-`LearnOnTheRoad-Studio-windows-x64.zip`.
+The public Windows download is `LearnOnTheRoad-Studio-Setup-windows-x64.exe`
+from this repository's stable GitHub releases, with its SHA-256 in
+`SHA256SUMS.txt`. Run setup; it installs per user, adds a Start menu shortcut
+and an uninstall entry. No administrator rights are required.
+
+## Requirements: installed app versus development
+
+The installed app requires **Windows 10/11 x64**, **.NET Framework 4.6.2+**
+(included with current Windows) and **Microsoft Edge WebView2 Evergreen
+Runtime**. Setup checks external prerequisites and directs you to Microsoft's
+WebView2 download page if needed.
+
+**Do not install Python or Node to run the Windows app.** Setup includes
+Python 3.12 x64, Python.Runtime, the managed WebView2 Core/WinForms assemblies,
+the native x64 WebView2 loader, Studio, TTS/MP3 libraries, fonts and the local UI.
+An installed Evergreen browser runtime cannot replace a missing managed DLL.
+Startup validates the bundle and reports an actionable repair message.
+The release build tests the actual EdgeChromium window from a freshly extracted,
+browser-marked copy and a fresh setup installation, without developer tools in PATH.
+
+Source/CLI development instead needs uv/Python **3.12**, Node **22+** for
+the desktop UI build, and WebView2/.NET on Windows. Building setup additionally
+requires **Inno Setup 6** (`ISCC.exe`, or the `ISCC` environment variable).
+`RELEASE_VERSION` embeds the stable `major.minor.patch` version; local builds
+fall back to the Python distribution version.
+
+## Updates
+
+Under **Settings → Update Studio**, check stable GitHub releases, download
+and verify setup, then explicitly confirm **Install and restart**. Checks
+need no GitHub login. Source installations support checking only.
+An active generation job blocks installation and exit, not version checks or
+downloads. The helper waits for exit and the desktop lock, backs up owned
+program files, runs setup in the existing directory and checks the real GUI.
+Startup/setup failure restores program files; courses/settings/resume state
+are never part of the install inventory. Downloads and backups remain outside
+the installation for diagnosis and recovery (normally in the data directory);
+see [the usage guide](../docs/desktop.md#updates-and-recovery).
+Uninstall removes installed program files, **not user data**.
 
 ## Existing installations
 
