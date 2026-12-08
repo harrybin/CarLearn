@@ -552,7 +552,7 @@ unchanged Studio and Android components keep their own security reviews.
 | A05 Configuration | Specific private IPv4, no wildcard bind; UI local only, no debug WebView |
 | A06 Components | Locked Python/npm dependencies; npm production audit without findings; no full Python CVE audit |
 | A07 Authentication | One-time pairing code; stored Copilot token is never returned; sign-in can be checked explicitly |
-| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE in trusted CI builds |
+| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE, setup and uninstaller in trusted CI builds |
 | A09 Logging | Sanitized, bounded phase/error messages; no SDK debug output or pairing URIs |
 | A10 SSRF | Desktop validates via Studio's URL allowlist; the crawler re-checks redirects |
 

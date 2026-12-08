@@ -57,8 +57,21 @@ $inventory = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
 @{version=$version; files=$inventory} | ConvertTo-Json -Depth 3 |
     Set-Content 'dist\LearnOnTheRoad-Studio\studio-install.json' -Encoding utf8NoBOM
 Compress-Archive -Path 'dist\LearnOnTheRoad-Studio' -DestinationPath 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Force
-Invoke-Checked $iscc @("/DAppVersion=$version", 'installer.iss')
-& '..\tools\windows\sign-executable.ps1' -Path 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe'
+$signed = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)
+$isccArguments = @("/DAppVersion=$version")
+if ($signed) {
+    # Inno Setup signs both the setup and its embedded uninstaller; $q is a quote and $f the quoted file.
+    # Reuse this PowerShell host: a child powershell.exe would inherit an incompatible pwsh PSModulePath.
+    $shell = (Get-Process -Id $PID).Path
+    $signer = (Resolve-Path '..\tools\windows\sign-executable.ps1').Path
+    $isccArguments += '/DSignSetup', "/Slearnontheroad=`$q$shell`$q -NoProfile -ExecutionPolicy Bypass -File `$q$signer`$q -Path `$f"
+}
+Invoke-Checked $iscc ($isccArguments + 'installer.iss')
+if ($signed) {
+    & '..\tools\windows\assert-signed.ps1' -Path @(
+        'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe', 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe'
+    )
+}
 
 # Release test: a browser-downloaded ZIP marks every extracted file with Mark-of-the-Web (ZoneId=3);
 # pythonnet must still load Python.Runtime.dll from such a copy.
@@ -81,4 +94,4 @@ try {
     Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
 }
 Get-FileHash 'dist\LearnOnTheRoad-Studio-windows-x64.zip' -Algorithm SHA256
-& '.\test-install.ps1'
+& '.\test-install.ps1' -RequireSignature:$signed

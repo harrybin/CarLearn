@@ -1,5 +1,6 @@
 param(
-    [string]$Setup = (Join-Path $PSScriptRoot 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe')
+    [string]$Setup = (Join-Path $PSScriptRoot 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe'),
+    [switch]$RequireSignature
 )
 $ErrorActionPreference = 'Stop'
 $setupPath = (Resolve-Path -LiteralPath $Setup).Path
@@ -19,6 +20,11 @@ function Invoke-SetupCheck {
 try {
     Invoke-SetupCheck
     $exe = Join-Path $install 'LearnOnTheRoad-Studio.exe'
+    if ($RequireSignature) {
+        & (Join-Path $PSScriptRoot '..\tools\windows\assert-signed.ps1') -Path @(
+            $setupPath, $exe, (Join-Path $install 'unins000.exe')
+        )
+    }
     # No developer Python/Node/venv in PATH; the installed application loads its own runtime.
     $oldPath = $env:PATH
     $oldHome = $env:CARLEARN_DESKTOP_HOME

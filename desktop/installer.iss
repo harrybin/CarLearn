@@ -29,6 +29,11 @@ RestartApplications=no
 Uninstallable=not IsStaging
 CreateUninstallRegKey=not IsStaging and not IsIsolatedTest
 SetupLogging=yes
+#ifdef SignSetup
+; build.ps1 defines the "learnontheroad" sign tool (/S) only when a signing certificate is configured.
+SignTool=learnontheroad
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
