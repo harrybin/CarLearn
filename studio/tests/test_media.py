@@ -207,6 +207,37 @@ def test_model_bootstrap_checks_digest_and_restores_cache(tmp_path: Path, monkey
     assert (model_dir / "tokens.txt").read_bytes() == b"model"
 
 
+def test_verified_model_skips_decompression_until_cache_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = archive_bytes()
+    monkeypatch.setattr(media, "MODEL_SHA256", hashlib.sha256(payload).hexdigest())
+    archive = tmp_path / f"{media.MODEL_NAME}.tar.bz2"
+    archive.write_bytes(payload)
+    model = media._model("de")
+    real_extract = media._extract_model
+    extractions: list[Path] = []
+
+    def counting_extract(source: Path, cache: Path, voice: media.VoiceModel | None = None) -> Path:
+        extractions.append(source)
+        return real_extract(source, cache, voice)
+
+    monkeypatch.setattr(media, "_extract_model", counting_extract)
+    model_dir, _ = media.prepare_voice(tmp_path)
+    assert media.prepare_voice(tmp_path)[0] == model_dir
+    assert len(extractions) == 1
+    (model_dir / "tokens.txt").write_bytes(b"MODEL")
+    media.prepare_voice(tmp_path)
+    assert len(extractions) == 2
+    assert (model_dir / "tokens.txt").read_bytes() == b"model"
+    media._stamp_path(tmp_path, model).write_text('{"archiveSha256": "other", "files": {}}', encoding="utf-8")
+    media.prepare_voice(tmp_path)
+    assert len(extractions) == 3
+    archive.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="pinned SHA"):
+        media.prepare_voice(tmp_path)
+
+
 def test_model_download_mismatch_and_zip_slip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     transport = httpx.MockTransport(lambda _: httpx.Response(200, content=b"wrong"))
     real_client = httpx.Client

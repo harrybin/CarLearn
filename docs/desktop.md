@@ -147,6 +147,11 @@ encoding also varied from about 0.65 s to 1.1-1.7 s and visuals from about
 These are not controlled full-course measurements or a guarantee for a
 72-chapter course. Process startup and the native thread budget can also
 outweigh gains on small jobs.
+The voice model is verified and extracted once per build; workers load it from
+that directory. A stamp of per-file SHA-256 hashes then lets later builds and
+resumes re-hash the extracted files (about 1.1–1.5 s measured with Thorsten-high)
+instead of decompressing the 115 MB archive again (37–39 s measured); any
+mismatch falls back to the full verify-and-repair extraction.
 The choice is saved with the job and reused by **"Resume production"**, including
 after restarting Studio (older jobs use 2). The finished course always retains
 the original chapter order. Progress counts completed chapters, which may finish
