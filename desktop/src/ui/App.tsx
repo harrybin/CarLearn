@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
     courseLabel,
+    defaultNarrator,
     deliveryText,
     desktopApi,
     EXAM_CODE,
@@ -11,6 +12,7 @@ import {
     changedUrl,
     type HostCandidate,
     type Job,
+    type Narrator,
     type Snapshot,
 } from "./bridge";
 import logo from "./assets/learnontheroad.svg";
@@ -58,6 +60,8 @@ export function App() {
     const [examCode, setExamCode] = useState("");
     const [instructions, setInstructions] = useState("");
     const [chapterParallelism, setChapterParallelism] = useState(2);
+    const [narrator, setNarrator] = useState<Narrator | null>(null);
+    const voice = narrator ?? defaultNarrator(language);
     const [identityFor, setIdentityFor] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [previewing, setPreviewing] = useState("");
@@ -324,6 +328,7 @@ export function App() {
                                                     : null,
                                                 instructions.trim() || null,
                                                 chapterParallelism,
+                                                voice,
                                             ),
                                         );
                                     }}
@@ -360,6 +365,28 @@ export function App() {
                                         <option value="de">Deutsch</option>
                                         <option value="en">English</option>
                                     </select>
+                                    <label htmlFor="narrator">
+                                        {t("form.voice")}
+                                    </label>
+                                    <select
+                                        id="narrator"
+                                        value={voice}
+                                        onChange={(event) =>
+                                            setNarrator(
+                                                event.target.value as Narrator,
+                                            )
+                                        }
+                                    >
+                                        <option value="male">
+                                            {t("form.voiceMale")}
+                                        </option>
+                                        <option value="female">
+                                            {t("form.voiceFemale")}
+                                        </option>
+                                    </select>
+                                    <p className="hint">
+                                        {t("form.voiceHint")}
+                                    </p>
                                     <label htmlFor="chapter-parallelism">
                                         {t("form.parallelism")}
                                     </label>

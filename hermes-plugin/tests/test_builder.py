@@ -38,8 +38,12 @@ FAKE_PIPELINE = textwrap.dedent(
         package_path: Path
 
 
-    def build_package(url, language, out_dir, *, progress=None, cancel=None, llm=None, instructions=None):
+    def build_package(
+        url, language, out_dir, *, progress=None, cancel=None, llm=None, instructions=None, narrator=None
+    ):
         print("noise on stdout must not break the protocol")
+        if narrator:
+            progress(Event("voice", 4, narrator))
         if instructions:
             progress(Event("notes", 5, instructions))
         progress(Event("crawl", 20, "Seiten laden"))
@@ -107,6 +111,18 @@ def test_instructions_are_passed_to_studio(studio: Path) -> None:
         instructions="Fokus auf Prüfungsfragen",
     )
     assert updates[0] == ProgressUpdate("notes", 5, "Fokus auf Prüfungsfragen")
+
+
+def test_voice_is_passed_to_studio_and_rejected_by_old_studio(studio: Path) -> None:
+    updates: list[ProgressUpdate] = []
+    url = "https://learn.microsoft.com/de-de/x"
+    _builder().build(url, "de", studio / "out", updates.append, threading.Event(), voice="female")
+    assert updates[0] == ProgressUpdate("voice", 4, "female")
+    pipeline = studio / "site" / "learnontheroad_studio" / "pipeline.py"
+    pipeline.write_text(FAKE_PIPELINE.replace(", narrator=None", ""), encoding="utf-8")
+    with pytest.raises(BuildError) as info:
+        _builder().build(url, "de", studio / "old", updates.append, threading.Event(), voice="female")
+    assert render(info.value, "en") == "This Studio version does not support choosing a voice."
 
 
 def test_llm_bridge_roundtrip(studio: Path) -> None:
@@ -190,7 +206,7 @@ def test_redact_and_default_python() -> None:
 def test_ui_language_reaches_pipeline(studio: Path) -> None:
     pipeline = studio / "site" / "learnontheroad_studio" / "pipeline.py"
     pipeline.write_text(
-        FAKE_PIPELINE.replace("instructions=None):", "instructions=None, ui_language=None):").replace(
+        FAKE_PIPELINE.replace("narrator=None", "narrator=None, ui_language=None").replace(
             'progress(Event("crawl", 20, "Seiten laden"))',
             "import os; env = os.environ.get('CARLEARN_STUDIO_UI_LANGUAGE'); "
             'progress(Event("crawl", 20, f"{ui_language}/{env}"))',

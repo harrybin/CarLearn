@@ -30,6 +30,7 @@ export type Job = {
     officialTitle?: string;
     instructions?: string;
     chapterParallelism?: number;
+    narrator?: Narrator;
     progressParams?: {
         phase?: string;
         phaseCompleted?: number;
@@ -42,6 +43,13 @@ export type Job = {
     };
     delivery?: Delivery;
 };
+
+export type Narrator = "male" | "female";
+
+/** Voice used before the choice existed: Thorsten (male) for German, Lessac (female) for English. */
+export function defaultNarrator(language: string): Narrator {
+    return language === "de" ? "male" : "female";
+}
 
 export type Delivery = {
     state: "waiting" | "transferring" | "sent" | "received" | "outdated";
@@ -88,6 +96,7 @@ export interface DesktopApi {
         examCode: string | null,
         instructions: string | null,
         chapterParallelism: number,
+        narrator: Narrator,
     ): Promise<Job>;
     detect_course(url: string, language: string): Promise<CourseIdentity>;
     rename_course(

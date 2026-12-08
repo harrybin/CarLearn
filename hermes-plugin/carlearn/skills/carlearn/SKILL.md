@@ -23,11 +23,14 @@ progress messages and errors arrive in that language.
      ("Soll das Lernpaket auf Deutsch oder Englisch erstellt werden?").
      Only call `carlearn_create_package` after the answer. Do not guess.
    - If the tool answers with `error: "language_required"`, ask exactly this question.
-3. **Start the job** with `carlearn_create_package(url, language, ui_language)`. The tool returns immediately.
+3. **Voice (optional):** if the user asks for a male or female narrator ("männliche/weibliche Stimme"), pass
+   `voice` (`male` or `female`). Otherwise omit it; the plugin setting or the course language's default voice
+   (German: male, English: female) is used. Do not ask about the voice unprompted.
+4. **Start the job** with `carlearn_create_package(url, language, ui_language, voice)`. The tool returns immediately.
    Briefly tell the user that the build takes a few minutes and that progress appears as a message.
    Do NOT poll for the result in a loop.
-4. **Status** only on request with `carlearn_job_status(job_id)`; cancel with `cancel: true`.
-5. **Done:** the package appears in the LearnOnTheRoad app under "Packages from Hermes" (cloud icon, top right).
+5. **Status** only on request with `carlearn_job_status(job_id)`; cancel with `cancel: true`.
+6. **Done:** the package appears in the LearnOnTheRoad app under "Packages from Hermes" (cloud icon, top right).
 
 ## Other tools
 

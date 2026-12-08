@@ -65,6 +65,11 @@ const de = {
     "form.detect": "Erkennen",
     "form.instructions": "Hinweise zur Erstellung (optional)",
     "form.parallelism": "Parallele Kapitel",
+    "form.voice": "Stimme",
+    "form.voiceMale": "Männlich",
+    "form.voiceFemale": "Weiblich",
+    "form.voiceHint":
+        "Sprecherstimme des Hörkurses. Standard: Deutsch männlich (Thorsten), Englisch weiblich (Lessac).",
     "form.parallelismHint":
         "2–5 Kapitel gleichzeitig für KI und Audio/Visuals. Standard: 2; höhere Werte benötigen mehr Arbeitsspeicher und CPU.",
     "form.instructionsPlaceholder":
@@ -312,6 +317,11 @@ const en: Record<MessageKey, string> = {
     "form.detect": "Detect",
     "form.instructions": "Authoring notes (optional)",
     "form.parallelism": "Parallel chapters",
+    "form.voice": "Voice",
+    "form.voiceMale": "Male",
+    "form.voiceFemale": "Female",
+    "form.voiceHint":
+        "Narrator of the audio course. Default: German male (Thorsten), English female (Lessac).",
     "form.parallelismHint":
         "2–5 chapters at once for AI and audio/visuals. Default: 2; higher values need more memory and CPU.",
     "form.instructionsPlaceholder":

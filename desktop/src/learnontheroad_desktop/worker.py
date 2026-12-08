@@ -157,6 +157,7 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                     ("examCode", "exam_code"),
                     ("instructions", "instructions"),
                     ("chapterParallelism", "chapter_parallelism"),
+                    ("narrator", "narrator"),
                 )
                 if name in request
             }
@@ -164,6 +165,8 @@ def run_worker(directory: Path | None, *, auth_only: bool = False) -> int:
                 raise ValueError(tr("worker.notesUnsupported"))
             if "chapter_parallelism" in overrides and "chapter_parallelism" not in supported(build_package, overrides):
                 raise ValueError(tr("worker.parallelismUnsupported"))
+            if "narrator" in overrides and "narrator" not in supported(build_package, overrides):
+                raise ValueError(tr("worker.narratorUnsupported"))
             result = build_package(
                 request["url"],
                 request["language"],

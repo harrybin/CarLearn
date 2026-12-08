@@ -103,6 +103,59 @@ def test_invalid_instructions_are_rejected_before_a_job_starts(make_service: Ser
     assert builder.calls == []
 
 
+class VoiceBuilder(FakeBuilder):
+    voices: list[str | None]
+
+    def build(
+        self,
+        url: str,
+        language: str,
+        out_dir: Path,
+        progress: Callable[..., None],
+        cancel: threading.Event,
+        *,
+        ui_language: str = "de",
+        voice: str | None = None,
+    ) -> Path:
+        self.voices = [*getattr(self, "voices", []), voice]
+        return super().build(url, language, out_dir, progress, cancel, ui_language=ui_language)
+
+
+def test_voice_choice_reaches_the_build_and_default_voice_is_not_passed(make_service: ServiceFactory) -> None:
+    builder = VoiceBuilder()
+    service = make_service(builder)
+    female = service.job(service.create_package(MS_URL, "de", origin="app", voice=" Female ").id)
+    default = service.job(service.create_package(MS_URL, "de", origin="chat").id)
+    english = service.job(service.create_package(MS_URL, "en", origin="chat", voice="female").id)
+    # Only a non-default voice is passed, so Studio versions without voice selection keep working.
+    assert builder.voices == ["female", None, None]
+    assert [job.voice for job in (female, default, english)] == ["female", "male", "female"]
+    assert job_to_api(female)["voice"] == "female"
+    assert JobRecord.from_dict(female.to_dict()) == female
+    legacy = female.to_dict()
+    legacy.pop("voice")
+    restored = JobRecord.from_dict(legacy)
+    assert restored is not None
+    assert restored.voice == ""
+    assert job_to_api(restored)["voice"] == "male"
+
+
+def test_voice_setting_is_the_default_and_invalid_voices_are_rejected(make_service: ServiceFactory) -> None:
+    builder = VoiceBuilder()
+    service = make_service(builder, settings=Settings(voice="female"))
+    assert service.job(service.create_package(MS_URL, "de", origin="chat").id).voice == "female"
+    assert service.job(service.create_package(MS_URL, "de", origin="chat", voice="male").id).voice == "male"
+    assert builder.voices == ["female", None]
+    for bad in ("robot", 1):
+        with pytest.raises(ServiceError) as info:
+            service.create_package(MS_URL, "de", origin="app", voice=bad)
+        assert info.value.code == "voice_invalid"
+        assert info.value.to_dict("en")["message"] == "The voice must be male or female."
+    assert len(builder.voices) == 2
+    assert Settings.from_mapping({"voice": "MALE"}).voice == "male"
+    assert Settings.from_mapping({"voice": "robot"}).voice == ""
+
+
 def test_failed_build_redacts_tokens(make_service: ServiceFactory) -> None:
     service = make_service(FakeBuilder(fail="auth failed for ghp_abcdefghijklmnopqrstuvwxyz1234"))
     job = service.create_package(MS_URL, "de", origin="chat")

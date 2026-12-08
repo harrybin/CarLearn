@@ -14,6 +14,7 @@ from typing import Any
 from .builder import BuildCancelledError, Builder, BuildError, ProgressUpdate, redact
 from .fsutil import check_id, file_lock, new_id, read_json, write_json_atomic
 from .i18n import DEFAULT_UI_LANGUAGE, render, resolve_ui_language, t
+from .language import VOICES, default_voice
 from .package import PackageError, Signer, inspect_package
 from .store import PackageRecord, PackageStore
 
@@ -44,6 +45,7 @@ class JobRecord:
     original_url: str = ""
     instructions: str = ""
     ui_language: str = DEFAULT_UI_LANGUAGE  # language of message/error; records from older versions are German
+    voice: str = ""  # male/female; empty (older records) = default voice of the course language
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -69,6 +71,7 @@ class JobRecord:
                 original_url=str(data.get("original_url") or ""),
                 instructions=str(data.get("instructions") or ""),
                 ui_language=resolve_ui_language(_opt_str(data.get("ui_language"))),
+                voice=str(data.get("voice") or "") if data.get("voice") in VOICES else "",
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -185,8 +188,14 @@ class JobManager:
         original_url: str = "",
         instructions: str = "",
         ui_language: str = DEFAULT_UI_LANGUAGE,
+        voice: str = "",
     ) -> JobRecord:
-        """``language`` is the course language; ``ui_language`` the language of job messages and errors."""
+        """``language`` is the course language; ``ui_language`` the language of job messages and errors.
+
+        ``voice`` (male/female) is stored with the job; empty means the course language's default voice.
+        """
+        if voice and voice not in VOICES:
+            raise ValueError("voice must be male or female")
         ui_language = resolve_ui_language(ui_language)
         self.preflight()
         with file_lock(self._lock_path):
@@ -209,6 +218,7 @@ class JobManager:
                     original_url=original_url,
                     instructions=instructions,
                     ui_language=ui_language,
+                    voice=voice,
                 )
             )
         self.spawn(lambda: self._run(job, listener))
@@ -266,6 +276,9 @@ class JobManager:
         # Studio stores the URL it receives unchanged as `originalUrl`; it was validated by the SSRF guard.
         source = job.original_url or job.url
         extra: dict[str, Any] = {"instructions": job.instructions} if job.instructions else {}
+        # The default voice is not passed, so older Studio versions without voice selection keep working.
+        if job.voice and job.voice != default_voice(job.language):
+            extra["voice"] = job.voice
         built = self.builder_factory().build(
             source, job.language, work / "out", on_progress, cancel, ui_language=job.ui_language, **extra
         )

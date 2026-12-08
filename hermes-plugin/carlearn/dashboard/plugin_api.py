@@ -57,6 +57,8 @@ class CreateJobBody(BaseModel):
     language: str | None = Field(default=None, max_length=16)
     instructions: str | None = Field(default=None, max_length=2000)
     ui_language: str | None = Field(default=None, max_length=16, alias="uiLanguage")
+    # Narrator voice (male/female); omitted = plugin setting, then the course language's default voice.
+    voice: str | None = Field(default=None, max_length=16)
 
 
 def _settings_from_config() -> Any:
@@ -184,7 +186,12 @@ def create_job(body: CreateJobBody, accept_language: AcceptLanguage = None) -> d
     lang = svc.ui_language(body.ui_language or accept_language)
     try:
         job = svc.create_package(
-            body.url, body.language, origin="app", instructions=body.instructions, ui_language=lang
+            body.url,
+            body.language,
+            origin="app",
+            instructions=body.instructions,
+            ui_language=lang,
+            voice=body.voice,
         )
     except plugin.ServiceError as exc:
         return _error(exc, lang)

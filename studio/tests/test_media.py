@@ -17,6 +17,7 @@ from filelock import FileLock
 from mutagen import id3, mp3
 
 from learnontheroad_studio import media
+from learnontheroad_studio.language import NARRATORS
 from learnontheroad_studio.media import (
     VoiceAudio,
     normalize_german,
@@ -71,6 +72,27 @@ def test_cached_chapter_audio_is_reused_and_rebuilt_when_corrupt(tmp_path: Path)
     third = media.cached_synthesize_chapter(voice, chapter(), tmp_path)
     assert len(voice.texts) == 4
     assert third.mp3 == first.mp3
+
+
+def test_narrator_selects_pinned_voice_and_default_keeps_original_voice(tmp_path: Path) -> None:
+    assert media._model("de") == media._model("de", "male") == media._model("de-DE", "")
+    assert media._model("de").sha256 == media.MODEL_SHA256
+    assert media._model("en") == media._model("en-US", "female")
+    assert media._model("en").sha256 == media.ENGLISH_MODEL_SHA256
+    kerstin, norman = media._model("de", "female"), media._model("en", "MALE")
+    assert (kerstin.name, kerstin.filename) == ("vits-piper-de_DE-kerstin-low", "de_DE-kerstin-low.onnx")
+    assert (norman.name, norman.filename) == ("vits-piper-en_US-norman-medium", "en_US-norman-medium.onnx")
+    assert kerstin.url.endswith("/tts-models/vits-piper-de_DE-kerstin-low.tar.bz2")
+    assert len({media._model(language, narrator).sha256 for language in ("de", "en") for narrator in NARRATORS}) == 4
+    with pytest.raises(ValueError, match="male or female"):
+        media._model("de", "robot")
+    voice = FakeVoice()
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path)
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path, narrator="male")
+    assert len(voice.texts) == 2
+    media.cached_synthesize_chapter(voice, chapter(), tmp_path, narrator="female")
+    assert len(voice.texts) == 4
+    assert len(list(tmp_path.glob("*.mp3"))) == 2
 
 
 def test_local_mp3_sample_timing_and_chapter_tags() -> None:

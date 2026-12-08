@@ -123,6 +123,13 @@ productions. Status texts already saved with older jobs keep their language.
 The course language (**"Audio course language"** in the **"Create course"**
 form, German or English) is independent of the UI language.
 
+**"Voice"** ("Stimme") chooses a **male** or **female** narrator for the course
+language. Until you pick one, it follows the language default (German: male
+Thorsten, English: female Lessac). The alternatives are Kerstin (German, female)
+and Norman (English, male); each voice is downloaded and verified on first use.
+The choice is saved with the job, so **"Resume production"** keeps it; jobs from
+older versions resume with the language default.
+
 ## Creating and resuming a course
 
 Choose **"Parallel chapters"** in the creation form: **2–5**, default **2**.
@@ -390,7 +397,7 @@ keys or credentials ([ADR 006](adr/006-learnontheroad-rename.md)).
 
 | Content | Purpose |
 |---|---|
-| `desktop-jobs\<id>\request.json` | URL, language, optional title/exam code and authoring notes; no credentials |
+| `desktop-jobs\<id>\request.json` | URL, language, voice, optional title/exam code and authoring notes; no credentials |
 | `desktop-jobs\<id>\status.json` | Persistent job state |
 | `desktop-jobs\<id>\course.clpkg` | Finished package |
 | `drafts\` | Validated chapter drafts for resuming |

@@ -81,11 +81,13 @@ def build_package(
     exam_code: str | None = None,
     instructions: str | None = None,
     chapter_parallelism: int = 2,
+    narrator: str | None = None,
 ) -> BuildResult:
     """`title`/`exam_code` override the detected values; `None` keeps them, `exam_code=""` removes the code.
 
     `instructions` are optional authoring notes (max. 2000 characters) passed to the model as user guidance.
     `chapter_parallelism` limits active chapters in the overlapping AI/media stages to 2-5 (default 2).
+    `narrator` picks the `male` or `female` Piper voice; `None` keeps the language default.
     Speech uses a CPU-budgeted process pool and parallelizes original paragraphs without changing cue timing.
     """
     from learnontheroad_studio.builder import run_build
@@ -102,6 +104,7 @@ def build_package(
         exam_code=exam_code,
         instructions=instructions,
         chapter_parallelism=chapter_parallelism,
+        narrator=narrator,
     )
 
 

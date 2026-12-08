@@ -51,6 +51,7 @@ def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path:
         assert url == AB730
         assert language == "de"
         assert kwargs["chapter_parallelism"] == 2
+        assert kwargs["narrator"] is None
         path = out_dir / "course.clpkg"
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
@@ -64,12 +65,16 @@ def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path:
 def test_cli_passes_selected_parallelism(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def build(url: str, language: str, out_dir: Path, **kwargs: object) -> BuildResult:
         assert kwargs["chapter_parallelism"] == 5
+        assert kwargs["narrator"] == "female"
         path = out_dir / "course.clpkg"
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
     monkeypatch.setattr("learnontheroad_studio.cli.build_package", build)
-    assert main(["build", AB730, "--chapter-parallelism", "5", "-o", str(tmp_path / "test.clpkg")]) == 0
+    assert (
+        main(["build", AB730, "--chapter-parallelism", "5", "--voice", "female", "-o", str(tmp_path / "test.clpkg")])
+        == 0
+    )
     with pytest.raises(SystemExit) as exc:
         main(["build", AB730, "--chapter-parallelism", "6"])
     assert exc.value.code == EXIT_USAGE

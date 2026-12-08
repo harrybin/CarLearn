@@ -19,7 +19,7 @@ from .core import CarLearnService as CarLearnService
 from .core import LearnOnTheRoadService, ServiceError, Settings
 from .core.i18n import DEFAULT_UI_LANGUAGE, UI_LANGUAGES, resolve_ui_language, t
 from .core.jobs import JobRecord
-from .core.language import COURSE_LANGUAGES
+from .core.language import COURSE_LANGUAGES, VOICES
 from .core.service import format_duration, job_to_api, package_to_api
 from .core.settings import COPILOT_PROVIDERS
 
@@ -51,6 +51,11 @@ def tool_schemas(lang: str = DEFAULT_UI_LANGUAGE) -> dict[str, dict[str, Any]]:
                         "type": "string",
                         "enum": list(UI_LANGUAGES),
                         "description": t("tool.create.ui_language", lang),
+                    },
+                    "voice": {
+                        "type": "string",
+                        "enum": list(VOICES),
+                        "description": t("tool.create.voice", lang),
                     },
                 },
                 "required": ["url"],
@@ -210,12 +215,14 @@ class LearnOnTheRoadPlugin:
                 listener=listener,
                 instructions=args.get("instructions"),
                 ui_language=lang,
+                voice=args.get("voice"),
             )
             return _ok(
                 job_id=job.id,
                 state=job.state,
                 language=job.language,
                 ui_language=job.ui_language,
+                voice=job.voice,
                 message=t("tool.created", lang),
             )
         except ServiceError as exc:

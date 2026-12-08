@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 import psutil
 from learnontheroad_studio.allowlist import is_allowed_url
+from learnontheroad_studio.language import default_narrator, validate_narrator
 from learnontheroad_studio.pipeline import validate_chapter_parallelism
 from learnontheroad_studio.state import signing_key
 
@@ -260,12 +261,14 @@ class Controller:
         exam_code: str | None = None,
         instructions: str | None = None,
         chapter_parallelism: int = 2,
+        narrator: str | None = None,
         resume_id: str | None = None,
     ) -> dict[str, Any]:
         url, language = validate_request(url, language)
         title, exam_code = validate_title(title), validate_exam_code(exam_code)
         instructions = validate_instructions(instructions)
         chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
+        narrator = validate_narrator(narrator)
         with self._lock:
             if self._closing:
                 raise RuntimeError("App is closing")
@@ -291,6 +294,7 @@ class Controller:
                 job["titleOverride"], job["examCodeOverride"] = title, exam_code
                 job["instructions"] = instructions
                 job["chapterParallelism"] = chapter_parallelism
+                job["narrator"] = narrator or default_narrator(language)
                 if title:
                     job["title"] = title
                 if exam_code is not None:
@@ -307,6 +311,9 @@ class Controller:
                 request["examCode"] = job["examCodeOverride"]
             if job.get("instructions"):
                 request["instructions"] = job["instructions"]
+            # Jobs from before the voice choice have no narrator and keep the language default voice.
+            if job.get("narrator"):
+                request["narrator"] = job["narrator"]
             directory = self.jobs_root / job["id"]
             directory.mkdir(exist_ok=True)
             (directory / "cancel.request").unlink(missing_ok=True)
@@ -707,6 +714,7 @@ class Bridge:
         exam_code: str | None = None,
         instructions: str | None = None,
         chapter_parallelism: int = 2,
+        narrator: str | None = None,
     ) -> dict[str, Any]:
         return self._controller.start(
             url,
@@ -715,6 +723,7 @@ class Bridge:
             exam_code=exam_code,
             instructions=instructions,
             chapter_parallelism=chapter_parallelism,
+            narrator=narrator,
         )
 
     def detect_course(self, url: str, language: str) -> dict[str, str]:

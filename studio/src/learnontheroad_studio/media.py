@@ -26,6 +26,7 @@ from mutagen import id3
 from mutagen import mp3 as mutagen_mp3
 from numpy.typing import NDArray
 
+from learnontheroad_studio.language import default_narrator, validate_narrator
 from learnontheroad_studio.models import ChapterDraft
 
 OUT_RATE = 24_000
@@ -85,17 +86,43 @@ class VoiceModel:
         object.__setattr__(self, "sha256", self.sha256.lower())
 
 
-def _model(language: str) -> VoiceModel:
-    if language in {"de", "de-DE"}:
+# Alternative narrators: (language, narrator) -> (archive name, ONNX file, pinned archive SHA-256).
+# Digests were computed from the k2-fsa tts-models release assets on 2026-12-08.
+_ALTERNATIVE_VOICES: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("de", "female"): (
+        "vits-piper-de_DE-kerstin-low",
+        "de_DE-kerstin-low.onnx",
+        "4bfe121d5f690a3b87acecd7ae1e70b48f4589ce6ae9f45a1809e6eb19fad97b",
+    ),
+    ("en", "male"): (
+        "vits-piper-en_US-norman-medium",
+        "en_US-norman-medium.onnx",
+        "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8",
+    ),
+}
+
+
+def _model(language: str, narrator: str | None = None) -> VoiceModel:
+    """Pinned Piper voice; `narrator=None` keeps the original per-language voice (de male, en female)."""
+    if language not in {"de", "de-DE", "en", "en-US"}:
+        raise ValueError("Supported speech languages are de and en")
+    short = language[:2]
+    choice = validate_narrator(narrator) or default_narrator(short)
+    if choice != default_narrator(short):
+        name, filename, sha256 = _ALTERNATIVE_VOICES[short, choice]
+        return VoiceModel(name, filename, MODEL_URL.replace(MODEL_NAME, name), sha256)
+    if short == "de":
         return VoiceModel(MODEL_NAME, "de_DE-thorsten-high.onnx", MODEL_URL, MODEL_SHA256)
-    if language in {"en", "en-US"}:
-        return VoiceModel(
-            ENGLISH_MODEL_NAME,
-            "en_US-lessac-high.onnx",
-            MODEL_URL.replace(MODEL_NAME, ENGLISH_MODEL_NAME),
-            ENGLISH_MODEL_SHA256,
-        )
-    raise ValueError("Supported speech languages are de and en")
+    return VoiceModel(
+        ENGLISH_MODEL_NAME,
+        "en_US-lessac-high.onnx",
+        MODEL_URL.replace(MODEL_NAME, ENGLISH_MODEL_NAME),
+        ENGLISH_MODEL_SHA256,
+    )
+
+
+def voice_model(language: str, narrator: str | None = None) -> VoiceModel:
+    return _model(language, narrator)
 
 
 class Voice(Protocol):
@@ -275,6 +302,7 @@ def cached_synthesize_chapter(
     cache: Path,
     *,
     language: str = "de",
+    narrator: str | None = None,
     cancel: threading.Event | None = None,
     batch: Callable[[list[str]], Iterable[VoiceAudio]] | None = None,
     timing: PhaseProgress | None = None,
@@ -286,7 +314,7 @@ def cached_synthesize_chapter(
         {
             "chapter": chapter.model_dump(),
             "language": language,
-            "voice": _model(language).sha256,
+            "voice": _model(language, narrator).sha256,
             "lexicon": _lexicon(language),
             "format": [OUT_RATE, PAUSE_MS, MP3_DELAY_SAMPLES, 1],
         },
@@ -510,6 +538,8 @@ def _piper_phonemizer(language: str) -> Any:
 
     EspeakWrapper.set_library(espeakng_loader.get_library_path())
     EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+    # Some Piper voices (e.g. Norman) declare plain "en", which phonemizer only knows as "en-us".
+    language = {"en": "en-us"}.get(language, language)
     return EspeakBackend(language, preserve_punctuation=True, with_stress=True, language_switch="remove-flags")
 
 

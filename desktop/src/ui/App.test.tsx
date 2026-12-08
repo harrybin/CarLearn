@@ -164,6 +164,7 @@ describe("desktop actions", () => {
                 null,
                 null,
                 2,
+                "female",
             ),
         );
     });
@@ -212,6 +213,7 @@ describe("desktop actions", () => {
                 "",
                 null,
                 2,
+                "male",
             ),
         );
     });
@@ -516,6 +518,18 @@ describe("authoring notes and original URL", () => {
         ).toEqual(["2", "3", "4", "5"]);
         expect(parallelism.value).toBe("2");
         fireEvent.change(parallelism, { target: { value: "5" } });
+        const voice = screen.getByLabelText("Stimme") as HTMLSelectElement;
+        expect(voice.value).toBe("male");
+        fireEvent.change(screen.getByLabelText("Sprache des Hörkurses"), {
+            target: { value: "en" },
+        });
+        expect(voice.value).toBe("female");
+        fireEvent.change(voice, { target: { value: "male" } });
+        fireEvent.change(screen.getByLabelText("Sprache des Hörkurses"), {
+            target: { value: "de" },
+        });
+        expect(voice.value).toBe("male");
+        fireEvent.change(voice, { target: { value: "female" } });
         expect(screen.getByText("18 / 2000")).toBeTruthy();
         fireEvent.click(
             screen.getByRole("button", { name: /Hörkurs erstellen/ }),
@@ -528,6 +542,7 @@ describe("authoring notes and original URL", () => {
                 null,
                 "Mehr Beispiele",
                 5,
+                "female",
             ),
         );
     });

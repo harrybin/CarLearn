@@ -141,7 +141,7 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## License notes
 
-The learning content from Microsoft Learn is licensed under CC BY 4.0. LearnOnTheRoad packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The voice *Thorsten* (Piper, `de_DE-thorsten-high`) is licensed under CC0. The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
+The learning content from Microsoft Learn is licensed under CC BY 4.0. LearnOnTheRoad packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The Piper voices are *Thorsten* (`de_DE-thorsten-high`, CC0), *Kerstin* (`de_DE-kerstin-low`, CC0, dataset github.com/rhasspy/dataset-voice-kerstin), *Lessac* (`en_US-lessac-high`, Blizzard 2013 license) and *Norman* (`en_US-norman-medium`, public domain; LibriVox recordings by Bryce Beattie). The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
 
 ## Kurzfassung (Deutsch)
 

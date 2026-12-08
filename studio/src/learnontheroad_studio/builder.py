@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from learnontheroad_studio.allowlist import is_allowed_url
 from learnontheroad_studio.copilot_client import SYSTEM, StudioCopilot, response_schema
 from learnontheroad_studio.crawler import CourseSource, LearnCrawler
-from learnontheroad_studio.language import validate_language
+from learnontheroad_studio.language import validate_language, validate_narrator
 from learnontheroad_studio.messages import localize, resolve_ui_language
 from learnontheroad_studio.models import ChapterDraft, normalize_instructions
 from learnontheroad_studio.packaging import build_package as package_media
@@ -88,9 +88,11 @@ def run_build(
     exam_code: str | None = None,
     instructions: str | None = None,
     chapter_parallelism: int = 2,
+    narrator: str | None = None,
 ) -> BuildResult:
     chapter_parallelism = validate_chapter_parallelism(chapter_parallelism)
     language = validate_language(language)
+    narrator = validate_narrator(narrator)
     notes = normalize_instructions(instructions)
     url = url.strip()
     if len(url) > 2048 or not is_allowed_url(url):
@@ -161,6 +163,7 @@ def run_build(
                     out_dir / "course.clpkg",
                     signing_key(root),
                     language=language,
+                    narrator=narrator,
                     model_cache=root / "voices",
                     audio_cache=root / "audio",
                     progress=media_progress,

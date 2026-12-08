@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from learnontheroad_studio import speech_pool
-from learnontheroad_studio.media import VoiceAudio
+from learnontheroad_studio.media import VoiceAudio, voice_model
 from learnontheroad_studio.speech_pool import SpeechPool
 
 
@@ -68,7 +68,8 @@ def test_real_spawn_workers_reuse_engines_and_keep_paragraph_order(
         )
 
     monkeypatch.setattr(speech_pool, "ProcessPoolExecutor", executor)
-    pool = SpeechPool(tmp_path, "de", 2, threading.Event())
+    voice = voice_model("de", "female")
+    pool = SpeechPool(tmp_path, "de", 2, threading.Event(), voice)
     try:
         first = list(pool.generate_many(["short", "a longer paragraph", "last"]))
         second = list(pool.generate_many(["reuse"]))
@@ -80,7 +81,7 @@ def test_real_spawn_workers_reuse_engines_and_keep_paragraph_order(
     assert len(configurations) == 1
     assert configurations[0]["mp_context"].get_start_method() == "spawn"
     assert configurations[0]["initializer"] is speech_pool._initialize
-    prepare.assert_called_once_with(tmp_path, "de")
+    prepare.assert_called_once_with(tmp_path, "de", model=voice)
     assert multiprocessing.active_children() == []
 
 
@@ -103,7 +104,7 @@ def test_paragraph_failure_is_not_swallowed_and_workers_are_drained(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(speech_pool, "prepare_voice", lambda *_args: (tmp_path, "voice.onnx"))
+    monkeypatch.setattr(speech_pool, "prepare_voice", lambda *_args, **_kwargs: (tmp_path, "voice.onnx"))
 
     def executor(**kwargs: Any) -> ThreadPoolExecutor:
         return ThreadPoolExecutor(max_workers=kwargs["max_workers"])

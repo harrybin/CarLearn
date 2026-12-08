@@ -65,6 +65,15 @@ course.clpkg
 - `authoringNotes` are the user's optional notes for authoring (max. 2000 characters, no markup, no `<<<`/`>>>` delimiters). They serve traceability; the app only displays them.
 - Packages without both fields remain valid.
 
+### Narrator voice (optional, additive)
+
+```json
+{ "language": "de-DE", "narrator": "female" }
+```
+
+- `narrator` is `male` or `female` and records the Piper voice Studio used. Packages without it, as from older Studio versions, used the language default (German `male`, English `female`).
+- The app ignores the field; audio and cues are unaffected.
+
 ## `cues.json`
 
 ```json

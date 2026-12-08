@@ -22,6 +22,23 @@ def default_course_language(url: str) -> str:
     return detected if detected in {"de", "en"} else SOURCE_DEFAULT_LANGUAGE
 
 
+NARRATORS = ("male", "female")
+
+
+def default_narrator(language: str) -> str:
+    """Voice used before narrator choice existed: Thorsten (male) for de, Lessac (female) for en."""
+    return "male" if language.lower().startswith("de") else "female"
+
+
+def validate_narrator(narrator: str | None) -> str | None:
+    """`None` or "" means the language default; otherwise "male" or "female"."""
+    if narrator is None or narrator == "":
+        return None
+    if not isinstance(narrator, str) or narrator.lower() not in NARRATORS:
+        raise ValueError("Narrator voice must be male or female")
+    return narrator.lower()
+
+
 def validate_language(language: str) -> str:
     language = language.lower()
     if language not in {"de", "en"}:

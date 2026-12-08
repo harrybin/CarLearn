@@ -43,6 +43,19 @@ cancellation interrupts pending AI requests and stops media between speech segme
 published; finished validated drafts and audio remain reusable in the cache.
 Changing parallelism does not invalidate either cache.
 
+`narrator="male"|"female"` (CLI `build --voice male|female`) selects the narrator voice;
+omitted (`None`) keeps the original voice of the language. It is written to the
+manifest as `narrator`.
+
+| Language | `male` | `female` |
+|---|---|---|
+| `de` | Thorsten (`de_DE-thorsten-high`, CC0) – **default** | Kerstin (`de_DE-kerstin-low`, CC0, 16 kHz) |
+| `en` | Norman (`en_US-norman-medium`, public domain) | Lessac (`en_US-lessac-high`, Blizzard 2013 license) – **default** |
+
+Each voice is pinned by archive SHA-256 and uses the same one-time verify/stamp
+extraction. Audio cache keys include the voice digest, so default-voice caches are
+unchanged and a different voice never reuses another voice's audio.
+
 `BuildResult` provides `package_path`, `sha256`, `title`, `language`,
 `duration_ms` and `chapter_count`.
 The backward-compatible optional keyword `model="auto"` sets the Copilot model ID;

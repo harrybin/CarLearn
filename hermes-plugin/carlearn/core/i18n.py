@@ -55,6 +55,8 @@ _DE: dict[str, str] = {
     "instructions.too_long": "Hinweise zur Erstellung dürfen höchstens {max} Zeichen haben.",
     "instructions.markup": "Hinweise zur Erstellung dürfen kein Markup und keine Steuerzeichen enthalten.",
     "build.studio_no_instructions": "Diese Studio-Version unterstützt keine Hinweise zur Erstellung.",
+    "voice.invalid": "Die Stimme muss male (männlich) oder female (weiblich) sein.",
+    "build.studio_no_voice": "Diese Studio-Version unterstützt keine Stimmenauswahl.",
     "internal": "Interner Fehler: {detail}",
     "backend.hermes_unavailable": "model_backend=hermes ist in diesem Hermes-Prozess nicht verfügbar.",
     # jobs
@@ -131,6 +133,10 @@ _DE: dict[str, str] = {
         "Sprache, in der du mit dem Nutzer sprichst (de/en), für Fortschrittsmeldungen. "
         "Weglassen = Plugin-Einstellung ui_language."
     ),
+    "tool.create.voice": (
+        "Sprecherstimme des Hörbuchs: male (männlich) oder female (weiblich). Nur angeben, wenn der Nutzer "
+        "eine Stimme gewünscht hat. Weglassen = Plugin-Einstellung voice bzw. Standardstimme der Kurssprache."
+    ),
     "tool.status.description": (
         "Zeigt Status und Fortschritt von LearnOnTheRoad-Aufträgen. Ohne job_id: die letzten Aufträge."
     ),
@@ -183,6 +189,8 @@ _EN: dict[str, str] = {
     "instructions.too_long": "Authoring notes may have at most {max} characters.",
     "instructions.markup": "Authoring notes must not contain markup or control characters.",
     "build.studio_no_instructions": "This Studio version does not support authoring notes.",
+    "voice.invalid": "The voice must be male or female.",
+    "build.studio_no_voice": "This Studio version does not support choosing a voice.",
     "internal": "Internal error: {detail}",
     "backend.hermes_unavailable": "model_backend=hermes is not available in this Hermes process.",
     "jobs.too_many": "Too many jobs are already running. Please try again later.",
@@ -250,6 +258,10 @@ _EN: dict[str, str] = {
     ),
     "tool.create.ui_language": (
         "Language you use with the user (de/en), for progress messages. Omit = plugin setting ui_language."
+    ),
+    "tool.create.voice": (
+        "Narrator voice of the audiobook: male or female. Only pass it if the user asked for a voice. "
+        "Omit = plugin setting voice, else the default voice of the course language."
     ),
     "tool.status.description": (
         "Shows status and progress of LearnOnTheRoad jobs. Without job_id: the most recent jobs."

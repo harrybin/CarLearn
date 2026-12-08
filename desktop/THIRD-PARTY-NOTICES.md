@@ -25,6 +25,10 @@
   <https://github.com/espeak-ng/espeak-ng>,
   <https://github.com/thewh1teagle/espeakng-loader>.
 - Voices are downloaded separately by Studio with checksum verification.
-  See Studio's voice metadata for the selected voice's license.
+  See Studio's voice metadata for the selected voice's license. Selectable
+  Piper voices: Thorsten (`de_DE-thorsten-high`, CC0), Kerstin
+  (`de_DE-kerstin-low`, CC0, <https://github.com/rhasspy/dataset-voice-kerstin>),
+  Lessac (`en_US-lessac-high`, Blizzard 2013 license) and Norman
+  (`en_US-norman-medium`, public domain, LibriVox recordings by Bryce Beattie).
 - Microsoft Learn course attribution is embedded in generated manifests;
   no generated courses or voice models are part of the application repository.

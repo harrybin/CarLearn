@@ -38,6 +38,9 @@ and signature (Ed25519) run locally in the Hermes container.
 - **Language:** German (`de`) or English (`en`). If the URL contains a locale such as `/de-de/` or `/en-us/`, it is
   used. If it is missing and you do not name a language, **Hermes asks** before building. The tool rejects jobs without
   a language with `language_required`, and the model then asks back.
+- **Voice:** ask for a male or female narrator ("mit weiblicher Stimme") and Hermes passes `voice`
+  (`male`/`female`). Otherwise the `voice` setting applies, then the course language's default voice
+  (German: male Thorsten, English: female Lessac).
 - **Source:** by default only `learn.microsoft.com` (courses, learning paths, modules).
 - **Duration:** depending on scope, a build takes several minutes. Hermes reports progress on request
   ("How far along is the LearnOnTheRoad package?" → `carlearn_job_status`). At the end, a message arrives with title, duration and the
@@ -298,6 +301,7 @@ stays in the volume; it is small.
 | `quota_mb` | `2048` | Storage quota. The oldest packages are deleted when it is exceeded. |
 | `max_package_mb` | `500` | Larger results are discarded. |
 | `max_packages` | `50` | Maximum number of stored packages. |
+| `voice` | empty | Default narrator voice (`male`/`female`) for jobs that do not choose one. Empty = original voice of the course language. A non-default voice needs a Studio version with voice selection (otherwise `build.studio_no_voice`). |
 | `max_concurrent_jobs` | `1` | Parallel builds (leave at 1 on low-power hosts). |
 | `job_timeout_minutes` | `90` | Abort hanging builds. |
 | `completion_card` | `true` | Additional card on completion. |
@@ -321,7 +325,7 @@ prefix `/api/plugins/carlearn`.
 | `GET /packages/{id}` | A single package |
 | `GET /packages/{id}/download` | `.clpkg`, header `X-Content-SHA256` |
 | `DELETE /packages/{id}` | Delete a package |
-| `GET /jobs`, `POST /jobs` | List jobs, start a new job `{"url","language","instructions"?}` (`422 language_required`, `400 url_rejected`, `400 instructions_invalid`). `instructions` are optional **Authoring notes** ("Hinweise zur Erstellung") (≤ 2000 characters, no markup). The entered URL is passed unchanged to Studio and ends up as `originalUrl` in the manifest; jobs return `originalUrl` and `instructions` |
+| `GET /jobs`, `POST /jobs` | List jobs, start a new job `{"url","language","instructions"?,"voice"?}` (`422 language_required`, `400 url_rejected`, `400 instructions_invalid`, `400 voice_invalid`). `voice` is `male` or `female`; jobs return the effective `voice`. `instructions` are optional **Authoring notes** ("Hinweise zur Erstellung") (≤ 2000 characters, no markup). The entered URL is passed unchanged to Studio and ends up as `originalUrl` in the manifest; jobs return `originalUrl` and `instructions` |
 | `GET /jobs/{id}`, `DELETE /jobs/{id}` | Status, cancel |
 
 If the configured working directory is unavailable, package and job routes respond with

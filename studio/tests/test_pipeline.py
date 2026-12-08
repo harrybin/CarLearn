@@ -81,6 +81,7 @@ def fake_media(
     key: Ed25519PrivateKey,
     *,
     language: str,
+    narrator: str | None = None,
     model_cache: Path,
     progress: Callable[[int, int], None] | None,
     cancel: threading.Event | None,
@@ -121,7 +122,7 @@ def install_fakes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: Cours
         source = CourseSource(URL, "Einführung", "", [UnitSource(URL, "Grundlagen", "Original Learn data")])
     monkeypatch.setattr("learnontheroad_studio.builder.LearnCrawler.crawl", lambda self, url: source)
     monkeypatch.setattr("learnontheroad_studio.builder.package_media", fake_media)
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: FakeVoice())
 
 
 def read_manifest(path: Path) -> dict[str, object]:
@@ -311,6 +312,7 @@ def test_parallel_drafts_are_bounded_isolated_and_ordered(
     events: list[ProgressEvent] = []
     result = build_package(URL, "de", tmp_path / "out", chapter_parallelism=parallelism, progress=events.append)
     assert media.call_args.kwargs["chapter_parallelism"] == parallelism
+    assert media.call_args.kwargs["narrator"] is None
     assert peak == parallelism
     assert active == 0
     assert len({id(instance) for instance in instances}) == 7
@@ -329,8 +331,9 @@ def test_parallel_drafts_are_bounded_isolated_and_ordered(
         if isinstance(index, int) and index > 0:
             assert event.params["title"] == source.units[index - 1].title
     # The concurrency limit is execution policy, not content: neither draft nor audio cache is invalidated.
-    build_package(URL, "de", tmp_path / "again", chapter_parallelism=5 if parallelism == 2 else 2)
+    build_package(URL, "de", tmp_path / "again", chapter_parallelism=5 if parallelism == 2 else 2, narrator="female")
     assert len(instances) == 7
+    assert media.call_args.kwargs["narrator"] == "female"
 
 
 @pytest.mark.parametrize("failure", [False, True])
@@ -398,7 +401,7 @@ def test_media_starts_before_all_drafts_and_cached_resume_does_not_load_voice(
                         await asyncio.sleep(0.01)
             return await super().generate(unit, language, skills, prefix, instructions)
 
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: ObservedVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: ObservedVoice())
     monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", PipelinedAI)
     events: list[ProgressEvent] = []
     result = build_package(URL, "de", tmp_path / "first", progress=events.append)
@@ -444,7 +447,7 @@ def test_media_failure_cancels_pending_drafts_and_preserves_previous_package(
             raise RuntimeError("Measured voice failure")
 
     monkeypatch.setattr("learnontheroad_studio.builder.StudioCopilot", WaitingAI)
-    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FailedVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args, **_kwargs: FailedVoice())
     output = tmp_path / "out"
     output.mkdir()
     (output / "course.clpkg").write_bytes(b"previous")

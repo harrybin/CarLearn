@@ -24,7 +24,15 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from learnontheroad_studio.allowlist import is_allowed_url
-from learnontheroad_studio.media import PhaseProgress, Voice, cached_synthesize_chapter, load_voice, synthesize_chapter
+from learnontheroad_studio.language import default_narrator, validate_narrator
+from learnontheroad_studio.media import (
+    PhaseProgress,
+    Voice,
+    cached_synthesize_chapter,
+    load_voice,
+    synthesize_chapter,
+    voice_model,
+)
 from learnontheroad_studio.models import ChapterDraft, normalize_instructions, safe_text
 from learnontheroad_studio.renderer import render_cover, render_drive, render_phone
 from learnontheroad_studio.speech_pool import SpeechPool, default_speech_workers
@@ -217,6 +225,7 @@ def build_package(
     voice: Voice | None = None,
     model_cache: Path | None = None,
     language: str = "de",
+    narrator: str | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancel: threading.Event | None = None,
     audio_cache: Path | None = None,
@@ -240,6 +249,8 @@ def build_package(
         raise ValueError("Course source must be a Microsoft Learn HTTPS URL")
     if language not in {"de", "en", "de-DE", "en-US"}:
         raise ValueError("Supported speech languages are de and en")
+    narrator = validate_narrator(narrator)
+    speech_model = voice_model(language, narrator)
     validate_identity(title, exam_code, official_title or None)
     if original_url is not None and (not is_allowed_url(original_url) or len(original_url) > 2048):
         raise ValueError("Original URL must be a Microsoft Learn HTTPS URL")
@@ -264,7 +275,7 @@ def build_package(
     stop = threading.Event()
     worker = _WorkerVoice()
     speech = (
-        SpeechPool(model_cache, language, default_speech_workers(chapter_parallelism), stop)
+        SpeechPool(model_cache, language, default_speech_workers(chapter_parallelism), stop, speech_model)
         if speech_processes and model_cache is not None
         else None
     )
@@ -300,7 +311,7 @@ def build_package(
             elif voice is not None:
                 worker.voice = voice
             elif model_cache is not None:
-                worker.voice = load_voice(model_cache, language)
+                worker.voice = load_voice(model_cache, language, model=speech_model)
             else:
                 raise ValueError("A model_cache directory or an injected voice is required")
         check_cancelled()
@@ -332,6 +343,7 @@ def build_package(
                 chapter,
                 audio_cache,
                 language=language,
+                narrator=narrator,
                 cancel=stop,
                 batch=speech.generate_many if speech is not None else None,
                 timing=phase,
@@ -445,6 +457,7 @@ def build_package(
             if language in {"de", "de-DE"}
             else "Microsoft Learn · Audio course",
             "language": "de-DE" if language in {"de", "de-DE"} else "en-US",
+            "narrator": narrator or default_narrator(language),
             "version": "1.0.0",
             "source": {
                 "url": source_url,

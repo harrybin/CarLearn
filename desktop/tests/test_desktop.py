@@ -265,7 +265,7 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     process = Process([], block=True)
     monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: process)
     controller = Controller(tmp_path)
-    job = controller.start(URL, "en", chapter_parallelism=5)
+    job = controller.start(URL, "en", chapter_parallelism=5, narrator="male")
     with pytest.raises(ValueError, match="bereits"):
         controller.start(URL, "de")
     controller.cancel(job["id"])
@@ -285,7 +285,9 @@ def test_cancel_restart_and_resume_preserve_request(monkeypatch: pytest.MonkeyPa
     assert state["message"] == "Test failure"
     assert state["resumed"] is True
     assert state["chapterParallelism"] == 5
-    assert json.loads((restored.jobs_root / job["id"] / "request.json").read_text())["chapterParallelism"] == 5
+    request = json.loads((restored.jobs_root / job["id"] / "request.json").read_text())
+    assert (request["chapterParallelism"], request["narrator"]) == (5, "male")
+    assert state["narrator"] == "male"
     assert state["startedAt"] <= state["updatedAt"]
 
 
@@ -797,6 +799,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "language": "de",
         "uiLanguage": "de",
         "chapterParallelism": 2,
+        "narrator": "male",
         "title": "Meine Actions",
         "examCode": "GH-200",
     }
@@ -813,6 +816,7 @@ def test_title_and_exam_code_overrides_reach_worker_and_survive_resume(
         "language": "de",
         "uiLanguage": "de",
         "chapterParallelism": 2,
+        "narrator": "male",
     }
 
 
@@ -829,7 +833,9 @@ def test_worker_passes_overrides_and_reports_identity(
 ) -> None:
     monkeypatch.setattr(worker, "read_token", lambda: None)
     (tmp_path / "request.json").write_text(
-        json.dumps({"url": URL, "language": "de", "title": "T", "examCode": "", "chapterParallelism": 4})
+        json.dumps(
+            {"url": URL, "language": "de", "title": "T", "examCode": "", "chapterParallelism": 4, "narrator": "female"}
+        )
     )
     seen: dict[str, Any] = {}
 
@@ -849,7 +855,7 @@ def test_worker_passes_overrides_and_reports_identity(
     assert worker.run_worker(tmp_path) == 0
     result = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (seen["title"], seen["exam_code"]) == ("T", "")
-    assert seen["chapter_parallelism"] == 4
+    assert (seen["chapter_parallelism"], seen["narrator"]) == (4, "female")
     assert (result["examCode"], result["officialTitle"]) == ("", "Official")
 
 
@@ -882,6 +888,23 @@ def test_rename_rewrites_finished_package_without_production(monkeypatch: pytest
     assert Controller(tmp_path).snapshot()["jobs"][0]["officialTitle"] == "Original"
 
 
+def test_narrator_defaults_per_language_and_legacy_jobs_keep_their_voice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([]))
+    controller = Controller(tmp_path)
+    with pytest.raises(ValueError, match="male or female"):
+        controller.start(URL, "de", narrator="robot")
+    job = controller.start(URL, "de")
+    controller._reader.join(timeout=3)
+    request_path = controller.jobs_root / job["id"] / "request.json"
+    assert json.loads(request_path.read_text())["narrator"] == "male"
+    del controller._jobs[job["id"]]["narrator"]
+    controller.resume(job["id"])
+    controller._reader.join(timeout=3)
+    assert "narrator" not in json.loads(request_path.read_text())
+
+
 def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -909,6 +932,7 @@ def test_authoring_instructions_are_validated_persisted_and_reused_on_resume(
     [
         ("instructions", "Kurz", "instructions", "Hinweise"),
         ("chapterParallelism", 5, "chapter_parallelism", "Kapitelparallelität"),
+        ("narrator", "female", "narrator", "Stimmenauswahl"),
     ],
 )
 def test_worker_refuses_unsupported_options_instead_of_ignoring_them(

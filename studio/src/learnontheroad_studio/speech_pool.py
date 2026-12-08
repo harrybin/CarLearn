@@ -12,7 +12,7 @@ from multiprocessing.synchronize import Event as ProcessEvent
 from pathlib import Path
 from typing import Protocol
 
-from learnontheroad_studio.media import PiperVoice, Voice, VoiceAudio, prepare_voice
+from learnontheroad_studio.media import PiperVoice, Voice, VoiceAudio, VoiceModel, prepare_voice
 
 
 class Cancellation(Protocol):
@@ -53,9 +53,12 @@ def default_speech_workers(chapter_parallelism: int) -> int:
 class SpeechPool:
     """Bounded paragraph prefetch; preserve each original paragraph's complete waveform."""
 
-    def __init__(self, cache: Path, language: str, workers: int, cancel: Cancellation) -> None:
+    def __init__(
+        self, cache: Path, language: str, workers: int, cancel: Cancellation, model: VoiceModel | None = None
+    ) -> None:
         self.cache = cache
         self.language = language
+        self.model = model
         self.workers = workers
         self.cancel = cancel
         self._pool: ProcessPoolExecutor | None = None
@@ -67,7 +70,7 @@ class SpeechPool:
             if self.cancel.is_set():
                 raise InterruptedError("Package generation cancelled")
             if self._pool is None:
-                model_dir, filename = prepare_voice(self.cache, self.language)
+                model_dir, filename = prepare_voice(self.cache, self.language, model=self.model)
                 context = multiprocessing.get_context("spawn")
                 self._process_stop = context.Event()
                 self._pool = ProcessPoolExecutor(
