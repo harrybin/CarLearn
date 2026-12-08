@@ -81,7 +81,10 @@ Installation is disabled while any generation is running/cancelling, and the
 backend rechecks that condition under the job lock.
 
 The updater accepts only the canonical setup and `SHA256SUMS.txt` release URLs
-from this repository. It verifies SHA-256 **before running setup**.
+from this repository. It verifies SHA-256 **before running setup**. If the
+installed Studio EXE has a valid Authenticode signature (CI signing configured),
+the downloaded setup must also be validly signed by the same publisher subject;
+otherwise it is rejected without changes. Unsigned installations rely on the checksum.
 Setup's staging mode extracts only the built program inventory into a fresh
 directory; there is no generic untrusted ZIP extractor. Unsafe paths, path
 aliases, symlinks/junctions and unrelated-file collisions are rejected.
