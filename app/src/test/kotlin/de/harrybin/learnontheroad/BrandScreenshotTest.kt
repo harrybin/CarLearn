@@ -130,6 +130,61 @@ class BrandScreenshotTest {
     }
 
     @Test
+    fun librarySeventyTwoChaptersStartCollapsed() {
+        val largeCourse =
+            course.copy(
+                manifest =
+                    course.manifest.copy(
+                        id = "gh100",
+                        examCode = "GH-100",
+                        title = "GitHub-Verwaltung",
+                        chapters =
+                            List(72) { index ->
+                                course.manifest.chapters.first().copy(
+                                    id = "chapter-${index + 1}",
+                                    title = "Kapitel ${index + 1}",
+                                    durationMs = 180_000,
+                                )
+                            },
+                    ),
+            )
+        val nextCourse = course.copy(manifest = course.manifest.copy(id = "next", title = "Zweiter Kurs"))
+        var played: Pair<String, String>? = null
+        val lastChapter = largeCourse.manifest.chapters[35]
+        compose.setContent {
+            LearnOnTheRoadTheme(darkTheme = true) {
+                LibraryScreen(
+                    courses = listOf(largeCourse, nextCourse),
+                    listening = ListeningState(listOf(ListeningPosition(largeCourse.id, lastChapter.id, 1000, updatedAt = 1))),
+                    resolveImage = { _, path -> path?.let { File(unpacked, it) } },
+                    onPlay = { courseId, chapterId -> played = courseId to chapterId },
+                    onImport = {},
+                )
+            }
+        }
+        val toggle = compose.onNodeWithTag("chapters-${largeCourse.id}")
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Eingeklappt"))
+        compose.onNodeWithText("Kapitel 1").assertDoesNotExist()
+        compose.onNodeWithText("Kapitel 72").assertDoesNotExist()
+        compose.onNodeWithText(nextCourse.manifest.displayTitle).assertIsDisplayed()
+        compose.onNodeWithTag("delete-${largeCourse.id}").assertIsDisplayed()
+        compose.onNodeWithTag("openOriginal-${largeCourse.id}").assertIsDisplayed()
+        compose.waitForIdle()
+        Thread.sleep(IMAGE_DECODE_WAIT_MS)
+        compose.onRoot().captureRoboImage("src/test/screenshots/library-72-chapters-dark.png")
+        compose.onNodeWithTag("continue").performClick()
+        assertEquals(largeCourse.id to lastChapter.id, played)
+        toggle.performClick()
+        compose.onNodeWithText("Kapitel 1").assertIsDisplayed()
+        compose.onNodeWithText("Kapitel 72").assertExists()
+        toggle.performClick()
+        compose.onNodeWithText("Kapitel 1").assertDoesNotExist()
+        compose.onNodeWithText("Kapitel 72").assertDoesNotExist()
+        compose.onNodeWithText(nextCourse.manifest.displayTitle).assertIsDisplayed()
+        assertEquals(largeCourse.id to lastChapter.id, played)
+    }
+
+    @Test
     fun libraryExpandedDark() {
         compose.setContent { LearnOnTheRoadTheme(darkTheme = true) { Library() } }
         compose.onNodeWithTag("chapters-${course.id}").performScrollTo().performClick()

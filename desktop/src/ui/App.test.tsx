@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ProductionCard } from "./ProductionCard";
+import { Player } from "./Player";
 import { UpdateCard } from "./UpdateCard";
 import { activeCue, activeSegment, clampSeek, formatClock } from "./playback";
 import type { DesktopApi, Job, Snapshot } from "./bridge";
@@ -829,6 +830,38 @@ describe("production helpers", () => {
 });
 
 describe("preview player", () => {
+    it("keeps all 72 chapters hidden until requested and preserves the selected chapter when collapsed", async () => {
+        const api = installBridge();
+        const preview = await api.preview_course("a".repeat(32));
+        vi.mocked(api.preview_course).mockResolvedValue({
+            ...preview,
+            chapters: Array.from({ length: 72 }, (_, index) => ({
+                ...preview.chapters[0],
+                id: `c${index + 1}`,
+                title: `Kapitel ${index + 1}`,
+            })),
+        });
+        render(<Player jobId={"a".repeat(32)} onClose={vi.fn()} />);
+        const toggle = await screen.findByRole("button", {
+            name: "Kapitel anzeigen (72)",
+        });
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByRole("button", { name: /Kapitel 72/ })).toBeNull();
+        fireEvent.click(toggle);
+        fireEvent.click(screen.getByRole("button", { name: /Kapitel 72/ }));
+        await waitFor(() =>
+            expect(api.preview_chapter).toHaveBeenLastCalledWith(
+                "a".repeat(32),
+                "c72",
+            ),
+        );
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByRole("button", { name: /Kapitel 72/ })).toBeNull();
+        expect(screen.getByText("Aktuell: Kapitel 72 von 72")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Abspielen" })).toBeTruthy();
+    });
+
     it("picks the active cue like the phone: half-open, latest start wins", () => {
         const cues = [
             { visualId: "a", startMs: 0, endMs: 5000 },
