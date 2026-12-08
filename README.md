@@ -27,7 +27,7 @@ Progress is shared: start a chapter on the phone and continue in the car (or the
 | **Android app** | Phone + Android Auto. Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
 | **CarLearn Studio** | Python 3.12 (uv), runs locally on the PC: GitHub Copilot SDK, custom crawler, Pillow visuals, offline TTS (sherpa-onnx + Piper), MP3 with LAME |
 | **PC app** | [CarLearn Studio for Windows](docs/desktop.md): React + pywebview/WebView2, local pipeline, progress, drafts, vault sign-in, library and HTTPS pairing |
-| **Hermes plugin** | Agent integration on the Raspberry Pi; orchestration instead of compute-heavy audio course production |
+| **Hermes plugin** | Agent integration on your own Hermes host; orchestration instead of compute-heavy audio course production |
 | **Interface** | Learning package `.clpkg`: ZIP with manifest, MP3s, PNGs, cues and signature ([format](docs/package-format.md)) |
 | **Server services** | none, except the AI model via GitHub Copilot ([ADR 002](docs/adr/002-local-python-studio.md)) |
 
@@ -67,8 +67,8 @@ cd studio; uv sync; uv run carlearn-studio --help; uv run pytest
 ```
 
 For user-friendly course creation, use the [Windows PC app](docs/desktop.md).
-Android plays offline; Hermes automates agent tasks on the Pi. Long TTS jobs
-belong on the PC, not on the Raspberry Pi.
+Android plays offline; Hermes automates agent tasks. Long TTS jobs
+belong on the PC, not on the Hermes host.
 
 ```powershell
 # From the repository root: Windows PC app

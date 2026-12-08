@@ -44,7 +44,7 @@ and signature (Ed25519) run locally in the Hermes container.
 ### In the app
 
 1. Library → cloud icon **Packages from Hermes** ("Pakete von Hermes").
-2. **Connect to Hermes** ("Mit Hermes verbinden"): address (e.g. `https://pi.tailnet-name.ts.net`), user and password of the
+2. **Connect to Hermes** ("Mit Hermes verbinden"): address (e.g. `https://hermes.tailnet-name.ts.net`), user and password of the
    Hermes dashboard. The password is not stored, only the tokens (encrypted, Android Keystore).
 3. On first connect, the app remembers Hermes's **signing key** (trust on first use). The first
    16 characters of the fingerprint are shown under **Key:** ("Schlüssel:"). Compare them once with the value from
@@ -57,10 +57,10 @@ and signature (Ed25519) run locally in the Hermes container.
 If the key changes (e.g. the volume was recreated), the app warns with **Signing key changed** ("Signaturschlüssel geändert"). Only trust the
 new key if you caused the change yourself.
 
-## Installation in the Hermes Docker container (e.g. Raspberry Pi)
+## Installation in the Hermes Docker container
 
 This guide is self-contained. Tested with `nousresearch/hermes-agent:latest` (v0.23.6) and the Hermes data volume
-at `/opt/data`. Works on `arm64` (Raspberry Pi 4/5, 64-bit OS) and `amd64`.
+at `/opt/data`. Works on `arm64` (64-bit OS) and `amd64`.
 
 Placeholders: `hermes` = name of the container (`docker ps`), `~/CarLearn` = checkout on the host.
 
@@ -153,14 +153,14 @@ Without an auth provider, Hermes refuses a non-loopback bind (the dashboard serv
 
 ### 7. HTTPS for the app (Tailscale)
 
-The app only accepts HTTPS. The easiest way, on the Pi host:
+The app only accepts HTTPS. The easiest way, on the Docker host:
 
 ```bash
 sudo tailscale serve --bg --https=443 http://127.0.0.1:9119
-tailscale serve status        # shows https://<pi>.<tailnet>.ts.net
+tailscale serve status        # shows https://<host>.<tailnet>.ts.net
 ```
 
-Then enter `https://<pi>.<tailnet>.ts.net` in the app. The phone must be in the same tailnet. This works
+Then enter `https://<host>.<tailnet>.ts.net` in the app. The phone must be in the same tailnet. This works
 the same at home and on the go. Plain LAN access via `http://` is deliberately not possible.
 
 ### 8. Restart
@@ -175,7 +175,7 @@ docker restart hermes          # or docker compose up -d
 docker exec -u hermes hermes hermes plugins list | grep carlearn          # enabled
 docker exec -u hermes hermes /opt/data/.local/share/uv/tools/carlearn-studio/bin/python \
   -c "import carlearn_studio.pipeline, sherpa_onnx; print('studio ok', sherpa_onnx.__version__)"   # 1.12.40
-python3 ~/CarLearn/hermes-plugin/scripts/verify_hermes.py https://<pi>.<tailnet>.ts.net "$HERMES_USER" "$HERMES_PASSWORD"
+python3 ~/CarLearn/hermes-plugin/scripts/verify_hermes.py https://<host>.<tailnet>.ts.net "$HERMES_USER" "$HERMES_PASSWORD"
 ```
 
 `verify_hermes.py` (Python standard library only) checks login, token refresh, 401 without a token, `/info` with
@@ -185,7 +185,7 @@ path traversal. All lines must show `[OK ]`. The `info` line contains the `finge
 A real test build (takes a few minutes; the first one additionally downloads the Piper voice, approx. 100 MB):
 
 ```bash
-python3 ~/CarLearn/hermes-plugin/scripts/verify_hermes.py https://<pi>.<tailnet>.ts.net "$HERMES_USER" "$HERMES_PASSWORD" \
+python3 ~/CarLearn/hermes-plugin/scripts/verify_hermes.py https://<host>.<tailnet>.ts.net "$HERMES_USER" "$HERMES_PASSWORD" \
   --build https://learn.microsoft.com/de-de/training/modules/introduction-to-github-copilot/ de
 ```
 
@@ -206,14 +206,14 @@ docker exec -u hermes hermes sh -c 'rm -rf /opt/data/plugins/carlearn /opt/data/
 ### NAS as working directory (optional)
 
 Learning packages, build working files, temp files, Piper voices (approx. 100 MB) and the Copilot draft cache can
-live on a NAS share instead of the Pi's SD card/SSD. Configuration, job status, credentials and
+live on a NAS share instead of the host's local storage. Configuration, job status, credentials and
 signing keys always stay in the protected volume under `/opt/data/plugin-data/carlearn`.
 
-1. **Mount the share on the Pi host** before Docker starts. The container user `hermes` has UID/GID 10000;
+1. **Mount the share on the Docker host** before Docker starts. The container user `hermes` has UID/GID 10000;
    the share must be writable for it. Examples for `/etc/fstab`:
 
    ```text
-   # NFS (on the NAS: share for the Pi IP, rw; owner 10000:10000 or squash to these IDs)
+   # NFS (on the NAS: share for the host IP, rw; owner 10000:10000 or squash to these IDs)
    nas.local:/volume1/carlearn  /mnt/nas/carlearn  nfs4  rw,hard,_netdev,nofail,x-systemd.automount  0 0
    # SMB/CIFS (credentials in /root/.smb-carlearn, chmod 600)
    //nas.local/carlearn  /mnt/nas/carlearn  cifs  credentials=/root/.smb-carlearn,uid=10000,gid=10000,file_mode=0660,dir_mode=0770,_netdev,nofail,x-systemd.automount  0 0
@@ -236,7 +236,7 @@ signing keys always stay in the protected volume under `/opt/data/plugin-data/ca
    ```
 
    Without this file, the plugin rejects every job. This makes it obvious when the share is not mounted and
-   Docker only sees the empty directory on the SD card.
+   Docker only sees the empty directory on the local disk.
 
 3. **Bind mount into the container** (Compose excerpt for step 6) and restart:
 
@@ -263,7 +263,7 @@ of the Studio process, deleted after every job) and `studio-cache/{voices,drafts
 **Behavior on failure:** before every job, and again when the build starts, the plugin checks whether the
 directory exists, contains the marker file, has no foreign content and is writable. Otherwise the job aborts with a
 clear message ("Arbeitsverzeichnis … ist nicht verfügbar / nicht beschreibbar" – working directory … is not available / not writable, HTTP `503 workdir_unavailable`).
-It never silently falls back to the Pi's storage and creates nothing as long as the check fails. If the
+It never silently falls back to the host's local storage and creates nothing as long as the check fails. If the
 share fails during a running build, that job fails with a file error; resend it once
 the NAS is back. The package list and download then also return `503`, and `/info` shows the error under
 `storage.error`.
@@ -289,7 +289,7 @@ stays in the volume; it is small.
 | `quota_mb` | `2048` | Storage quota. The oldest packages are deleted when it is exceeded. |
 | `max_package_mb` | `500` | Larger results are discarded. |
 | `max_packages` | `50` | Maximum number of stored packages. |
-| `max_concurrent_jobs` | `1` | Parallel builds (leave at 1 on the Pi). |
+| `max_concurrent_jobs` | `1` | Parallel builds (leave at 1 on low-power hosts). |
 | `job_timeout_minutes` | `90` | Abort hanging builds. |
 | `completion_card` | `true` | Additional card on completion. |
 | `extra_env` | `[]` | Names of further environment variables for the Studio process, e.g. `HTTPS_PROXY`. |

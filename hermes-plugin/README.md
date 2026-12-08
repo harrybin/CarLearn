@@ -3,7 +3,7 @@
 Hermes plugin `carlearn`: builds signed CarLearn learning packages (`.clpkg`) from Microsoft Learn URLs and serves them to
 the CarLearn app through the authenticated dashboard API.
 
-- Installation (Docker, Raspberry Pi), configuration, usage, troubleshooting: [docs/hermes.md](../docs/hermes.md)
+- Installation (Docker), configuration, usage, troubleshooting: [docs/hermes.md](../docs/hermes.md)
 - Decisions: [ADR 005](../docs/adr/005-hermes-plugin.md)
 - Developer notes: [.github/skills/hermes-plugin/SKILL.md](../.github/skills/hermes-plugin/SKILL.md)
 

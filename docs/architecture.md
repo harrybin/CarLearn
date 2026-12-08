@@ -5,14 +5,14 @@
 | Product | When to use? | Responsibility |
 |---|---|---|
 | Android app (`harrybin.carlearn`) | Learning on the phone and in Android Auto | Import packages, play offline, visuals and listening progress |
-| Hermes agent plugin (Raspberry Pi) | Agent-driven automation | Orchestrate jobs; no hours-long local TTS on the Pi |
+| Hermes agent plugin | Agent-driven automation | Orchestrate jobs; no hours-long local TTS on the Hermes host |
 | [Windows PC app CarLearn Studio](desktop.md) | Create courses in a user-friendly way and transfer them to the phone | React UI, secure Copilot sign-in, local Python worker, library, QR/HTTPS |
 
 The PC app lives in `desktop/` and uses the public library function
 `studio/carlearn_studio.pipeline.build_package` (source code under `studio/src/`).
 CLI, Hermes integration and desktop use the same pipeline; there is no duplicated
 TTS/crawler implementation. The Hermes plugin is integrated separately; the
-desktop app does not require it. A Pi test that reached only 64 % after 90 minutes
+desktop app does not require it. A test on the Hermes host that reached only 64 % after 90 minutes
 justifies moving the CPU-intensive production to the Windows PC.
 
 The local React UI talks to Python through a narrow pywebview bridge.
