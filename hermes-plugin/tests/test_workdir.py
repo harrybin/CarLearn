@@ -8,13 +8,13 @@ from typing import Any
 import pytest
 
 from carlearn.core.builder import SubprocessBuilder
-from carlearn.core.service import CarLearnService, ServiceError
+from carlearn.core.service import LearnOnTheRoadService, ServiceError
 from carlearn.core.settings import Settings
 from carlearn.core.workdir import MARKER, WorkdirError, WorkingDirectory
 
 from .conftest import MS_URL, FakeBuilder
 
-ServiceFactory = Callable[..., CarLearnService]
+ServiceFactory = Callable[..., LearnOnTheRoadService]
 
 
 def _nas(tmp_path: Path, *, marker: bool = True) -> Path:
@@ -169,7 +169,7 @@ def test_builder_uses_temp_dir_and_protected_studio_home(make_service: ServiceFa
         pytest.skip("symlinks not supported on this platform")
     nas = _nas(tmp_path)
     settings = _settings(nas)
-    service = CarLearnService(tmp_path / "data", settings)
+    service = LearnOnTheRoadService(tmp_path / "data", settings)
     builder = service._default_builder()
     assert isinstance(builder, SubprocessBuilder)
     home = tmp_path / "data" / "studio-home"

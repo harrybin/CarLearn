@@ -2,7 +2,7 @@
 
 ## Reporting vulnerabilities
 
-Please **do not open public issues** for security vulnerabilities. Use [GitHub Private Vulnerability Reporting](https://github.com/harrybin/CarLearn/security/advisories/new) instead. We respond within 7 days.
+Please **do not open public issues** for security vulnerabilities. Use [GitHub Private Vulnerability Reporting](https://github.com/harrybin/LearnOnTheRoad/security/advisories/new) instead. We respond within 7 days.
 
 Only the latest released version (app and Studio) is supported.
 

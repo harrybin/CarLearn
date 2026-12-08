@@ -13,17 +13,17 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from PIL import Image
 
-from carlearn_studio.media import ChapterAudio, TimedSegment, Voice, VoiceAudio
-from carlearn_studio.models import ChapterDraft
-from carlearn_studio.packaging import build_package, load_or_create_signing_key, public_key_base64
+from learnontheroad_studio.media import ChapterAudio, TimedSegment, Voice, VoiceAudio
+from learnontheroad_studio.models import ChapterDraft
+from learnontheroad_studio.packaging import build_package, load_or_create_signing_key, public_key_base64
 
 SOURCE = "https://learn.microsoft.com/de-de/training/"
 
 
 def stub_renderers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("carlearn_studio.packaging.render_phone", lambda visual: visual.id.encode())
-    monkeypatch.setattr("carlearn_studio.packaging.render_drive", lambda visual: visual.id.encode())
-    monkeypatch.setattr("carlearn_studio.packaging.render_cover", lambda *args: b"cover")
+    monkeypatch.setattr("learnontheroad_studio.packaging.render_phone", lambda visual: visual.id.encode())
+    monkeypatch.setattr("learnontheroad_studio.packaging.render_drive", lambda visual: visual.id.encode())
+    monkeypatch.setattr("learnontheroad_studio.packaging.render_cover", lambda *args: b"cover")
 
 
 @pytest.mark.parametrize("parallelism", [2, 3, 4, 5])
@@ -73,8 +73,8 @@ def test_parallel_media_owns_voices_and_merges_in_source_order(
         assert threading.get_ident() == caller
         events.append((done, total))
 
-    monkeypatch.setattr("carlearn_studio.packaging.load_voice", voice)
-    monkeypatch.setattr("carlearn_studio.packaging.synthesize_chapter", synthesize)
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", voice)
+    monkeypatch.setattr("learnontheroad_studio.packaging.synthesize_chapter", synthesize)
     chapters = []
     for i in range(7):
         draft = chapter()
@@ -132,8 +132,8 @@ def test_parallel_media_stops_and_drains_without_publishing(
             with lock:
                 drained.add(prefix)
 
-    monkeypatch.setattr("carlearn_studio.packaging.load_voice", lambda *_args: FakeVoice())
-    monkeypatch.setattr("carlearn_studio.packaging.synthesize_chapter", synthesize)
+    monkeypatch.setattr("learnontheroad_studio.packaging.load_voice", lambda *_args: FakeVoice())
+    monkeypatch.setattr("learnontheroad_studio.packaging.synthesize_chapter", synthesize)
     output = tmp_path / "course.clpkg"
     output.write_bytes(b"previous")
     with pytest.raises(RuntimeError if failure else InterruptedError, match="Audio failed" if failure else "cancelled"):

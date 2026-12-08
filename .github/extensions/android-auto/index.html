@@ -43,17 +43,17 @@
 <body>
 <main>
   <h1>Android Auto</h1>
-  <p class="muted">CarLearn · Desktop Head Unit connection</p>
+  <p class="muted">LearnOnTheRoad · Desktop Head Unit connection</p>
   <div class="status" aria-label="Connection status">
     <div class="row"><span>Simulator</span><strong class="value" id="simulator">Checking…</strong></div>
     <div class="row"><span>Desktop Head Unit</span><span class="value" id="installed">Checking…</span></div>
     <div class="row"><span>Android device</span><span class="value" id="device">Checking…</span></div>
-    <div class="row"><span>CarLearn app</span><span class="value" id="app">Checking…</span></div>
+    <div class="row"><span>LearnOnTheRoad app</span><span class="value" id="app">Checking…</span></div>
   </div>
   <div class="buttons">
     <button class="primary" id="start" type="button">Start simulator</button>
     <button id="stop" type="button">Stop simulator</button>
-    <button id="launch" type="button">Open CarLearn on phone</button>
+    <button id="launch" type="button">Open LearnOnTheRoad on phone</button>
     <button id="refresh" type="button">Refresh status</button>
   </div>
   <p id="message" role="status" aria-live="polite"></p>
@@ -162,7 +162,7 @@
     for (const id of ["start", "stop", "launch", "refresh"]) $(id).disabled = true;
     $("settings").disabled = true;
     $("debug").disabled = true;
-    $("message").textContent = action === "start" ? "Starting…" : action === "stop" ? "Stopping…" : action === "launch" ? "Opening CarLearn…" : "Checking…";
+    $("message").textContent = action === "start" ? "Starting…" : action === "stop" ? "Stopping…" : action === "launch" ? "Opening LearnOnTheRoad…" : "Checking…";
     try {
       if (action === "start") input = {
         display: $("display").value, dpi: Number($("dpi").value), input: $("input").value,

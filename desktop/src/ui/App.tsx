@@ -13,7 +13,7 @@ import {
     type Job,
     type Snapshot,
 } from "./bridge";
-import logo from "./assets/carlearn.svg";
+import logo from "./assets/learnontheroad.svg";
 import { ProductionCard } from "./ProductionCard";
 import { Player } from "./Player";
 import {
@@ -188,7 +188,7 @@ export function App() {
                 <div className="brand">
                     <img src={logo} alt={t("brand.logo")} />
                     <div>
-                        CarLearn<span>STUDIO</span>
+                        LearnOnTheRoad<span>STUDIO</span>
                     </div>
                 </div>
                 <p className="eyebrow workspace">{t("brand.workspace")}</p>
@@ -235,11 +235,13 @@ export function App() {
                         {t("side.tagline2")}
                     </p>
                 </div>
-                <div className="version">CarLearn Studio · Windows · v0.1</div>
+                <div className="version">
+                    LearnOnTheRoad Studio · Windows · v0.1
+                </div>
             </aside>
             <main>
                 <header>
-                    <span>PC → Android → Android Auto</span>
+                    <span>PC → Android</span>
                     <span className="pill">LOCAL FIRST</span>
                 </header>
                 <div className="page-title">
@@ -570,7 +572,7 @@ export function App() {
                                         >
                                             ▶
                                             <span>
-                                                CARLEARN /{" "}
+                                                LEARNONTHEROAD /{" "}
                                                 {job.language.toUpperCase()}
                                             </span>
                                         </div>
@@ -1212,7 +1214,7 @@ export function App() {
                 ) : null}
                 <footer>
                     {t("footer.text")}
-                    <span>harrybin / CarLearn</span>
+                    <span>harrybin / LearnOnTheRoad</span>
                 </footer>
             </main>
             {deleting ? (

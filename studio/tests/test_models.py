@@ -3,7 +3,7 @@ import copy
 import pytest
 from pydantic import ValidationError
 
-from carlearn_studio.models import ChapterDraft, VisualDraft
+from learnontheroad_studio.models import ChapterDraft, VisualDraft
 
 
 def draft_data() -> dict[str, object]:

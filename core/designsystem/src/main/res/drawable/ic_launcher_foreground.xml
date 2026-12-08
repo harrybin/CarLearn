@@ -1,28 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- CarLearn icon: steering wheel with an audio wave in the hub. Source of truth: tools/brand/icons.py (keep geometry in sync). -->
-<!-- Everything stays inside the 66dp safe zone (disc radius 32 around the centre). -->
+<!-- LearnOnTheRoad: open book and audio wave. Geometry matches tools/brand/icons.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M54,22a32,32 0 1,0 0,64a32,32 0 1,0 0,-64z">
+    <path android:pathData="M54,22a32,32 0,1 0,0 64a32,32 0,1 0,0 -64z">
         <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="22" android:startY="22" android:endX="86" android:endY="86"><item android:offset="0" android:color="#FF202129" /><item android:offset="1" android:color="#FF181A23" /></gradient></aapt:attr>
     </path>
     <group>
-        <clip-path android:pathData="M54,22a32,32 0 1,0 0,64a32,32 0 1,0 0,-64z" />
-        <path android:fillColor="#CC0C101B" android:pathData="M72.38,35.62L132.38,95.62L95.62,132.38L35.62,72.38z" />
+        <clip-path android:pathData="M54,22a32,32 0,1 0,0 64a32,32 0,1 0,0 -64z" />
+        <path android:fillColor="#CC0C101B" android:pathData="M72,48L116,92L90,118L36,70z" />
     </group>
-    <path android:fillType="evenOdd" android:pathData="M54,28.5a25.5,25.5 0 1,0 0,51a25.5,25.5 0 1,0 0,-51zM54,35.5a18.5,18.5 0 1,1 0,37a18.5,18.5 0 1,1 0,-37z">
+    <path android:pathData="M33,49Q44,45 54,51Q64,45 75,49V71Q64,67 54,73Q44,67 33,71z"
+        android:strokeColor="#FF858995" android:strokeWidth="1.2" android:strokeLineJoin="round">
         <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="32" android:startY="32" android:endX="76" android:endY="76"><item android:offset="0" android:color="#FF454655" /><item android:offset="1" android:color="#FF30313D" /></gradient></aapt:attr>
     </path>
-    <path android:pathData="M33,51h5v6h-5zM70,51h5v6h-5zM50.5,64h7v12h-7z">
-        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="32" android:startY="32" android:endX="76" android:endY="76"><item android:offset="0" android:color="#FF454655" /><item android:offset="1" android:color="#FF30313D" /></gradient></aapt:attr>
-    </path>
-    <path android:pathData="M48,43h12a11,11 0 0,1 0,22h-12a11,11 0 0,1 0,-22z">
-        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="32" android:startY="32" android:endX="76" android:endY="76"><item android:offset="0" android:color="#FF454655" /><item android:offset="1" android:color="#FF30313D" /></gradient></aapt:attr>
-    </path>
-    <path android:fillColor="#FF0C0E16" android:pathData="M48,46.5h12a7.5,7.5 0 0,1 0,15h-12a7.5,7.5 0 0,1 0,-15z" />
-    <path android:fillColor="#FF27BBED" android:pathData="M44.6,52.5a1.4,1.4 0 0,1 2.8,0v3a1.4,1.4 0 0,1 -2.8,0zM48.6,50a1.4,1.4 0 0,1 2.8,0v8a1.4,1.4 0 0,1 -2.8,0zM52.6,47.5a1.4,1.4 0 0,1 2.8,0v13a1.4,1.4 0 0,1 -2.8,0zM56.6,50a1.4,1.4 0 0,1 2.8,0v8a1.4,1.4 0 0,1 -2.8,0zM60.6,52.5a1.4,1.4 0 0,1 2.8,0v3a1.4,1.4 0 0,1 -2.8,0z" />
+    <path android:pathData="M54,52v19M38,56q6,-2 11,1M38,62q6,-2 11,1M59,57q5,-3 11,-1M59,63q5,-3 11,-1"
+        android:strokeColor="#FF0C0E16" android:strokeWidth="2" android:strokeLineCap="round" />
+    <path android:pathData="M42,39v3M48,35v10M54,31v16M60,35v10M66,39v3"
+        android:strokeColor="#FF27BBED" android:strokeWidth="3.2" android:strokeLineCap="round" />
 </vector>

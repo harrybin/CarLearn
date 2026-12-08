@@ -45,6 +45,6 @@ jobs:
           WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
       - uses: actions/upload-artifact@v7
         with:
-          name: CarLearn-Studio-windows-x64
-          path: desktop/dist/CarLearn-Studio-windows-x64.zip
+          name: learnontheroad_desktop-windows-x64
+          path: desktop/dist/LearnOnTheRoad-Studio-windows-x64.zip
           if-no-files-found: error

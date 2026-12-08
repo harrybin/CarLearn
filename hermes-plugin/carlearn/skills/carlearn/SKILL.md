@@ -1,13 +1,13 @@
 ---
 name: carlearn
-description: Create learning packages (audiobook + visuals) for the CarLearn app from Microsoft Learn pages, check their status and manage them.
+description: Create learning packages (audiobook + visuals) for the LearnOnTheRoad app from Microsoft Learn pages, check their status and manage them.
 ---
 
-# Create CarLearn learning packages
+# Create LearnOnTheRoad learning packages
 
 Use this skill when the user wants a learning page (mainly `learn.microsoft.com`) as an audiobook for
-CarLearn / Android Auto, e.g. "make a learning package from this", "send this to CarLearn",
-"Mach mir daraus ein Lernpaket" or "Schick das an CarLearn".
+LearnOnTheRoad / Android Auto, e.g. "make a learning package from this", "send this to LearnOnTheRoad",
+"Mach mir daraus ein Lernpaket" or "Schick das an LearnOnTheRoad".
 
 Always talk to the user in their language. Pass `ui_language` (`de` or `en`) to `carlearn_create_package` so that
 progress messages and errors arrive in that language.
@@ -27,7 +27,7 @@ progress messages and errors arrive in that language.
    Briefly tell the user that the build takes a few minutes and that progress appears as a message.
    Do NOT poll for the result in a loop.
 4. **Status** only on request with `carlearn_job_status(job_id)`; cancel with `cancel: true`.
-5. **Done:** the package appears in the CarLearn app under "Packages from Hermes" (cloud icon, top right).
+5. **Done:** the package appears in the LearnOnTheRoad app under "Packages from Hermes" (cloud icon, top right).
 
 ## Other tools
 

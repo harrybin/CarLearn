@@ -37,7 +37,7 @@ __pycache__/
 coverage.xml
 dist/
 node_modules/
-desktop/src/carlearn_desktop/web/
+desktop/src/learnontheroad_desktop/web/
 *.spec
 desktop/*.log
 

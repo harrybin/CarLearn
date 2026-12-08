@@ -1,7 +1,7 @@
 [project]
-name = "carlearn-studio"
+name = "learnontheroad-studio"
 version = "0.1.0"
-description = "CarLearn Studio – local content pipeline: Microsoft Learn URL → audiobook chapters (.clpkg) with synced visuals."
+description = "LearnOnTheRoad Studio – local content pipeline: Microsoft Learn URL → audiobook chapters (.clpkg) with synced visuals."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-carlearn-studio = "carlearn_studio.cli:main"
+learnontheroad-studio = "learnontheroad_studio.cli:main"
 
 [dependency-groups]
 dev = [
@@ -42,7 +42,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/carlearn_studio"]
+packages = ["src/learnontheroad_studio"]
 
 [tool.ruff]
 line-length = 120
@@ -62,4 +62,4 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --strict-markers --cov=carlearn_studio --cov-report=term-missing --cov-fail-under=80"
+addopts = "-q --strict-markers --cov=learnontheroad_studio --cov-report=term-missing --cov-fail-under=80"

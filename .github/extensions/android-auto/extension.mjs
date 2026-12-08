@@ -57,11 +57,11 @@ await joinSession({
     canvases: { definitions: [createCanvas({
         id: "android-auto",
         displayName: "Android Auto",
-        description: "Start and stop the Android Auto Desktop Head Unit for CarLearn, open the app on the phone and inspect the connection.",
+        description: "Start and stop the Android Auto Desktop Head Unit for LearnOnTheRoad, open the app on the phone and inspect the connection.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         actions: [
-            { name: "status", description: "Inspect the simulator, connected Android devices and whether CarLearn is installed.", handler: status },
-            { name: "launchApp", description: "Open CarLearn (harrybin.carlearn) on the connected phone.", handler: async () => {
+            { name: "status", description: "Inspect the simulator, connected Android devices and whether LearnOnTheRoad is installed.", handler: status },
+            { name: "launchApp", description: "Open LearnOnTheRoad (harrybin.carlearn) on the connected phone.", handler: async () => {
                 try { return await launchApp(); } catch (error) { throw new CanvasError("launch_failed", error.message); }
             } },
             { name: "start", description: "Start the Desktop Head Unit using the connected phone and optional display settings.", inputSchema: settingsSchema, handler: async (ctx) => {

@@ -1,15 +1,21 @@
 <p align="center">
-  <img src="docs/design/feature-graphic-1024x500.png" alt="CarLearn – Android app for certification learning on the phone and in Android Auto" width="720">
+  <img src="docs/design/feature-graphic-1024x500.png" alt="LearnOnTheRoad – Android app for certification learning on the phone, with optional Android Auto" width="720">
 </p>
 
-# CarLearn
+# LearnOnTheRoad
 
-**Study for certifications on your phone – and keep listening in the car.** CarLearn is an **Android app** that turns learning content (e.g. Microsoft Learn, certification AB-730) into audiobook chapters with **time-synced visuals**.
+**Study for certifications on your phone – and keep listening in the car.** LearnOnTheRoad is an **Android app** that turns learning content (e.g. Microsoft Learn, certification AB-730) into audiobook chapters with **time-synced visuals**. Android Auto is an optional extra, not a requirement.
 
 - 📱 **On the phone:** a full learning app – library, player with the diagrams fading in exactly when they are explained, full-screen visuals, subtitles, bookmarks and sleep timer. Learn on the couch, on the train or with headphones on a walk.
 - 🚗 **In the car:** the same courses and the same progress in **Android Auto**. You listen, and a large-type "driving visual" appears as the cover.
 
 Progress is shared: start a chapter on the phone and continue in the car (or the other way round). The app is available as an internal test on Google Play (`harrybin.carlearn`).
+
+Repository: [harrybin/LearnOnTheRoad](https://github.com/harrybin/LearnOnTheRoad).
+Formerly CarLearn; the Play applicationId, existing data and pairing protocols
+stay compatible. See [ADR 006](docs/adr/006-learnontheroad-rename.md) for the
+intentional legacy names and [store listing](docs/store-listing.md) for the
+prepared, not-yet-published de/en metadata.
 
 ## Screenshots
 
@@ -25,9 +31,9 @@ Progress is shared: start a chapter on the phone and continue in the car (or the
 | | |
 |---|---|
 | **Android app** | Phone + Android Auto. Kotlin, Jetpack Compose, Material 3, AndroidX Media3 (`MediaLibraryService`) |
-| **CarLearn Studio** | Python 3.12 (uv), runs locally on the PC: GitHub Copilot SDK, custom crawler, Pillow visuals, offline TTS (sherpa-onnx + Piper), MP3 with LAME |
-| **PC app** | [CarLearn Studio for Windows](docs/desktop.md): React + pywebview/WebView2, local pipeline, progress, drafts, vault sign-in, library and HTTPS pairing |
-| **Hermes plugin** | Agent integration on the Raspberry Pi; orchestration instead of compute-heavy audio course production |
+| **LearnOnTheRoad Studio** | Python 3.12 (uv), runs locally on the PC: GitHub Copilot SDK, custom crawler, Pillow visuals, offline TTS (sherpa-onnx + Piper), MP3 with LAME |
+| **PC app** | [LearnOnTheRoad Studio for Windows](docs/desktop.md): React + pywebview/WebView2, local pipeline, progress, drafts, vault sign-in, library and HTTPS pairing |
+| **Hermes plugin** | Optional agent integration on your own Hermes/Docker host; orchestration instead of compute-heavy audio course production |
 | **Interface** | Learning package `.clpkg`: ZIP with manifest, MP3s, PNGs, cues and signature ([format](docs/package-format.md)) |
 | **Server services** | none, except the AI model via GitHub Copilot ([ADR 002](docs/adr/002-local-python-studio.md)) |
 
@@ -35,7 +41,7 @@ Progress is shared: start a chapter on the phone and continue in the car (or the
 
 **On the phone**
 
-- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages; packages can also come directly from CarLearn Studio (QR pairing) or the Hermes plugin.
+- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages; packages can also come directly from LearnOnTheRoad Studio (QR pairing) or the Hermes plugin.
 - **Player:** speed 0.8–2×, ±15 s, sleep timer, bookmarks, "repeat passage". Visuals fade in in sync, the timeline shows a marker for each visual, and a tap opens the visual full screen. Subtitles show the current segment.
 - **Background playback:** media notification, lock screen and Bluetooth/headphone controls – like any audiobook app.
 
@@ -62,13 +68,13 @@ Prerequisites: JDK 21, Android SDK with platform 37, and for Studio additionally
 # Install on a device/emulator
 .\gradlew.bat :app:installDebug
 
-# CarLearn Studio (CLI)
-cd studio; uv sync; uv run carlearn-studio --help; uv run pytest
+# LearnOnTheRoad Studio (CLI)
+cd studio; uv sync; uv run learnontheroad-studio --help; uv run pytest
 ```
 
 For user-friendly course creation, use the [Windows PC app](docs/desktop.md).
-Android plays offline; Hermes automates agent tasks on the Pi. Long TTS jobs
-belong on the PC, not on the Raspberry Pi.
+Android plays offline; Hermes automates agent tasks on your own host. Long TTS jobs
+belong on a suitably powerful PC rather than a low-power host.
 
 ```powershell
 # From the repository root: Windows PC app
@@ -76,7 +82,7 @@ Set-Location desktop
 npm ci
 npm run build
 uv sync --locked
-uv run carlearn-desktop
+uv run learnontheroad-desktop
 ```
 
 > **Migration note (PC app ZIP up to v0.1.0-beta.2):** a ZIP downloaded with a browser
@@ -85,7 +91,7 @@ uv run carlearn-desktop
 > before extracting (Properties → **Unblock**) or afterwards:
 >
 > ```powershell
-> Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\CarLearn-Studio-PC-windows-x64" | Unblock-File
+> Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\learnontheroad_desktop-windows-x64" | Unblock-File
 > ```
 >
 > Details: [docs/desktop.md](docs/desktop.md).
@@ -99,11 +105,11 @@ app/                 Android app (phone UI + Android Auto declaration): navigati
 core/model           Package format v1: data model and strict ManifestParser
 core/data            Secure .clpkg import, course repository, listening progress
 core/playback        Media3 service, browse tree, cue engine, artwork provider
-core/studio          Pairing with CarLearn Studio (QR payload, pinning)
+core/studio          Pairing with LearnOnTheRoad Studio (QR payload, pinning)
 core/designsystem    Colors, typography (Atkinson Hyperlegible), components
 feature/library      Library
 feature/player       Player with visual sync
-studio/              CarLearn Studio (Python, uv)
+studio/              LearnOnTheRoad Studio (Python, uv)
 desktop/             Windows PC app (React, pywebview; uses studio/ as a library)
 tools/sample/        Generator for the sample package
 docs/                Plan, architecture, ADRs, design assets
@@ -118,12 +124,12 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## License notes
 
-The learning content from Microsoft Learn is licensed under CC BY 4.0. CarLearn packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The voice *Thorsten* (Piper, `de_DE-thorsten-high`) is licensed under CC0. The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
+The learning content from Microsoft Learn is licensed under CC BY 4.0. LearnOnTheRoad packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The voice *Thorsten* (Piper, `de_DE-thorsten-high`) is licensed under CC0. The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
 
 ## Kurzfassung (Deutsch)
 
-CarLearn ist eine **Android-App**, die Lerninhalte in Hörbuch-Kapitel mit synchronen Visuals verwandelt.
+LearnOnTheRoad ist eine **Android-App**, die Lerninhalte in Hörbuch-Kapitel mit synchronen Visuals verwandelt.
 Gelernt wird **auf dem Handy** – mit Bibliothek, Player, eingeblendeten Diagrammen und Untertiteln – und
 genauso **im Auto über Android Auto**; der Fortschritt ist derselbe.
-Kurse entstehen lokal mit CarLearn Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
+Kurse entstehen lokal mit LearnOnTheRoad Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
 Die App spielt offline ab; einziger Online-Dienst ist das KI-Modell über GitHub Copilot.

@@ -1,10 +1,35 @@
 import unittest
+import zipfile
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
+from PIL import Image
 
 import generate
+
+
+class CoverTests(unittest.TestCase):
+    def test_build_and_restyle_preserve_transparent_logo_exterior(self) -> None:
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(generate, "make_tts"),
+            patch.object(generate, "CHAPTERS", []),
+        ):
+            out = Path(directory) / "sample.clpkg"
+            generate.build(Path(directory), out)
+            for operation in ("build", "restyle"):
+                with self.subTest(operation=operation):
+                    if operation == "restyle":
+                        generate.restyle(out)
+                    with zipfile.ZipFile(out) as package:
+                        cover = Image.open(BytesIO(package.read("cover.png")))
+                        self.assertEqual(cover.mode, "RGBA")
+                        self.assertEqual(cover.getpixel((0, 0))[3], 0)
+                        self.assertEqual(cover.getpixel((256, 256))[3], 255)
 
 
 class PiperGenerationTests(unittest.TestCase):

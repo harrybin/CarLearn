@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from carlearn_studio import __version__
-from carlearn_studio.allowlist import is_allowed_url
-from carlearn_studio.cli import EXIT_USAGE, main
-from carlearn_studio.pipeline import BuildResult
+from learnontheroad_studio import __version__
+from learnontheroad_studio.allowlist import is_allowed_url
+from learnontheroad_studio.cli import EXIT_USAGE, main
+from learnontheroad_studio.pipeline import BuildResult
 
 AB730 = "https://learn.microsoft.com/de-de/credentials/certifications/ai-business-professional/"
 
@@ -55,7 +55,7 @@ def test_build_uses_detected_language(monkeypatch: pytest.MonkeyPatch, tmp_path:
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
-    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.cli.build_package", build)
     output = tmp_path / "test.clpkg"
     assert main(["build", AB730, "-o", str(output)]) == 0
     assert output.read_bytes() == b"package"
@@ -68,7 +68,7 @@ def test_cli_passes_selected_parallelism(monkeypatch: pytest.MonkeyPatch, tmp_pa
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
-    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.cli.build_package", build)
     assert main(["build", AB730, "--chapter-parallelism", "5", "-o", str(tmp_path / "test.clpkg")]) == 0
     with pytest.raises(SystemExit) as exc:
         main(["build", AB730, "--chapter-parallelism", "6"])
@@ -77,7 +77,7 @@ def test_cli_passes_selected_parallelism(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 def test_serve_uses_local_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     called: list[tuple[str, int]] = []
-    monkeypatch.setattr("carlearn_studio.cli.serve", lambda host, port: called.append((host, port)))
+    monkeypatch.setattr("learnontheroad_studio.cli.serve", lambda host, port: called.append((host, port)))
     assert main(["serve"]) == 0
     assert called == [("127.0.0.1", 8765)]
 
@@ -91,7 +91,7 @@ def test_selfcheck_fails_without_lexicon(monkeypatch: pytest.MonkeyPatch, capsys
     def missing(language: str = "de") -> dict[str, str]:
         raise FileNotFoundError(f"lexicon.{language}.yaml")
 
-    monkeypatch.setattr("carlearn_studio.media._lexicon", missing)
+    monkeypatch.setattr("learnontheroad_studio.media._lexicon", missing)
     assert main(["--lang", "en", "selfcheck"]) == 1
     assert "lexicon unavailable" in capsys.readouterr().err
     assert main(["--lang", "de", "selfcheck"]) == 1
@@ -128,7 +128,7 @@ def test_cli_messages_follow_lang_env_then_os_locale(
     else:
         monkeypatch.setenv("CARLEARN_STUDIO_UI_LANGUAGE", env)
     monkeypatch.delenv("LANG", raising=False)
-    monkeypatch.setattr("carlearn_studio.messages.locale.getlocale", lambda: (system, None))
+    monkeypatch.setattr("learnontheroad_studio.messages.locale.getlocale", lambda: (system, None))
     assert main([*argv, "build", "https://example.com/"]) == EXIT_USAGE
     assert expected in capsys.readouterr().err
 
@@ -153,7 +153,7 @@ def test_course_language_defaults_to_source_page(
         path.write_bytes(b"package")
         return BuildResult(path, "a" * 64, "Test", language, 1000, 1)
 
-    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.cli.build_package", build)
     args = ["build", url, "-o", str(tmp_path / "c.clpkg")] + (["--language", flag] if flag else [])
     assert main(args) == 0
     assert seen == [expected]
@@ -174,8 +174,8 @@ def test_build_and_retitle_pass_identity_overrides(
         seen.update(kwargs)
         return BuildResult(path, "b" * 64, title or "Alt", "de-DE", 1000, 1, exam_code=exam_code or None)
 
-    monkeypatch.setattr("carlearn_studio.cli.build_package", build)
-    monkeypatch.setattr("carlearn_studio.cli.retitle_package", retitle)
+    monkeypatch.setattr("learnontheroad_studio.cli.build_package", build)
+    monkeypatch.setattr("learnontheroad_studio.cli.retitle_package", retitle)
     output = tmp_path / "test.clpkg"
     assert main(["build", AB730, "-o", str(output), "--title", "Mein Kurs", "--exam-code", "AB-730"]) == 0
     assert (seen["title"], seen["exam_code"]) == ("Mein Kurs", "AB-730")

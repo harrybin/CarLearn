@@ -35,7 +35,7 @@ $signTool = Get-ChildItem -Path "$sdk\*\x64\signtool.exe" |
     Select-Object -First 1 -ExpandProperty FullName
 if (-not $signTool) { throw 'Windows SDK x64 signtool.exe is required for signing.' }
 
-$directory = Join-Path $env:RUNNER_TEMP ("carlearn-signing-" + [Guid]::NewGuid().ToString('N'))
+$directory = Join-Path $env:RUNNER_TEMP ("learnontheroad-signing-" + [Guid]::NewGuid().ToString('N'))
 $pfx = Join-Path $directory 'certificate.pfx'
 $newThumbprints = @()
 try {

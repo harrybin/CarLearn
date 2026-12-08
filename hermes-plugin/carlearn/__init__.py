@@ -1,7 +1,7 @@
-"""Hermes plugin ``carlearn``: turn Microsoft Learn pages into CarLearn audiobook packages.
+"""Hermes plugin ``carlearn``: turn Microsoft Learn pages into LearnOnTheRoad audiobook packages.
 
 Tools run inside the Hermes gateway; the dashboard routes in ``dashboard/plugin_api.py`` serve
-the finished packages to the CarLearn app. Both share state only through files under
+the finished packages to the LearnOnTheRoad app. Both share state only through files under
 ``<HERMES_HOME>/plugin-data/carlearn``.
 """
 
@@ -15,7 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .core import CarLearnService, ServiceError, Settings
+from .core import CarLearnService as CarLearnService
+from .core import LearnOnTheRoadService, ServiceError, Settings
 from .core.i18n import DEFAULT_UI_LANGUAGE, UI_LANGUAGES, resolve_ui_language, t
 from .core.jobs import JobRecord
 from .core.language import COURSE_LANGUAGES
@@ -24,6 +25,7 @@ from .core.settings import COPILOT_PROVIDERS
 
 logger = logging.getLogger("hermes_plugins.carlearn")
 
+# Durable Hermes identities preserve installed tools, settings, permissions and data.
 PLUGIN_ID = "carlearn"
 TOOLSET = "carlearn"
 AUX_TASK = "carlearn"
@@ -140,7 +142,7 @@ def make_llm_bridge(llm: Any, lang: str = DEFAULT_UI_LANGUAGE) -> Callable[[dict
             input=[{"type": "text", "text": str(request.get("input", ""))}],
             json_schema=request.get("json_schema"),
             json_mode=request.get("json_schema") is None,
-            purpose="Build a CarLearn learning package",
+            purpose="Build a LearnOnTheRoad learning package",
             task=AUX_TASK,
         )
         provider = str(getattr(result, "provider", "") or "").lower()
@@ -151,17 +153,17 @@ def make_llm_bridge(llm: Any, lang: str = DEFAULT_UI_LANGUAGE) -> Callable[[dict
     return bridge
 
 
-class CarLearnPlugin:
+class LearnOnTheRoadPlugin:
     def __init__(
         self,
         ctx: Any,
         *,
-        service_factory: Callable[[Settings], CarLearnService] | None = None,
+        service_factory: Callable[[Settings], LearnOnTheRoadService] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.ctx = ctx
         self._factory = service_factory or self._default_service
-        self._service: CarLearnService | None = None
+        self._service: LearnOnTheRoadService | None = None
         self._settings: Settings | None = None
         self._lock = threading.Lock()
         self._clock = clock
@@ -171,13 +173,13 @@ class CarLearnPlugin:
     def settings(self) -> Settings:
         return Settings.from_getter(lambda key, default: self.ctx.get_config(key, default))
 
-    def _default_service(self, settings: Settings) -> CarLearnService:
+    def _default_service(self, settings: Settings) -> LearnOnTheRoadService:
         llm = None
         if settings.model_backend == "hermes":
             llm = make_llm_bridge(self.ctx.llm, settings.ui_language)
-        return CarLearnService(data_dir(), settings, secret=get_secret, llm=llm)
+        return LearnOnTheRoadService(data_dir(), settings, secret=get_secret, llm=llm)
 
-    def service(self) -> CarLearnService:
+    def service(self) -> LearnOnTheRoadService:
         settings = self.settings()
         with self._lock:
             if self._service is None or settings != self._settings:
@@ -289,7 +291,7 @@ class CarLearnPlugin:
         try:
             return self.ctx.post_message(text)
         except Exception:
-            logger.debug("carlearn: post_message unavailable", exc_info=True)
+            logger.debug("LearnOnTheRoad: post_message unavailable", exc_info=True)
             return None
 
     @staticmethod
@@ -299,7 +301,7 @@ class CarLearnPlugin:
         try:
             handle.edit(text[:2000])
         except Exception:
-            logger.debug("carlearn: edit failed", exc_info=True)
+            logger.debug("LearnOnTheRoad: edit failed", exc_info=True)
 
     def _card(self, job: JobRecord, text: str, session_key: str | None) -> None:
         if not session_key or not hasattr(self.ctx, "post_card"):
@@ -307,7 +309,7 @@ class CarLearnPlugin:
         try:
             self.ctx.post_card({"id": f"carlearn-{job.id}", "text": text[:2000]}, session_key=session_key)
         except Exception:
-            logger.debug("carlearn: post_card failed", exc_info=True)
+            logger.debug("LearnOnTheRoad: post_card failed", exc_info=True)
 
     # --- slash command -----------------------------------------------------------------------------
 
@@ -323,13 +325,17 @@ class CarLearnPlugin:
             lines.append(t("command.fingerprint", lang, fingerprint=key["fingerprint"][:16]))
             return "\n".join(lines)
         except ServiceError as exc:
-            return f"CarLearn: {exc.render(lang)}"
+            return f"LearnOnTheRoad: {exc.render(lang)}"
         except Exception as exc:
             return t("command.error", lang, detail=type(exc).__name__)
 
 
+# Existing integrations may import the old class name.
+CarLearnPlugin = LearnOnTheRoadPlugin
+
+
 def register(ctx: Any) -> None:
-    plugin = CarLearnPlugin(ctx)
+    plugin = LearnOnTheRoadPlugin(ctx)
     lang = plugin._lang()
     schemas = tool_schemas(lang)
     handlers = {
@@ -349,9 +355,9 @@ def register(ctx: Any) -> None:
         try:
             ctx.register_auxiliary_task(
                 AUX_TASK,
-                display_name="CarLearn",
+                display_name="LearnOnTheRoad",
                 description=t("aux.description", lang),
                 defaults={"provider": "copilot"},
             )
         except ValueError:
-            logger.warning("carlearn: auxiliary task already registered")
+            logger.warning("LearnOnTheRoad: auxiliary task already registered")

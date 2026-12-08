@@ -1,4 +1,4 @@
-"""Publishes CarLearn to Google Play with the Play Developer API (androidpublisher v3).
+"""Publishes LearnOnTheRoad to Google Play with the Play Developer API (androidpublisher v3).
 
   upload:  uploads the AAB plus R8 mapping and releases it on a test track.
   promote: assigns an already uploaded versionCode to another track (production), so production gets the
@@ -27,7 +27,7 @@ def credentials_info(environ: Mapping[str, str] = os.environ) -> dict[str, Any]:
     raw = environ.get("PLAY_SERVICE_ACCOUNT_JSON", "").strip()
     if not raw:
         raise PublishError(
-            "PLAY_SERVICE_ACCOUNT_JSON is not set: link the play-publisher service account to CarLearn in the "
+            "PLAY_SERVICE_ACCOUNT_JSON is not set: link the play-publisher service account to LearnOnTheRoad in the "
             "Play Console and store its JSON key as a repository secret (docs/release.md)."
         )
     try:

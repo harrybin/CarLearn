@@ -1,11 +1,12 @@
+# Installed identity: keep config, permissions, storage and API routes compatible.
 name: carlearn
 version: 0.1.0
 manifest_version: 2
 api_version: 1
-description: "CarLearn – builds signed audiobook learning packages (.clpkg) from Microsoft Learn pages and serves them to the CarLearn app."
+description: "LearnOnTheRoad - builds signed audiobook learning packages (.clpkg) from Microsoft Learn pages and serves them to the LearnOnTheRoad app."
 author: harrybin
 license: MIT
-homepage: https://github.com/harrybin/CarLearn
+homepage: https://github.com/harrybin/LearnOnTheRoad
 tags: [learning, audiobook, android-auto, microsoft-learn]
 # The Studio pipeline runs in its own uv-managed Python 3.12 venv (sidecar); Hermes installs nothing.
 python_runtime: external
@@ -43,7 +44,7 @@ config_schema:
     type: str
     default: ""
     label: "Studio Python"
-    description: "Interpreter with carlearn_studio installed. Empty = ~/.local/share/uv/tools/carlearn-studio/bin/python."
+    description: "Interpreter with learnontheroad_studio installed. Empty = ~/.local/share/uv/tools/learnontheroad-studio/bin/python; existing carlearn-studio installations remain supported."
   working_directory:
     type: str
     default: ""

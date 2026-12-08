@@ -1,12 +1,12 @@
 # Android Auto
 
-CarLearn is an Android app that is used on the phone and, as a **media app**, in Android Auto. This page covers the car side; on the phone the full Compose UI (library, player with full diagrams) is available. Android Auto renders the in-car UI itself. For that, the app provides the browse tree, playback, metadata and artwork via the Media3 `MediaLibraryService` (`core:playback/CarLearnPlaybackService`). There are no custom screens in the car ([ADR 003](adr/003-visuals-in-car.md)).
+LearnOnTheRoad is a phone-first Android learning app with optional **Android Auto media** support. This page covers the car side; on the phone the full Compose UI (library, player with full diagrams) is available. Android Auto renders the in-car UI itself. For that, the app provides the browse tree, playback, metadata and artwork via the Media3 `MediaLibraryService` (`core:playback/LearnOnTheRoadPlaybackService`). There are no custom screens in the car ([ADR 003](adr/003-visuals-in-car.md)).
 
 ## Declaration (`app/src/main/AndroidManifest.xml`)
 
 - `com.google.android.gms.car.application` → `res/xml/automotive_app_desc.xml` (`<uses name="media"/>`)
 - `com.google.android.gms.car.notification.SmallIcon` → monochrome logo
-- Service `CarLearnPlaybackService` with the intent filters `androidx.media3.session.MediaLibraryService` and `android.media.browse.MediaBrowserService`, `foregroundServiceType="mediaPlayback"`
+- Service `LearnOnTheRoadPlaybackService` with the intent filters `androidx.media3.session.MediaLibraryService` and `android.media.browse.MediaBrowserService`, `foregroundServiceType="mediaPlayback"`
 - `MainActivity` with `android.media.action.MEDIA_PLAY_FROM_SEARCH` so that voice commands are found. The session resolves the search itself.
 - `ArtworkProvider` (`content://<applicationId>.artwork/…`): read-only, serves only images listed in manifests. Android Auto loads artwork by URI from another process.
 
@@ -25,7 +25,7 @@ CarLearn is an Android app that is used on the phone and, as a **media app**, in
 - **Driving visual as artwork.** When the active cue changes, the service sets the session artwork to `drivingImage`: 800×800, high contrast, ≤ ~6 words. Without an active cue, the course cover is shown.
 - **Subtitles.** Metadata shows only the chapter and course title, not the running text. Reading while driving should be avoided.
 - **Buttons.** "15 s back" (`SLOT_BACK`); in the overflow "Bookmark" and "Repeat key takeaway" (jumps to the start of the passage for the current visual) (custom commands `de.harrybin.carlearn.BOOKMARK` / `REPEAT_PASSAGE`). The sleep timer (`SLEEP_TIMER`, extra `minutes`) can be operated on the phone.
-- **Voice search** ("Hey Google, spiele Prompts in CarLearn") runs via `onSearch`/`onSetMediaItems` with `BrowseTree.search()`. It searches course and chapter titles; "Kapitel 3" is recognized as a chapter number. An empty search resumes "Continue listening".
+- **Voice search** ("Hey Google, spiele Prompts in LearnOnTheRoad") runs via `onSearch`/`onSetMediaItems` with `BrowseTree.search()`. It searches course and chapter titles; "Kapitel 3" is recognized as a chapter number. An empty search resumes "Continue listening".
 - **Resumption.** `onPlaybackResumption` resumes at the saved position.
 
 ## Testing with the Desktop Head Unit (DHU)
@@ -36,7 +36,7 @@ The DHU check is part of the Definition of Done.
 
 ### Canvas extension "Android Auto"
 
-`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). Specific to CarLearn, it shows whether `harrybin.carlearn` is installed and opens the app on the phone via `am start` (`de.harrybin.carlearn.MainActivity`). Package, activity and service names are in `settings.mjs` (`app`).
+`.github/extensions/android-auto/` contains a canvas extension for the GitHub Copilot app (taken from alfather, harrybin/alfatherapp#17). It starts and stops the DHU with selectable resolution, DPI and input (touch, rotary controller or both). It sets up `adb forward tcp:5277` and sends debug commands (home, back, day/night, driving restrictions, audio/video focus, microphone). The installed package stays `harrybin.carlearn`; the renamed activity is `de.harrybin.learnontheroad.MainActivity`. Package, activity and service names are in `settings.mjs` (`app`). That runtime configuration needs a separate guided extension update; it is not changed by the documentation rename.
 
 ```powershell
 cd .github\extensions\android-auto
@@ -63,13 +63,13 @@ Prerequisites: `adb` on the `PATH`, the DHU in the SDK and exactly one authorize
 
 Status: DHU run on 06.12.2026, [x] = checked in the DHU.
 
-- [x] CarLearn appears in the DHU launcher with logo and name.
+- [x] App appears in the DHU launcher with logo and name (verified before rename; recheck renamed build).
 - [x] Browse: root → Continue listening / Courses → Chapters; at most 4 levels, short titles.
 - [x] A chapter starts without phone interaction; play/pause works, and playback continues automatically at the end of a chapter. (±15 s and seek not yet checked manually.)
 - [x] The artwork changes in line with the cues (chapter 1: "Prompt, Modell, Antwort" → "Stark, aber immer prüfen") and is easy to read. (Night mode still open.)
 - [x] No scrolling text and no long texts on the car display.
 - [ ] The custom actions Bookmark and "Repeat key takeaway" work (bookmark appears on the phone). Both buttons are shown; their effect has not been checked yet.
-- [ ] Voice search: "Spiele Kapitel 3 in CarLearn" and "Spiele Prompts in CarLearn". The DHU cannot simulate real voice input; the logic is covered by unit tests.
+- [ ] Voice search: "Spiele Kapitel 3 in LearnOnTheRoad" and "Spiele Prompts in LearnOnTheRoad". The DHU cannot simulate real voice input; the logic is covered by unit tests.
 - [x] After an app restart, "Continue listening" resumes at the last position; the list updates when the chapter changes.
 - [ ] Audio focus: navigation prompts duck playback, a call pauses it.
 - [ ] On an error (package missing), an understandable error message appears instead of a crash.
@@ -82,7 +82,7 @@ Pixel with the imported AB-730 course `learn-9c30bdc91d3c53d1ceb34812` (55 chapt
 - [x] Chapters start, "Next" jumps across chapter boundaries (chapter 1 → 19).
 - [x] The cue artworks change in the blue/anthracite design: background #06080E, blue bar #27BBED, white text, at most about 6 words. Chapter 19 shows "Geschäftskonto zuerst", "Kontext beachten" and "Sicher starten" in sequence.
 - [x] "Continue listening" updates on chapter change and resumes at the saved position.
-- **Bug, fixed in `9aac0a5`:** When resuming via "Continue listening" in the middle of a cue, the artwork stayed empty. `CarLearnPlaybackService` remembered the last cue key. The newly set MediaItem of the same chapter has no artwork, but the key was unchanged. The service now compares the desired artwork directly with the current MediaItem. Re-checked on the device (see below).
+- **Bug, fixed in `9aac0a5`:** When resuming via "Continue listening" in the middle of a cue, the artwork stayed empty. The playback service remembered the last cue key. The newly set MediaItem of the same chapter has no artwork, but the key was unchanged. The service now compares the desired artwork directly with the current MediaItem. Re-checked on the device (see below).
 - **Finding, fixed:** Before the first cue, the artwork stayed empty because the course has no `cover`. Studio now generates `visuals/cover.png`. For packages without a cover, the app shows the driving visual of the earliest cue in the chapter or the first course visual (see `docs/package-format.md`).
 - **Finding, fixed:** In the installed Studio build, the rail icon and accent still showed the old logo and mint. The rebranding (`e687147`) is included in the Studio branch via merge `223ee0b`.
 

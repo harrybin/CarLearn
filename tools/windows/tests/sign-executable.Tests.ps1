@@ -16,7 +16,7 @@ try {
             $env:RUNNER_TEMP = $TestDrive
             $script:exe = Join-Path $TestDrive 'test.exe'
             Set-Content -LiteralPath $script:exe -Value 'not a real executable'
-            $global:CarLearnSigningTest = @{
+            $global:LearnOnTheRoadSigningTest = @{
                 Imported = $false
                 SignExitCode = 0
                 VerifyExitCode = 0
@@ -26,11 +26,11 @@ try {
                 Calls = @()
             }
             function global:Invoke-SigningTestTool {
-                $global:CarLearnSigningTest.Calls += ,@($args)
+                $global:LearnOnTheRoadSigningTest.Calls += ,@($args)
                 $global:LASTEXITCODE = if ($args[0] -eq 'sign') {
-                    $global:CarLearnSigningTest.SignExitCode
+                    $global:LearnOnTheRoadSigningTest.SignExitCode
                 } else {
-                    $global:CarLearnSigningTest.VerifyExitCode
+                    $global:LearnOnTheRoadSigningTest.VerifyExitCode
                 }
             }
             Mock Get-ChildItem {
@@ -44,27 +44,27 @@ try {
                     EndEntityCertificates = @([pscustomobject]@{
                         Thumbprint = 'ABC123'
                         EnhancedKeyUsageList = @([pscustomobject]@{
-                            ObjectId = $global:CarLearnSigningTest.Eku
+                            ObjectId = $global:LearnOnTheRoadSigningTest.Eku
                         })
                     })
                     OtherCertificates = @()
                 }
             }
-            Mock Import-PfxCertificate { $global:CarLearnSigningTest.Imported = $true }
-            Mock Test-Path { $global:CarLearnSigningTest.Imported } -ParameterFilter { $LiteralPath -like 'Cert:\*' }
-            Mock Remove-Item { $global:CarLearnSigningTest.Imported = $false } -ParameterFilter { $LiteralPath -like 'Cert:\*' }
+            Mock Import-PfxCertificate { $global:LearnOnTheRoadSigningTest.Imported = $true }
+            Mock Test-Path { $global:LearnOnTheRoadSigningTest.Imported } -ParameterFilter { $LiteralPath -like 'Cert:\*' }
+            Mock Remove-Item { $global:LearnOnTheRoadSigningTest.Imported = $false } -ParameterFilter { $LiteralPath -like 'Cert:\*' }
             Mock Get-AuthenticodeSignature {
                 [pscustomobject]@{
                     Status = 'Valid'
-                    SignerCertificate = [pscustomobject]@{ Thumbprint = $global:CarLearnSigningTest.Signer }
-                    TimeStamperCertificate = $global:CarLearnSigningTest.TimestampCertificate
+                    SignerCertificate = [pscustomobject]@{ Thumbprint = $global:LearnOnTheRoadSigningTest.Signer }
+                    TimeStamperCertificate = $global:LearnOnTheRoadSigningTest.TimestampCertificate
                 }
             }
         }
 
         AfterEach {
-            $global:CarLearnSigningTest.Imported | Should Be $false
-            @(Get-ChildItem -LiteralPath $TestDrive -Filter 'carlearn-signing-*').Count | Should Be 0
+            $global:LearnOnTheRoadSigningTest.Imported | Should Be $false
+            @(Get-ChildItem -LiteralPath $TestDrive -Filter 'learnontheroad-signing-*').Count | Should Be 0
             Remove-Item Function:\Invoke-SigningTestTool -ErrorAction SilentlyContinue
         }
 
@@ -116,7 +116,7 @@ try {
         }
 
         It 'rejects certificates without the Code Signing EKU' {
-            $global:CarLearnSigningTest.Eku = '1.3.6.1.5.5.7.3.1'
+            $global:LearnOnTheRoadSigningTest.Eku = '1.3.6.1.5.5.7.3.1'
             { & $signingScript -Path $script:exe } | Should Throw 'Code Signing EKU'
         }
 
@@ -128,7 +128,7 @@ try {
         }
 
         It 'cleans imported keys even after a partially failed import' {
-            Mock Import-PfxCertificate { $global:CarLearnSigningTest.Imported = $true; throw 'Import failed' }
+            Mock Import-PfxCertificate { $global:LearnOnTheRoadSigningTest.Imported = $true; throw 'Import failed' }
             { & $signingScript -Path $script:exe } | Should Throw 'Import failed'
             Assert-MockCalled Remove-Item -Times 1 -Exactly -Scope It -ParameterFilter {
                 $LiteralPath -eq 'Cert:\CurrentUser\My\ABC123' -and $DeleteKey
@@ -136,32 +136,32 @@ try {
         }
 
         It 'does not fall back to unsigned output after a signing failure' {
-            $global:CarLearnSigningTest.SignExitCode = 1
+            $global:LearnOnTheRoadSigningTest.SignExitCode = 1
             { & $signingScript -Path $script:exe } | Should Throw 'Authenticode signing failed'
-            $global:CarLearnSigningTest.Calls.Count | Should Be 1
+            $global:LearnOnTheRoadSigningTest.Calls.Count | Should Be 1
         }
 
         It 'rejects failed Authenticode verification' {
-            $global:CarLearnSigningTest.VerifyExitCode = 1
+            $global:LearnOnTheRoadSigningTest.VerifyExitCode = 1
             { & $signingScript -Path $script:exe } | Should Throw 'Authenticode verification failed'
         }
 
         It 'rejects a different signer' {
-            $global:CarLearnSigningTest.Signer = 'OTHER'
+            $global:LearnOnTheRoadSigningTest.Signer = 'OTHER'
             { & $signingScript -Path $script:exe } | Should Throw 'configured certificate'
         }
 
         It 'requires a timestamp even if signtool only warns' {
-            $global:CarLearnSigningTest.TimestampCertificate = $null
+            $global:LearnOnTheRoadSigningTest.TimestampCertificate = $null
             { & $signingScript -Path $script:exe } | Should Throw 'timestamp'
         }
 
         It 'signs and verifies using SHA256 without passing the password to signtool' {
             & $signingScript -Path $script:exe
-            $global:CarLearnSigningTest.Calls.Count | Should Be 2
-            ($global:CarLearnSigningTest.Calls[0] -join ' ') | Should Match '/fd SHA256 /tr http://timestamp.digicert.com /td SHA256'
-            ($global:CarLearnSigningTest.Calls[0] -join ' ') | Should Not Match 'test-password'
-            ($global:CarLearnSigningTest.Calls[1] -join ' ') | Should Match 'verify /pa /all /tw'
+            $global:LearnOnTheRoadSigningTest.Calls.Count | Should Be 2
+            ($global:LearnOnTheRoadSigningTest.Calls[0] -join ' ') | Should Match '/fd SHA256 /tr http://timestamp.digicert.com /td SHA256'
+            ($global:LearnOnTheRoadSigningTest.Calls[0] -join ' ') | Should Not Match 'test-password'
+            ($global:LearnOnTheRoadSigningTest.Calls[1] -join ' ') | Should Match 'verify /pa /all /tw'
             Assert-MockCalled Remove-Item -Times 1 -Exactly -Scope It -ParameterFilter {
                 $LiteralPath -eq 'Cert:\CurrentUser\My\ABC123' -and $DeleteKey
             }
@@ -170,5 +170,5 @@ try {
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
     Remove-Item Function:\Invoke-SigningTestTool -ErrorAction SilentlyContinue
-    Remove-Variable CarLearnSigningTest -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable LearnOnTheRoadSigningTest -Scope Global -ErrorAction SilentlyContinue
 }

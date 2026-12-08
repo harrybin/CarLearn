@@ -1,6 +1,6 @@
 # Package format `.clpkg` (version 1)
 
-A learning package is a ZIP archive. It is the **only interface** between CarLearn Studio and the app. The app treats every package as **untrusted**, because the content comes from crawled web pages and an AI model.
+A learning package is a ZIP archive. It is the **only interface** between LearnOnTheRoad Studio and the app. The app treats every package as **untrusted**, because the content comes from crawled web pages and an AI model. The rename does not change `.clpkg`, MIME types, schema versions or signatures ([ADR 006](adr/006-learnontheroad-rename.md)).
 
 ```
 course.clpkg
@@ -40,7 +40,7 @@ course.clpkg
 
 `kind` has one of the values `diagram`, `termCard`, `comparison`, `image` or `takeaway`.
 
-`cover` is optional. Studio packages contain `visuals/cover.png` (512×512, driving style: "CarLearn" plus at most 6 words of the course title). If `cover` is missing, as in older packages, the app shows the driving visual of the chapter's earliest cue before the first cue, or failing that the first visual of the course (`Course.coverArtwork`). This keeps the format v1-compatible.
+`cover` is optional. Studio packages contain `visuals/cover.png` (512×512, driving style: "LearnOnTheRoad" plus at most 6 words of the course title). If `cover` is missing, as in older packages, the app shows the driving visual of the chapter's earliest cue before the first cue, or failing that the first visual of the course (`Course.coverArtwork`). This keeps the format v1-compatible.
 
 ### Official title and exam code (optional, additive)
 
@@ -52,7 +52,7 @@ course.clpkg
 - `officialTitle` is optional (max. 200 characters, no markup) and records the title published by Microsoft Learn (`<meta name="short_title">`, otherwise `h1`).
 - `title` remains the user-editable display title without the code.
 - Apps show `examCode · title` (e.g. "GH-200 · GitHub Actions"), and only `title` without a code. Older packages without both fields remain valid.
-- Renaming (`carlearn-studio retitle`) rewrites the manifest and the cover and re-signs; the course `id` stays the same, so re-importing replaces the course and keeps the progress.
+- Renaming (`learnontheroad-studio retitle`) rewrites the manifest and the cover and re-signs; the course `id` stays the same, so re-importing replaces the course and keeps the progress.
 
 ### Original URL and authoring notes (optional, additive)
 

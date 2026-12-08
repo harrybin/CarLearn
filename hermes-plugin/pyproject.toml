@@ -1,7 +1,7 @@
 [project]
-name = "carlearn-hermes-plugin"
+name = "learnontheroad-hermes-plugin"
 version = "0.1.0"
-description = "Hermes-Agent plugin that builds CarLearn learning packages and serves them to the CarLearn app."
+description = "Hermes-Agent plugin that builds LearnOnTheRoad learning packages and serves them to the LearnOnTheRoad app."
 readme = "README.md"
 requires-python = ">=3.12"
 # Runtime deps come from the Hermes venv (cryptography, fastapi, pydantic); nothing is installed into Hermes.

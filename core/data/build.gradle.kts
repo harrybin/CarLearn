@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "de.harrybin.carlearn.core.data"
+    namespace = "de.harrybin.learnontheroad.core.data"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

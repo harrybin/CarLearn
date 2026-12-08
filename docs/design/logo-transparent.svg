@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 80 80" width="512" height="512" role="img" aria-label="LearnOnTheRoad transparent"><defs>
+<linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#1a1b24"/><stop offset="1" stop-color="#06080e"/></linearGradient>
+<linearGradient id="disc" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#202129"/><stop offset="1" stop-color="#181a23"/></linearGradient>
+<linearGradient id="slate" gradientUnits="userSpaceOnUse" x1="32" x2="76" y1="32" y2="76"><stop stop-color="#454655"/><stop offset="1" stop-color="#30313d"/></linearGradient>
+<clipPath id="clip"><circle cx="54" cy="54" r="32"/></clipPath>
+</defs><circle cx="54" cy="54" r="32" fill="url(#disc)"/><path clip-path="url(#clip)" d="M72 48 116 92 90 118 36 70Z" fill="#0c101b" opacity=".8"/><path d="M33 49Q44 45 54 51Q64 45 75 49V71Q64 67 54 73Q44 67 33 71Z" fill="url(#slate)" stroke="#858995" stroke-width="1.2" stroke-linejoin="round"/><path d="M54 52v19M38 56q6-2 11 1M38 62q6-2 11 1M59 57q5-3 11-1M59 63q5-3 11-1" fill="none" stroke="#0c0e16" stroke-width="2" stroke-linecap="round"/><path d="M42 39v3M48 35v10M54 31v16M60 35v10M66 39v3" stroke="#27bbed" stroke-width="3.2" stroke-linecap="round"/></svg>

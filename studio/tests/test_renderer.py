@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from carlearn_studio import renderer
-from carlearn_studio.models import VisualDraft
-from carlearn_studio.renderer import driving_text, render_cover, render_drive, render_phone
+from learnontheroad_studio import renderer
+from learnontheroad_studio.models import VisualDraft
+from learnontheroad_studio.renderer import driving_text, render_cover, render_drive, render_phone
 
 
 @pytest.mark.parametrize(
