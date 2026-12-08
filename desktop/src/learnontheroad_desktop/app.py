@@ -12,6 +12,8 @@ from pathlib import Path
 from learnontheroad_desktop import splash
 
 _NATIVE_SUFFIXES = {".dll", ".pyd", ".exe"}
+# Seconds the hidden main window may take to report its UI as loaded before startup fails.
+STARTUP_TIMEOUT = 60
 
 
 def unblock_bundle(root: Path) -> int:
@@ -180,10 +182,10 @@ def _main() -> None:
         if window is None:
             raise RuntimeError(tr("app.windowFailed"))
         controller.request_exit = window.destroy
-        # Stay hidden behind the splash until the UI has loaded; never stay invisible if that event is lost.
-        reveal = splash.reveal_once(window.show)
-        window.events.loaded += reveal
-        fallback = threading.Timer(60, reveal)
+        # Stay hidden behind the splash until the UI has loaded; an unready window is never shown.
+        gate = splash.StartupGate(window.show, window.destroy)
+        window.events.loaded += gate.ready
+        fallback = threading.Timer(STARTUP_TIMEOUT, gate.timeout)
         fallback.daemon = True
         fallback.start()
 
@@ -205,6 +207,8 @@ def _main() -> None:
         window.events.closing += closing
         window.events.closed += controller.close
         webview.start(gui="edgechromium", debug=False, private_mode=True)
+        if gate.timed_out:
+            raise RuntimeError(tr("app.startTimeout", seconds=STARTUP_TIMEOUT))
     except Exception as error:
         from learnontheroad_desktop.worker import safe_message
 

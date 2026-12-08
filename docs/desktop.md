@@ -72,8 +72,9 @@ do not copy DLLs from another machine or add a system-Python dependency.
 
 Starting Studio shows a splash screen (logo, status in the app language) about
 one second after launch, before Python has loaded. The main window stays hidden
-until its interface has loaded, then replaces the splash; if loading never
-reports back, the window is shown after 60 seconds anyway. A startup error
+until its interface has loaded, then replaces the splash. If loading does not
+report back within 60 seconds, the unready window is never shown: the splash
+closes and a startup error asks to start Studio again. A startup error
 closes the splash before the error message appears. Command-line modes and the
 background worker processes show no splash. Startup also defers loading the
 GitHub Copilot SDK and the phone pairing server until they are needed.

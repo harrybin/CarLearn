@@ -60,22 +60,36 @@ def test_children_suppress_the_splash_but_relaunches_show_it(monkeypatch: pytest
     assert splash.SUPPRESS not in splash.launch_environment()
 
 
-def test_reveal_shows_window_and_closes_splash_once(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ready_shows_window_and_closes_splash_once(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeSplash()
     monkeypatch.setitem(sys.modules, "pyi_splash", fake)
     shown: list[int] = []
-    reveal = splash.reveal_once(lambda: shown.append(1))
-    threads = [threading.Thread(target=reveal) for _ in range(8)]
+    gate = splash.StartupGate(lambda: shown.append(1), lambda: pytest.fail("must not abandon a ready window"))
+    threads = [threading.Thread(target=gate.ready) for _ in range(8)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    reveal()
+    gate.ready()
+    gate.timeout()
     assert shown == [1]
+    assert fake.closed == 1
+    assert not gate.timed_out
+
+
+def test_timeout_never_shows_unready_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeSplash()
+    monkeypatch.setitem(sys.modules, "pyi_splash", fake)
+    abandoned: list[int] = []
+    gate = splash.StartupGate(lambda: pytest.fail("unready window must stay hidden"), lambda: abandoned.append(1))
+    gate.timeout()
+    gate.ready()  # a late "loaded" event after the timeout is ignored
+    assert gate.timed_out
+    assert abandoned == [1]
     assert fake.closed == 1
 
 
-def test_reveal_closes_splash_even_if_showing_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ready_closes_splash_even_if_showing_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeSplash()
     monkeypatch.setitem(sys.modules, "pyi_splash", fake)
 
@@ -83,7 +97,7 @@ def test_reveal_closes_splash_even_if_showing_fails(monkeypatch: pytest.MonkeyPa
         raise RuntimeError("window gone")
 
     with pytest.raises(RuntimeError):
-        splash.reveal_once(broken)()
+        splash.StartupGate(broken, lambda: None).ready()
     assert fake.closed == 1
 
 
@@ -113,3 +127,54 @@ def test_startup_error_closes_splash_before_reporting(
         app.main()
     assert fake.closed == 1
     assert "WebView2 missing" in capsys.readouterr().err
+
+
+class _Event(list):  # type: ignore[type-arg]
+    def __iadd__(self, handler: object) -> "_Event":
+        self.append(handler)
+        return self
+
+
+class _NeverLoadedWindow:
+    def __init__(self) -> None:
+        self.events = types.SimpleNamespace(loaded=_Event(), closing=_Event(), closed=_Event())
+        self.shown = False
+        self.gone = threading.Event()
+
+    def show(self) -> None:
+        self.shown = True
+
+    def destroy(self) -> None:
+        self.gone.set()
+
+
+def test_ui_load_timeout_fails_startup_without_showing_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from learnontheroad_desktop import i18n, runtime
+
+    fake = FakeSplash()
+    monkeypatch.setitem(sys.modules, "pyi_splash", fake)
+    window = _NeverLoadedWindow()
+
+    def start(**_: object) -> None:
+        assert window.gone.wait(10), "timeout must close the hidden window"
+
+    monkeypatch.setitem(
+        sys.modules,
+        "webview",
+        types.SimpleNamespace(create_window=lambda *_a, **_k: window, start=start),
+    )
+    monkeypatch.setattr(runtime, "configure_windows_runtime", lambda: None)
+    monkeypatch.setattr(app, "STARTUP_TIMEOUT", 0.05)
+    monkeypatch.setenv("CARLEARN_DESKTOP_HOME", str(tmp_path))
+    (tmp_path / "settings.json").write_text('{"language": "en"}', encoding="utf-8")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    monkeypatch.setattr(app, "files", lambda _package: tmp_path)
+    monkeypatch.setattr(sys, "argv", ["studio"])
+    try:
+        with pytest.raises(RuntimeError, match="did not load"):
+            app._main()
+    finally:
+        i18n.set_language("de")
+    assert not window.shown
+    assert fake.closed >= 1

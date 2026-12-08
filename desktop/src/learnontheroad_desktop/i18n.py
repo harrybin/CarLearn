@@ -109,6 +109,9 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2-Fenster konnte nicht erstellt werden",
         "app.running": "LearnOnTheRoad Studio läuft bereits.",
         "app.startError": "LearnOnTheRoad Studio – Startfehler",
+        "app.startTimeout": (
+            "Die Oberfläche wurde nicht innerhalb von {seconds} Sekunden geladen. Bitte Studio erneut starten."
+        ),
         "splash.runtime": "Laufzeitumgebung wird vorbereitet …",
         "splash.ui": "Oberfläche wird geladen …",
         "runtime.assembly": (
@@ -255,6 +258,7 @@ CATALOG: dict[str, dict[str, str]] = {
         "app.windowFailed": "WebView2 window could not be created",
         "app.running": "LearnOnTheRoad Studio is already running.",
         "app.startError": "LearnOnTheRoad Studio – startup error",
+        "app.startTimeout": "The user interface did not load within {seconds} seconds. Please start Studio again.",
         "splash.runtime": "Preparing runtime …",
         "splash.ui": "Loading user interface …",
         "runtime.assembly": (
