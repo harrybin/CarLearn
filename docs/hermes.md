@@ -80,6 +80,38 @@ Placeholders: `hermes` = name of the container (`docker ps`), `~/LearnOnTheRoad`
 - About 1.5 GB free on the volume (Python 3.12, Studio dependencies, Copilot runtime, Piper voices, packages).
 - A GitHub account with a Copilot license.
 
+### Install from a GitHub release
+
+Every `release-all` release (see [release.md](release.md#all-products--google-play-testing--gated-production)) attaches
+the plugin archive `learnontheroad-hermes-plugin-<version>.tar.gz` (plus the identical unversioned
+`learnontheroad-hermes-plugin.tar.gz`), the Studio wheel `learnontheroad_studio-<studio version>-py3-none-any.whl`,
+`learnontheroad_studio-constraints.txt` (versions locked by `studio/uv.lock`), the installer
+`learnontheroad-hermes-install.sh` and `SHA256SUMS.txt`. Stable URLs:
+
+```text
+https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/learnontheroad-hermes-install.sh
+https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/learnontheroad-hermes-plugin.tar.gz
+https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/SHA256SUMS.txt
+```
+
+One line on the Docker host replaces steps 2 and 3 (prerequisites from step 1 apply; continue with step 4). It
+verifies the installer against `SHA256SUMS.txt`; the installer resolves `latest` to one tag and verifies the plugin
+archive, wheel and constraints against the same file before installing anything:
+
+```bash
+docker exec -u hermes hermes sh -c 'set -e; cd "$(mktemp -d)"; u=https://github.com/harrybin/LearnOnTheRoad/releases/latest/download; curl -fsSL --proto =https -O "$u/SHA256SUMS.txt" -O "$u/learnontheroad-hermes-install.sh"; grep "  learnontheroad-hermes-install.sh$" SHA256SUMS.txt | sha256sum -c -; sh learnontheroad-hermes-install.sh --from-release latest'
+```
+
+To pin a version, replace `latest/download` with `download/vX.Y.Z` and `--from-release latest` with
+`--from-release vX.Y.Z`; each release's notes contain that pinned command. The checksums come from the same GitHub
+release over HTTPS: they detect corrupted or mixed-up downloads, not a compromised release. Plugin ID, data and
+configuration stay `carlearn`, so updating with a newer release keeps token, signing key and packages.
+
+Native Hermes install: `hermes plugins install` only clones Git sources (`owner/repo/subdirectory`, optional
+`--ref <40-char commit SHA>`); it does not install release archives and does not set up the Studio sidecar that the
+plugin needs (`python_runtime: external`). `hermes plugins install harrybin/LearnOnTheRoad/hermes-plugin/carlearn`
+would therefore deliver only the plugin code; use the installer above instead.
+
 ### 2. Copy the sources into the container
 
 ```bash
@@ -103,7 +135,7 @@ The script is idempotent and writes only to the volume (survives image updates):
 
 - installs `uv` (pinned, SHA-256-verified) to `/opt/data/.local/bin`,
 - installs `learnontheroad_studio` as a uv tool with its own Python 3.12 and the versions from `studio/uv.lock`
-  (including **sherpa-onnx 1.12.40** – 2.x removes the Piper frontend; otherwise the script aborts),
+  (including the pinned **sherpa-onnx** release used by the Piper frontend; without a pin the script aborts),
 - pre-downloads the GitHub Copilot runtime for the Copilot SDK,
 - copies the plugin to `/opt/data/plugins/carlearn` and enables it (`hermes plugins enable carlearn`).
 
@@ -183,7 +215,7 @@ docker restart hermes          # or docker compose up -d
 ```bash
 docker exec -u hermes hermes hermes plugins list | grep carlearn          # enabled
 docker exec -u hermes hermes /opt/data/.local/share/uv/tools/learnontheroad-studio/bin/python \
-  -c "import learnontheroad_studio.pipeline, sherpa_onnx; print('studio ok', sherpa_onnx.__version__)"   # 1.12.40
+  -c "import learnontheroad_studio.pipeline, sherpa_onnx; print('studio ok', sherpa_onnx.__version__)"   # version pinned in studio/uv.lock
 python3 ~/LearnOnTheRoad/hermes-plugin/scripts/verify_hermes.py https://<host>.<tailnet>.ts.net "$HERMES_USER" "$HERMES_PASSWORD"
 ```
 
@@ -202,7 +234,7 @@ After that, the package appears in the app under **Packages from Hermes**.
 
 ### Updating
 
-Repeat steps 2, 3 and 8. Token, signing key and packages are preserved on the volume.
+Repeat steps 2, 3 and 8 (or the one-line release install and step 8). Token, signing key and packages are preserved on the volume.
 
 ### Uninstalling
 
@@ -353,7 +385,9 @@ from the cookie `hermes_session_rt`. On `401`, the app renews the token; otherwi
 | "Working directory … contains foreign content (…)" ("Arbeitsverzeichnis … enthält fremde Inhalte (…)") | The share root is mounted instead of the dedicated LearnOnTheRoad subfolder, or other files are there. Correct the mount to the subfolder and create the marker file there; remove the `.carlearn-workdir` mistakenly created in the root and empty project folders by hand. |
 | "Working directory … is not writable" ("Arbeitsverzeichnis … ist nicht beschreibbar") | Permissions: UID/GID 10000 needs write access (NFS squash, CIFS `uid=10000,gid=10000`), share not `ro`. |
 | "… is a directory instead of a reference" ("… ist ein Verzeichnis statt eines Verweises") | `/opt/data/plugin-data/carlearn/studio-home/` contains a real `voices/` or `drafts/`. Move or delete it by hand; the plugin deletes nothing. |
-| Script: "sherpa-onnx must be 1.12.40" ("sherpa-onnx muss 1.12.40 sein") | `studio/uv.lock` was modified. sherpa-onnx must stay at 1.12.40. |
+| Script: "Locked constraints lack a sherpa-onnx pin." | `studio/uv.lock` or the release constraints file was modified. sherpa-onnx must stay pinned to the version Studio is tested with. |
+| Release install: "... is not listed in SHA256SUMS.txt" | The selected release is not a `release-all` release (e.g. a standalone Android release became "latest"). Use `--from-release vX.Y.Z` of a `release-all` release. |
+| Release install: "Checksum mismatch for ..." | Download corrupted or the release assets changed. Do not bypass the check; retry, or report it if it persists. |
 | Every `hermes` command warns "install out of sync (pnpm…)" | Harmless; concerns Hermes's web UI, not the plugin. |
 
 Error details: the job's `error` field (`carlearn_job_status`, app list or `GET /api/plugins/carlearn/jobs/<id>`).

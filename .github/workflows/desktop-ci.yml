@@ -1,5 +1,6 @@
 name: desktop-ci
 on:
+  workflow_call:
   push:
     paths: ["desktop/**", "studio/**", "tools/windows/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
   pull_request:
@@ -18,9 +19,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: npm
@@ -43,8 +44,10 @@ jobs:
           WINDOWS_SIGNING_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WINDOWS_SIGNING_PFX_PASSWORD || '' }}
           WINDOWS_SIGNING_REQUIRED: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_REQUIRED || '' }}
           WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad_desktop-windows-x64
-          path: desktop/dist/LearnOnTheRoad-Studio-windows-x64.zip
+          path: |
+            desktop/dist/LearnOnTheRoad-Studio-windows-x64.zip
+            desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe
           if-no-files-found: error

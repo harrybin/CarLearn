@@ -2,6 +2,12 @@ name: release-studio
 
 # Tag studio-v0.2.0 → wheel + sdist (all OS) and a Windows one-file EXE (PyInstaller) → GitHub Release.
 on:
+  workflow_call:
+    inputs:
+      artifacts_only:
+        description: Build distributions without creating a separate Studio release
+        type: boolean
+        default: true
   push:
     tags: ["studio-v*"]
   workflow_dispatch:
@@ -18,12 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv build
-      - uses: actions/upload-artifact@v7
+      # Locked runtime versions for installing the wheel without the source tree (Hermes release installer).
+      - run: uv export --frozen --no-dev --no-hashes --no-emit-project -q -o dist/learnontheroad_studio-constraints.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad_studio-dist
           path: studio/dist/*
@@ -32,8 +40,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - run: uv sync --locked
       - name: PyInstaller one-file EXE
         # Data files are not collected automatically; the German TTS lexicon must be bundled explicitly.
@@ -49,23 +57,23 @@ jobs:
           WINDOWS_SIGNING_PFX_PASSWORD: ${{ (startsWith(github.ref, 'refs/tags/studio-v') || github.ref == 'refs/heads/main') && secrets.WINDOWS_SIGNING_PFX_PASSWORD || '' }}
           WINDOWS_SIGNING_REQUIRED: ${{ (startsWith(github.ref, 'refs/tags/studio-v') || github.ref == 'refs/heads/main') && vars.WINDOWS_SIGNING_REQUIRED || '' }}
           WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad_studio-exe
           path: studio/dist/learnontheroad_studio.exe
 
   release:
-    if: startsWith(github.ref, 'refs/tags/studio-v')
+    if: startsWith(github.ref, 'refs/tags/studio-v') && !inputs.artifacts_only
     needs: [wheel, exe]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           generate_release_notes: true
           files: dist/*

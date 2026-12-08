@@ -1,6 +1,7 @@
 name: hermes-plugin-ci
 
 on:
+  workflow_call:
   pull_request:
     paths: ["hermes-plugin/**", ".github/workflows/hermes-plugin-ci.yml"]
   push:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hermes-plugin-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-hermes-plugin-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,9 +24,9 @@ jobs:
       run:
         working-directory: hermes-plugin
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           python-version: "3.12"
           enable-cache: true
@@ -43,13 +44,17 @@ jobs:
       - name: Tests (pytest, coverage >= 80 %)
         run: uv run pytest
 
-      - name: Plugin bundle
+      - name: Plugin bundle and release installer
         run: |
           mkdir -p dist
           tar --exclude='__pycache__' -czf dist/learnontheroad-hermes-plugin.tar.gz -C . carlearn
+          install -m 0755 scripts/install-in-container.sh dist/learnontheroad-hermes-install.sh
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: learnontheroad-hermes-plugin
-          path: hermes-plugin/dist/learnontheroad-hermes-plugin.tar.gz
+          path: |
+            hermes-plugin/dist/learnontheroad-hermes-plugin.tar.gz
+            hermes-plugin/dist/learnontheroad-hermes-install.sh
+          if-no-files-found: error
           retention-days: 14

@@ -1,12 +1,19 @@
 #!/bin/sh
 # Installs the LearnOnTheRoad Hermes plugin and its Studio sidecar inside a running Hermes container.
 #
+# From a GitHub release (plugin archive, Studio wheel and locked constraints, all SHA-256 verified against the
+# release's SHA256SUMS.txt; the release also ships this script as learnontheroad-hermes-install.sh):
+#
+#   sh learnontheroad-hermes-install.sh --from-release [latest|vX.Y.Z]
+#
+# From a source checkout:
+#
 #   docker cp hermes-plugin <container>:/opt/data/carlearn-src/hermes-plugin
 #   docker cp studio        <container>:/opt/data/carlearn-src/studio
 #   docker exec -u root <container> chown -R hermes:hermes /opt/data/carlearn-src
 #   docker exec -u hermes <container> sh /opt/data/carlearn-src/hermes-plugin/scripts/install-in-container.sh
 #
-# Idempotent: re-run it after copying a newer checkout. Everything lands on the /opt/data volume,
+# Idempotent: re-run it for updates. Everything lands on the /opt/data volume,
 # so it survives image updates. No secret is read or written here.
 set -eu
 
@@ -16,11 +23,58 @@ HOME_DIR="${HOME:-/opt/data}"
 BIN="$HOME_DIR/.local/bin"
 PLUGINS="${HERMES_HOME:-/opt/data}/plugins"
 
-say() { printf '\n== %s\n' "$*"; }
+REPO="${CARLEARN_RELEASE_REPO:-harrybin/LearnOnTheRoad}"
+RELEASE=""
 
-[ "$(id -u)" != "0" ] || { echo "Please run as user 'hermes' (docker exec -u hermes ...)." >&2; exit 1; }
-[ -d "$SRC/hermes-plugin/carlearn" ] || { echo "Plugin source missing: $SRC/hermes-plugin/carlearn" >&2; exit 1; }
-[ -f "$SRC/studio/pyproject.toml" ] || { echo "Studio source missing: $SRC/studio" >&2; exit 1; }
+say() { printf '\n== %s\n' "$*"; }
+die() { echo "$*" >&2; exit 1; }
+
+case "${1:-}" in
+  --from-release) RELEASE="${2:-latest}" ;;
+  "") ;;
+  *) die "Usage: $0 [--from-release latest|vX.Y.Z]" ;;
+esac
+
+[ "$(id -u)" != "0" ] || die "Please run as user 'hermes' (docker exec -u hermes ...)."
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+if [ -n "$RELEASE" ]; then
+  if [ "$RELEASE" = "latest" ]; then
+    RELEASE="$(curl -fsSLI --proto '=https' -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+    RELEASE="${RELEASE##*/}"
+  fi
+  case "$RELEASE" in
+    v[0-9]*.[0-9]*.[0-9]*) ;;
+    *) die "Not a release tag: $RELEASE" ;;
+  esac
+  say "Release $RELEASE from $REPO (SHA-256 verified)"
+  BASE="https://github.com/$REPO/releases/download/$RELEASE"
+  curl -fsSL --proto '=https' -o "$WORK/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
+  fetch() {
+    curl -fsSL --proto '=https' -o "$WORK/$1" "$BASE/$1"
+    line="$(awk -v n="$1" '$2 == n' "$WORK/SHA256SUMS.txt")"
+    [ -n "$line" ] || die "$1 is not listed in SHA256SUMS.txt of $RELEASE (no aggregate release-all release?)"
+    (cd "$WORK" && printf '%s\n' "$line" | sha256sum -c -) || die "Checksum mismatch for $1"
+  }
+  WHEEL="$(awk '$2 ~ /^learnontheroad_studio-.*-py3-none-any[.]whl$/ { print $2 }' "$WORK/SHA256SUMS.txt")"
+  [ "$(printf '%s\n' "$WHEEL" | grep -c .)" = "1" ] || die "Expected exactly one Studio wheel in $RELEASE"
+  PLUGIN_ARCHIVE="learnontheroad-hermes-plugin-${RELEASE#v}.tar.gz"
+  fetch "$PLUGIN_ARCHIVE"
+  fetch "$WHEEL"
+  fetch learnontheroad_studio-constraints.txt
+  mkdir "$WORK/hermes-plugin"
+  tar -xzf "$WORK/$PLUGIN_ARCHIVE" -C "$WORK/hermes-plugin"
+  PLUGIN_SRC="$WORK/hermes-plugin/carlearn"
+  STUDIO_SPEC="$WORK/$WHEEL"
+  CONSTRAINTS="$WORK/learnontheroad_studio-constraints.txt"
+else
+  PLUGIN_SRC="$SRC/hermes-plugin/carlearn"
+  STUDIO_SPEC="$SRC/studio"
+  CONSTRAINTS="$WORK/constraints.txt"
+  [ -f "$SRC/studio/pyproject.toml" ] || die "Studio source missing: $SRC/studio"
+fi
+[ -f "$PLUGIN_SRC/plugin.yaml" ] || die "Plugin missing: $PLUGIN_SRC"
 
 case "$(uname -m)" in
   aarch64|arm64) UV_TARGET=aarch64-unknown-linux-gnu ;;
@@ -43,12 +97,13 @@ fi
 UV="$BIN/uv"
 "$UV" --version
 
-say "LearnOnTheRoad Studio (Python 3.12, locked versions from uv.lock)"
-constraints="$(mktemp)"
-(cd "$SRC/studio" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project -q -o "$constraints")
-grep -q '^sherpa-onnx==1.12.40' "$constraints" || { echo "sherpa-onnx must be 1.12.40 (Piper frontend)." >&2; exit 1; }
-"$UV" tool install --force --python 3.12 --managed-python -c "$constraints" "$SRC/studio"
-rm -f "$constraints"
+say "LearnOnTheRoad Studio (Python 3.12, locked versions from studio/uv.lock)"
+if [ -z "$RELEASE" ]; then
+  (cd "$SRC/studio" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project -q -o "$CONSTRAINTS")
+fi
+# The Piper frontend depends on the exact sherpa-onnx release Studio was tested with; never resolve it freely.
+grep -q '^sherpa-onnx==' "$CONSTRAINTS" || die "Locked constraints lack a sherpa-onnx pin."
+"$UV" tool install --force --python 3.12 --managed-python -c "$CONSTRAINTS" "$STUDIO_SPEC"
 STUDIO_PY="$HOME_DIR/.local/share/uv/tools/learnontheroad-studio/bin/python"
 "$STUDIO_PY" -c "import learnontheroad_studio.pipeline, sherpa_onnx, lameenc; print('studio ok, sherpa-onnx', sherpa_onnx.__version__)"
 
@@ -58,7 +113,7 @@ say "Preloading Copilot runtime (GitHub release, SHA-256 verified, into $HOME_DI
 say "Plugin to $PLUGINS/carlearn"
 mkdir -p "$PLUGINS"
 rm -rf "$PLUGINS/carlearn.new"
-cp -R "$SRC/hermes-plugin/carlearn" "$PLUGINS/carlearn.new"
+cp -R "$PLUGIN_SRC" "$PLUGINS/carlearn.new"
 find "$PLUGINS/carlearn.new" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -rf "$PLUGINS/carlearn"
 mv "$PLUGINS/carlearn.new" "$PLUGINS/carlearn"

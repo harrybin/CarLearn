@@ -1,4 +1,7 @@
+import hashlib
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -7,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import next_version  # noqa: E402
 import play_publish  # noqa: E402
+import collect_artifacts  # noqa: E402
 
 EXISTING_TAGS = ["v0.1.0-beta.1", "v0.1.0-beta.2", "v0.1.0-beta.2-pre", "studio-v0.1.0", "vfoo"]
 
@@ -77,6 +81,20 @@ def args(*extra: str):
 
 
 class PlayPublishTest(unittest.TestCase):
+    def test_wrong_upload_key_explains_console_reset(self) -> None:
+        message = play_publish.api_error_message(
+            400, b'{"error":{"message":"Your Android App Bundle is signed with the wrong key."}}'
+        )
+        self.assertIn("upload-key reset", message)
+        self.assertIn("wait until Google accepts", message)
+
+    def test_other_api_errors_remain_explicit(self) -> None:
+        message = play_publish.api_error_message(403, b'{"error":{"message":"Permission denied"}}')
+        self.assertIn("HTTP 403", message)
+        self.assertIn("Permission denied", message)
+        self.assertNotIn("upload-key reset", message)
+        self.assertIn("HTTP 502", play_publish.api_error_message(502, b"not json"))
+
     def test_missing_secret_fails_loudly(self) -> None:
         with self.assertRaises(SystemExit) as ctx:
             play_publish.credentials_info({})
@@ -129,6 +147,80 @@ class PlayPublishTest(unittest.TestCase):
     def test_promote_requires_code(self) -> None:
         with self.assertRaises(SystemExit):
             play_publish.publish(args("promote", "--track", "production"), FakeEdits())
+
+
+class CollectArtifactsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.source = Path(self.temp.name) / "artifacts"
+        self.dest = Path(self.temp.name) / "dist"
+        self.names = [
+            "LearnOnTheRoad-0.1.1.aab", "LearnOnTheRoad-0.1.1.apk",
+            "LearnOnTheRoad-0.1.1-mapping.txt", "LearnOnTheRoad-0.1.1-upload-certificate.pem",
+            "learnontheroad_studio.exe", "LearnOnTheRoad-Studio.exe",
+            "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
+            "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
+            "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
+        ]
+        self.released = sorted([*self.names, "learnontheroad-hermes-plugin-0.1.1.tar.gz"])
+        for index, name in enumerate(self.names):
+            folder = self.source / str(index)
+            folder.mkdir(parents=True)
+            (folder / name).write_bytes(name.encode())
+        (self.source / "SHA256SUMS.txt").write_text("old product checksum")
+
+    def test_flatten_all_products_and_hash_actual_bytes(self) -> None:
+        self.assertEqual(collect_artifacts.collect(self.source, self.dest, "0.1.1"), self.released)
+        checksums = (self.dest / "SHA256SUMS.txt").read_text().splitlines()
+        self.assertEqual(len(checksums), len(self.released))
+        for line in checksums:
+            digest, name = line.split("  ")
+            self.assertEqual(digest, hashlib.sha256((self.dest / name).read_bytes()).hexdigest())
+
+    def test_offline_cli_dry_run_collects_every_product(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(Path(collect_artifacts.__file__)), "--source", str(self.source),
+             "--dest", str(self.dest), "--version", "0.1.1"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(result.stdout.splitlines(), self.released)
+        self.assertEqual(len(list(self.dest.iterdir())), len(self.released) + 1)
+
+    def test_versioned_hermes_plugin_matches_stable_download(self) -> None:
+        collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        stable = (self.dest / "learnontheroad-hermes-plugin.tar.gz").read_bytes()
+        self.assertEqual((self.dest / "learnontheroad-hermes-plugin-0.1.1.tar.gz").read_bytes(), stable)
+
+    def test_missing_hermes_installer_is_rejected(self) -> None:
+        (self.source / "10" / self.names[10]).unlink()
+        with self.assertRaisesRegex(SystemExit, "learnontheroad-hermes-install.sh"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+
+    def test_partial_build_is_rejected_before_writing(self) -> None:
+        (self.source / "1" / self.names[1]).unlink()
+        with self.assertRaisesRegex(SystemExit, "missing release artifacts"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        self.assertFalse(self.dest.exists())
+
+    def test_missing_wheel_is_rejected(self) -> None:
+        (self.source / "8" / self.names[8]).unlink()
+        with self.assertRaisesRegex(SystemExit, "exactly one Studio .whl"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+
+    def test_duplicate_artifact_is_rejected(self) -> None:
+        (self.source / self.names[0]).write_bytes(b"duplicate")
+        with self.assertRaisesRegex(SystemExit, "duplicate release artifact"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+
+    def test_empty_and_unexpected_artifacts_are_rejected(self) -> None:
+        (self.source / "0" / self.names[0]).write_bytes(b"")
+        with self.assertRaisesRegex(SystemExit, "empty or symlink"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        (self.source / "0" / self.names[0]).write_bytes(b"restored")
+        (self.source / "secret.p12").write_bytes(b"not a release artifact")
+        with self.assertRaisesRegex(SystemExit, "unexpected release artifact"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
 
 
 if __name__ == "__main__":

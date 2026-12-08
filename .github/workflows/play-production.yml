@@ -1,0 +1,83 @@
+name: play-production
+
+# Gated Google Play production stage shared by release-android and release-all.
+# Promotes the versionCode that already passed the Play test track; it never builds or uploads a new bundle.
+# The play-production environment must keep required reviewers, so every promotion needs an explicit approval.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      version_code:
+        type: string
+        required: true
+      play_status:
+        type: string
+        default: completed
+      release_notes:
+        type: string
+        default: ""
+      mark_latest:
+        description: Turn the GitHub pre-release into the latest full release after the promotion
+        type: boolean
+        default: true
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    environment:
+      name: play-production
+      url: https://play.google.com/store/apps/details?id=harrybin.carlearn
+    env:
+      PACKAGE: harrybin.carlearn
+      VERSION: ${{ inputs.version }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r tools/release/requirements-play.txt
+
+      - name: Promote tested artifact to Google Play production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+          CODE: ${{ inputs.version_code }}
+          NOTES_LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
+        run: |
+          python3 tools/release/play_publish.py promote --package "$PACKAGE" --name "$VERSION" --status "$STATUS" \
+            --notes "$NOTES" --notes-languages "$NOTES_LANGUAGES" --track production --code "$CODE"
+
+      - name: Mark Play production in the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MARK_LATEST: ${{ inputs.mark_latest }}
+          PROD_URL: https://play.google.com/store/apps/details?id=harrybin.carlearn
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > body.md
+          line="| Release (Google Play production) | ✅ [Deployed]($PROD_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | same artifact |"
+          LINE="$line" python3 -c 'import os,sys; print("\n".join(os.environ["LINE"] if l.startswith("| Release (Google Play production)") else l for l in sys.stdin.read().splitlines()))' < body.md > notes.md
+          if [ "$MARK_LATEST" = "true" ]; then
+            gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md
+          else
+            gh release edit "$TAG" --notes-file notes.md
+          fi

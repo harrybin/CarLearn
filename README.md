@@ -134,6 +134,13 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## Documentation
 
+**Combined release:** [release-all](docs/release.md#all-products--google-play-testing--gated-production)
+builds all Android, Studio, desktop and Hermes artifacts into one GitHub
+release, uploads the Android AAB to a Play testing track and then promotes it to
+Play production after approval in the `play-production` environment. The default
+`build_only=true` creates no tags or publications. Hermes users can install the
+plugin straight from a release ([Hermes](docs/hermes.md#install-from-a-github-release)).
+
 [Project plan](docs/plan.md) · [Architecture](docs/architecture.md) · [Content pipeline](docs/content-pipeline.md) · [Package format](docs/package-format.md) · [Android Auto](docs/android-auto.md) · [Studio](docs/studio.md) · [Release](docs/release.md) · [Store listing](docs/store-listing.md) · [Privacy](docs/privacy.md) · [Design](docs/design/README.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · ADRs [001](docs/adr/001-tech-stack.md) [002](docs/adr/002-local-python-studio.md) [003](docs/adr/003-visuals-in-car.md) [004](docs/adr/004-offline-tts-mp3.md)
 
 [Windows PC app: installation and usage](docs/desktop.md) ·
