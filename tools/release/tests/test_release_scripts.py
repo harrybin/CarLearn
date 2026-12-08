@@ -163,12 +163,11 @@ class CollectArtifactsTest(unittest.TestCase):
             "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
             "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
-            "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
         ]
         self.released = sorted(self.names)
         self.public_dir = Path(self.temp.name) / "public"
         self.public = sorted([
-            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
+            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-windows-x64.zip",
             "learnontheroad-hermes-plugin-0.1.1.tar.gz",
         ])
         for index, name in enumerate(self.names):

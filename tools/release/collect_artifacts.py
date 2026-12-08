@@ -1,16 +1,15 @@
 """Collect every product into one flat directory, reject partial releases and select the public release assets.
 
 The full set (AAB, mapping, upload certificate, standalone EXEs, Python distributions, ...) stays in the Actions
-artifact (as does the portable desktop ZIP). Only end-user downloads are published: the APK, the Windows desktop
-setup, one Hermes bundle (plugin, Studio wheel, locked constraints and installer) and a SHA256SUMS.txt covering exactly those files.
+artifact. Only end-user downloads are published: the APK, the portable Windows desktop ZIP, one Hermes bundle (plugin, Studio wheel, locked constraints and installer) and a SHA256SUMS.txt covering exactly those files.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import re
 import io
+import re
 import shutil
 import tarfile
 from pathlib import Path
@@ -19,7 +18,6 @@ HERMES_PLUGIN = "learnontheroad-hermes-plugin.tar.gz"
 HERMES_INSTALLER = "learnontheroad-hermes-install.sh"
 STUDIO_CONSTRAINTS = "learnontheroad_studio-constraints.txt"
 DESKTOP_ZIP = "LearnOnTheRoad-Studio-windows-x64.zip"
-DESKTOP_SETUP = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
 BUNDLE_INSTALLER = "install.sh"
 
 
@@ -34,7 +32,6 @@ def collect(source: Path, dest: Path, version: str) -> list[str]:
         "learnontheroad_studio.exe",
         "LearnOnTheRoad-Studio.exe",
         DESKTOP_ZIP,
-        DESKTOP_SETUP,
         HERMES_PLUGIN,
         HERMES_INSTALLER,
         STUDIO_CONSTRAINTS,
@@ -112,7 +109,7 @@ def select_public(collected: Path, public: Path, version: str) -> list[str]:
     if public.exists() and any(public.iterdir()):
         raise SystemExit("public release destination must be empty")
     public.mkdir(parents=True, exist_ok=True)
-    names = [f"LearnOnTheRoad-{version}.apk", DESKTOP_SETUP]
+    names = [f"LearnOnTheRoad-{version}.apk", DESKTOP_ZIP]
     for name in names:
         shutil.copyfile(collected / name, public / name)
     bundle = hermes_bundle_name(version)
