@@ -1,8 +1,8 @@
 name: release-all
 
-# One release for every product. Public assets are end-user downloads only: Android APK, Windows desktop ZIP, one
+# One release for every product. Public assets are end-user downloads only: Android APK, Windows desktop setup, one
 # Hermes bundle (plugin, Studio wheel, constraints, installer) and SHA256SUMS.txt. AAB, mapping, upload certificate,
-# standalone EXEs and Python distributions stay in the release-all-<version> Actions artifact (all/).
+# portable ZIP, standalone EXEs and Python distributions stay in the release-all-<version> Actions artifact (all/).
 #   preflight → android | studio | desktop | hermes (existing workflows via workflow_call) → collect
 #   → play (Google Play test track) → release (GitHub release, marked latest) → production (play-production approval).
 # Only a manual workflow_dispatch on main with build_only=false publishes; every other run is a dry run that builds,
@@ -101,8 +101,10 @@ jobs:
     secrets: inherit
 
   desktop:
-    needs: preflight
+    needs: android
     uses: ./.github/workflows/desktop-ci.yml
+    with:
+      release_version: ${{ needs.android.outputs.version }}
     secrets: inherit
 
   hermes:
@@ -229,11 +231,11 @@ jobs:
           | Download | For |
           | --- | --- |
           | \`LearnOnTheRoad-$VERSION.apk\` | Android phone (sideload; Play testers get it from Google Play) |
-          | \`LearnOnTheRoad-Studio-windows-x64.zip\` | Windows PC app (extract and run \`LearnOnTheRoad-Studio.exe\`) |
+          | \`LearnOnTheRoad-Studio-Setup-windows-x64.exe\` | Windows PC app: per-user installer and in-place updates |
           | \`learnontheroad-hermes-plugin-$VERSION.tar.gz\` | Hermes plugin with Studio wheel and installer (see below) |
           | \`SHA256SUMS.txt\` | SHA-256 checksums of these files |
 
-          AAB, R8 mapping, upload certificate, standalone EXEs and developer builds remain in the
+          AAB, R8 mapping, upload certificate, portable ZIP, standalone EXEs and developer builds remain in the
           [workflow run]($RUN_URL) artifacts.
 
           ## Hermes plugin (plugin ID \`carlearn\`)

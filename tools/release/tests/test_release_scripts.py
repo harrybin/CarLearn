@@ -163,11 +163,12 @@ class CollectArtifactsTest(unittest.TestCase):
             "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
             "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
+            "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
         ]
         self.released = sorted(self.names)
         self.public_dir = Path(self.temp.name) / "public"
         self.public = sorted([
-            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-windows-x64.zip",
+            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
             "learnontheroad-hermes-plugin-0.1.1.tar.gz",
         ])
         for index, name in enumerate(self.names):
@@ -237,6 +238,13 @@ class CollectArtifactsTest(unittest.TestCase):
     def test_partial_build_is_rejected_before_writing(self) -> None:
         (self.source / "1" / self.names[1]).unlink()
         with self.assertRaisesRegex(SystemExit, "missing release artifacts"):
+            collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        self.assertFalse(self.dest.exists())
+
+    def test_portable_zip_cannot_replace_missing_setup(self) -> None:
+        setup = next(self.source.rglob("LearnOnTheRoad-Studio-Setup-windows-x64.exe"))
+        setup.unlink()
+        with self.assertRaisesRegex(SystemExit, "missing release artifacts: LearnOnTheRoad-Studio-Setup"):
             collect_artifacts.collect(self.source, self.dest, "0.1.1")
         self.assertFalse(self.dest.exists())
 
