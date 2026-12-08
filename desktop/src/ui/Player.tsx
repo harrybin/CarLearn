@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { courseLabel, desktopApi } from "./bridge";
 import {
     activeCue,
@@ -32,6 +32,8 @@ export function Player({
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(1);
     const [transcript, setTranscript] = useState(false);
+    const [chaptersExpanded, setChaptersExpanded] = useState(false);
+    const chaptersId = useId();
 
     useEffect(() => {
         let stopped = false;
@@ -122,33 +124,76 @@ export function Player({
             ) : null}
             {course ? (
                 <div className="player-body">
-                    <ol className="chapters" aria-label={t("player.chapters")}>
-                        {course.chapters.map((item, index) => (
-                            <li key={item.id}>
-                                <button
-                                    type="button"
-                                    className={
-                                        item.id === chapterId
-                                            ? "chapter active"
-                                            : "chapter"
-                                    }
-                                    aria-current={
-                                        item.id === chapterId
-                                            ? "true"
-                                            : undefined
-                                    }
-                                    title={item.title}
-                                    onClick={() => selectChapter(item.id)}
-                                >
-                                    <span>{index + 1}</span>
-                                    {item.title}
-                                    <small>
-                                        {formatClock(item.durationMs)}
-                                    </small>
-                                </button>
-                            </li>
-                        ))}
-                    </ol>
+                    <nav
+                        className="chapter-navigation"
+                        aria-label={t("player.chapters")}
+                    >
+                        <button
+                            type="button"
+                            className="secondary chapter-toggle"
+                            aria-expanded={chaptersExpanded}
+                            aria-controls={chaptersId}
+                            onClick={() =>
+                                setChaptersExpanded((expanded) => !expanded)
+                            }
+                        >
+                            {t(
+                                chaptersExpanded
+                                    ? "player.hideChapters"
+                                    : "player.showChapters",
+                                {
+                                    count: course.chapters.length,
+                                },
+                            )}
+                            <span aria-hidden="true">
+                                {chaptersExpanded ? "▴" : "▾"}
+                            </span>
+                        </button>
+                        {!chaptersExpanded && chapter ? (
+                            <p className="hint">
+                                <span>
+                                    {t("player.currentChapter", {
+                                        number: chapterIndex + 1,
+                                        count: course.chapters.length,
+                                    })}
+                                </span>
+                                <br />
+                                {chapter.title}
+                            </p>
+                        ) : null}
+                        <ol
+                            id={chaptersId}
+                            className="chapters"
+                            aria-label={t("player.chapters")}
+                            hidden={!chaptersExpanded}
+                        >
+                            {course.chapters.map((item, index) => (
+                                <li key={item.id}>
+                                    <button
+                                        type="button"
+                                        className={
+                                            item.id === chapterId
+                                                ? "chapter active"
+                                                : "chapter"
+                                        }
+                                        aria-current={
+                                            item.id === chapterId
+                                                ? "true"
+                                                : undefined
+                                        }
+                                        title={item.title}
+                                        onClick={() => selectChapter(item.id)}
+                                    >
+                                        <span>{index + 1}</span>
+                                        {item.title}
+                                        <small>
+                                            {formatClock(item.durationMs)}
+                                        </small>
+                                    </button>
+                                </li>
+                            ))}
+                        </ol>
+                    </nav>
                     <div className="stage">
                         <figure className="visual">
                             {visual ? (

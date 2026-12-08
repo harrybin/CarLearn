@@ -1,10 +1,27 @@
 package de.harrybin.learnontheroad
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -19,6 +36,7 @@ import de.harrybin.learnontheroad.feature.player.ChapterSnapshotter
 import de.harrybin.learnontheroad.feature.player.PlayerActions
 import de.harrybin.learnontheroad.feature.player.PlayerScreen
 import de.harrybin.learnontheroad.feature.player.PlayerUiState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -47,6 +65,78 @@ class BrandScreenshotTest {
 
     @Test
     fun libraryLight() = capture("library-light", dark = false) { Library() }
+
+    @Test
+    fun libraryChaptersToggleAndRestoreWithoutAffectingPlayback() {
+        var played: Pair<String, String>? = null
+        lateinit var inputModeManager: InputModeManager
+        val lastChapter = course.manifest.chapters[1]
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LearnOnTheRoadTheme(darkTheme = true) {
+                LibraryScreen(
+                    courses = listOf(course),
+                    listening = ListeningState(listOf(ListeningPosition(course.id, lastChapter.id, 1000, updatedAt = 1))),
+                    resolveImage = { _, _ -> null },
+                    onPlay = { courseId, chapterId -> played = courseId to chapterId },
+                    onImport = {},
+                )
+            }
+        }
+        val chapter = course.manifest.chapters.first()
+        val toggle = compose.onNodeWithTag("chapters-${course.id}")
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Eingeklappt"))
+        compose.onNodeWithText(chapter.title).assertDoesNotExist()
+        compose.onNodeWithTag("continue").performClick()
+        assertEquals(course.id to lastChapter.id, played)
+        played = null
+        compose.runOnIdle { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        toggle.performSemanticsAction(SemanticsActions.RequestFocus)
+        toggle.assertIsFocused()
+        toggle.performKeyInput { pressKey(Key.Enter) }
+        toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ausgeklappt"))
+        compose.onNodeWithText(chapter.title).assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText(chapter.title).performClick()
+        assertEquals(course.id to chapter.id, played)
+        toggle.performClick()
+        compose.onNodeWithText(chapter.title).assertDoesNotExist()
+        assertEquals(course.id to chapter.id, played)
+    }
+
+    @Test
+    fun libraryChapterListsExpandIndependently() {
+        val otherCourse = course.copy(manifest = course.manifest.copy(id = "other", title = "Anderer Kurs"))
+        compose.setContent {
+            LearnOnTheRoadTheme(darkTheme = true) {
+                LibraryScreen(
+                    courses = listOf(course, otherCourse),
+                    listening = ListeningState(),
+                    resolveImage = { _, _ -> null },
+                    onPlay = { _, _ -> },
+                    onImport = {},
+                )
+            }
+        }
+        val firstToggle = compose.onNodeWithTag("chapters-${course.id}")
+        val otherToggle = compose.onNodeWithTag("chapters-${otherCourse.id}")
+        firstToggle.performClick()
+        otherToggle.performScrollTo().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Eingeklappt"))
+        otherToggle.performClick()
+        firstToggle.performScrollTo().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ausgeklappt"))
+        firstToggle.performClick()
+        otherToggle.performScrollTo().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ausgeklappt"))
+    }
+
+    @Test
+    fun libraryExpandedDark() {
+        compose.setContent { LearnOnTheRoadTheme(darkTheme = true) { Library() } }
+        compose.onNodeWithTag("chapters-${course.id}").performScrollTo().performClick()
+        compose.waitForIdle()
+        Thread.sleep(IMAGE_DECODE_WAIT_MS)
+        compose.onRoot().captureRoboImage("src/test/screenshots/library-expanded-dark.png")
+    }
 
     @Test
     fun playerDark() = capture("player-dark", dark = true) { Player() }

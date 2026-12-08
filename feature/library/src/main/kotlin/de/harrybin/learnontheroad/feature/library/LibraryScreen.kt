@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayCircle
@@ -50,6 +52,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.harrybin.learnontheroad.core.data.ListeningState
@@ -281,6 +285,8 @@ private fun CourseCard(
     onDelete: () -> Unit,
     onChapter: (String) -> Unit,
 ) {
+    var chaptersExpanded by rememberSaveable(course.id) { mutableStateOf(false) }
+    val chaptersState = stringResource(if (chaptersExpanded) R.string.library_expanded else R.string.library_collapsed)
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             FileImage(
@@ -326,25 +332,44 @@ private fun CourseCard(
             }
         }
         HorizontalDivider()
-        course.manifest.chapters.forEachIndexed { index, chapter ->
-            val position = listening.positionFor(course.id, chapter.id)
-            Column(
+        TextButton(
+            onClick = { chaptersExpanded = !chaptersExpanded },
+            modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable { onChapter(chapter.id) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${index + 1}.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(chapter.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(formatDuration(chapter.durationMs), style = MaterialTheme.typography.labelMedium)
-                }
-                if (position > 0) {
-                    LinearProgressIndicator(
-                        progress = { progress(position, chapter.durationMs) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    )
+                    .testTag("chapters-${course.id}")
+                    .semantics { stateDescription = chaptersState },
+        ) {
+            Text(
+                stringResource(
+                    if (chaptersExpanded) R.string.library_hide_chapters else R.string.library_show_chapters,
+                    course.manifest.chapters.size,
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(if (chaptersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
+        }
+        if (chaptersExpanded) {
+            course.manifest.chapters.forEachIndexed { index, chapter ->
+                val position = listening.positionFor(course.id, chapter.id)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onChapter(chapter.id) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(chapter.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(formatDuration(chapter.durationMs), style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (position > 0) {
+                        LinearProgressIndicator(
+                            progress = { progress(position, chapter.durationMs) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
+                    }
                 }
             }
         }

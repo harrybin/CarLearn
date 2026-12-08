@@ -58,7 +58,7 @@ finished-course library. No real production or sign-in was used for these captur
 
 **On the phone**
 
-- **Library:** courses with progress. The **Continue listening** ("Weiterhören") card jumps to where you left off. A file import accepts `.clpkg` packages; packages can also come directly from LearnOnTheRoad Studio (QR pairing) or the Hermes plugin.
+- **Library:** courses with progress and collapsible chapter lists (collapsed by default). The **Continue listening** ("Weiterhören") card jumps to where you left off, even with chapters hidden. A file import accepts `.clpkg` packages; packages can also come directly from LearnOnTheRoad Studio (QR pairing) or the Hermes plugin.
 - **Player:** speed 0.8–2×, ±15 s, sleep timer, bookmarks, "repeat passage". Visuals fade in in sync, the timeline shows a marker for each visual, and a tap opens the visual full screen. Subtitles show the current segment.
 - **Background playback:** media notification, lock screen and Bluetooth/headphone controls – like any audiobook app.
 

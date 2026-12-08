@@ -18,6 +18,10 @@
     <string name="library_target_hint">Both targets stay saved; switching does not remove the other pairing.</string>
     <string name="library_continue_listening">Continue listening</string>
     <string name="library_course_summary">%1$s · %2$s</string>
+    <string name="library_show_chapters">Show chapters (%1$d)</string>
+    <string name="library_hide_chapters">Hide chapters (%1$d)</string>
+    <string name="library_expanded">Expanded</string>
+    <string name="library_collapsed">Collapsed</string>
     <plurals name="library_chapters">
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>

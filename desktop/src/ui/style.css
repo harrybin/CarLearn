@@ -978,6 +978,22 @@ textarea:focus-visible {
     grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
     gap: 22px;
 }
+.chapter-navigation {
+    min-width: 0;
+}
+.player .chapter-toggle {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 10px;
+}
+.chapter-toggle:focus-visible {
+    outline: 2px solid #27bbed;
+    outline-offset: 3px;
+}
+.player .chapters[hidden] {
+    display: none;
+}
 .player .chapters {
     list-style: none;
     margin: 0;

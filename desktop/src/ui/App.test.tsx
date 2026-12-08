@@ -881,6 +881,14 @@ describe("preview player", () => {
             target: { value: "1.5" },
         });
         expect(audio.playbackRate).toBe(1.5);
+        const chaptersToggle = screen.getByRole("button", {
+            name: "Kapitel anzeigen (2)",
+        });
+        expect(chaptersToggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByText("Aktuell: Kapitel 1 von 2")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Workflows/ })).toBeNull();
+        fireEvent.click(chaptersToggle);
+        expect(chaptersToggle.getAttribute("aria-expanded")).toBe("true");
         fireEvent.click(screen.getByRole("button", { name: /Workflows/ }));
         await waitFor(() =>
             expect(api.preview_chapter).toHaveBeenCalledWith(
@@ -888,6 +896,28 @@ describe("preview player", () => {
                 "c2",
             ),
         );
+        expect(
+            screen
+                .getByRole("button", { name: /Workflows/ })
+                .getAttribute("aria-current"),
+        ).toBe("true");
+        fireEvent.click(
+            screen.getByRole("button", { name: "Kapitel ausblenden (2)" }),
+        );
+        expect(screen.queryByRole("button", { name: /Workflows/ })).toBeNull();
+        expect(
+            document.getElementById(
+                chaptersToggle.getAttribute("aria-controls")!,
+            )?.hidden,
+        ).toBe(true);
+        expect(screen.getByText("Aktuell: Kapitel 2 von 2")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Abspielen" })).toBeTruthy();
+        fireEvent.click(chaptersToggle);
+        expect(
+            screen
+                .getByRole("button", { name: /Workflows/ })
+                .getAttribute("aria-current"),
+        ).toBe("true");
         fireEvent.click(screen.getByRole("button", { name: /Schließen/ }));
         expect(screen.getByRole("button", { name: /Anhören/ })).toBeTruthy();
     });

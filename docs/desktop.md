@@ -32,6 +32,10 @@ courses.
 
 <img src="images/studio-library.png" alt="Studio library with the completed AB-730 example course" width="900">
 
+In **Listen**, the chapter list starts collapsed. **Show chapters** / **Hide
+chapters** toggles the list with the mouse, Enter or Space. The current chapter,
+visual and playback controls remain available while the list is hidden.
+
 ## Installation: Windows setup
 
 1. Download **LearnOnTheRoad-Studio-Setup-windows-x64.exe** from a stable
