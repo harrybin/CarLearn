@@ -201,6 +201,7 @@ The service account already exists from Alfather: Google Cloud project `rising-f
 7. Content rating, target audience.
 8. Android Auto: in a real car, Android Auto only lists media apps installed by Google Play (sideloaded APKs need the Android Auto developer setting "Unknown sources", which head units may still ignore). An internal-testing install from Play is therefore the way to test in the car. If the app does not appear, add the Android Auto form factor under Test and release → Advanced settings → Form factors. For closed testing and production, the app must pass the Android Auto quality review ([android-auto.md](android-auto.md)).
 9. Switching the phone from a debug or GitHub APK to the Play build requires uninstalling the old app first (different signature), which deletes its local courses and progress. Export the courses beforehand if needed.
+10. App content -> Permissions for foreground services: declare `MEDIA_PLAYBACK` for user-started audiobook playback and `DATA_SYNC` for Studio course transfers. Use the [public demonstration videos and English justifications](play/README.md); for the offered German choices, the network flow fits **Verarbeitung im Netzwerk -> Sonstiger** (or **Upload or download** if available), not backup/restore or transcoding. After merging the evidence PR, verify both video links while signed out before submitting the declaration. No release or Play upload is needed to publish this evidence.
 
 ## Listing-only metadata update after merge
 
