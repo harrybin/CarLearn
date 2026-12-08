@@ -372,15 +372,26 @@ class Controller:
                                 if key in ("draftsCompleted", "mediaCompleted")
                             }
                             for key in (
-                                "phaseCompleted", "phaseTotal", "chapter", "elapsedMs", "etaSeconds",
-                                "draftsCompleted", "mediaCompleted",
+                                "phaseCompleted",
+                                "phaseTotal",
+                                "chapter",
+                                "elapsedMs",
+                                "etaSeconds",
+                                "draftsCompleted",
+                                "mediaCompleted",
                             ):
                                 value = params.get(key)
                                 minimum = -1 if key == "etaSeconds" else 0
                                 if type(value) is int and value >= minimum:
                                     counters[key] = value
                             if params.get("phase") in (
-                                "crawl", "draft", "synthesis", "encode", "visuals", "packaging", "chapter",
+                                "crawl",
+                                "draft",
+                                "synthesis",
+                                "encode",
+                                "visuals",
+                                "packaging",
+                                "chapter",
                             ):
                                 counters["phase"] = params["phase"]
                             job["progressParams"] = counters

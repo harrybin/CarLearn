@@ -190,9 +190,15 @@ def test_worker_transports_phase_params_and_timing_messages(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     params = {
-        "phase": "synthesis", "phaseCompleted": 3, "phaseTotal": 12,
-        "chapter": 5, "title": "Speech", "elapsedMs": 1400, "etaSeconds": -1,
-        "draftsCompleted": 4, "mediaCompleted": 1,
+        "phase": "synthesis",
+        "phaseCompleted": 3,
+        "phaseTotal": 12,
+        "chapter": 5,
+        "title": "Speech",
+        "elapsedMs": 1400,
+        "etaSeconds": -1,
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
     }
     monkeypatch.setattr(worker, "read_token", lambda: None)
     (tmp_path / "request.json").write_text(json.dumps({"url": URL, "language": "en"}))
@@ -210,9 +216,7 @@ def test_worker_transports_phase_params_and_timing_messages(
 
 
 @pytest.mark.parametrize("entry", ["function", "module", "frozen"])
-def test_freeze_support_dispatches_child_before_argument_parsing(
-    monkeypatch: pytest.MonkeyPatch, entry: str
-) -> None:
+def test_freeze_support_dispatches_child_before_argument_parsing(monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
     from learnontheroad_desktop import app
 
     class ChildDispatched(Exception):
@@ -353,15 +357,30 @@ def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     params = {
-        "phase": "synthesis", "phaseCompleted": 2, "phaseTotal": 10, "chapter": 5,
-        "elapsedMs": 2000, "etaSeconds": 8, "draftsCompleted": 4, "mediaCompleted": 1,
+        "phase": "synthesis",
+        "phaseCompleted": 2,
+        "phaseTotal": 10,
+        "chapter": 5,
+        "elapsedMs": 2000,
+        "etaSeconds": 8,
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
     }
     event = {
-        "kind": "progress", "stage": "media", "progress": 45, "completed": 1, "total": 8,
-        "message": "Speech segments", "params": {**params, "title": "Chapter five"},
+        "kind": "progress",
+        "stage": "media",
+        "progress": 45,
+        "completed": 1,
+        "total": 8,
+        "message": "Speech segments",
+        "params": {**params, "title": "Chapter five"},
     }
-    timing = {**event, "key": "phase.encode", "message": "Synthesis took 2s",
-              "params": {"phase": "encode", "chapter": 5, "elapsedMs": 0, "etaSeconds": -1}}
+    timing = {
+        **event,
+        "key": "phase.encode",
+        "message": "Synthesis took 2s",
+        "params": {"phase": "encode", "chapter": 5, "elapsedMs": 0, "etaSeconds": -1},
+    }
     monkeypatch.setattr(
         "learnontheroad_desktop.controller.subprocess.Popen",
         lambda *args, **kwargs: Process([event, timing, {"kind": "error", "message": "Retry me"}], code=1),
@@ -371,7 +390,9 @@ def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_
     controller._reader.join(timeout=3)
     saved = Controller(tmp_path).snapshot()["jobs"][0]
     assert saved["progressParams"] == {
-        **timing["params"], "draftsCompleted": 4, "mediaCompleted": 1,
+        **timing["params"],
+        "draftsCompleted": 4,
+        "mediaCompleted": 1,
     }
     assert "phaseCompleted" not in saved["progressParams"]
     assert any("Synthesis took 2s" in line for line in controller.snapshot()["logs"])
@@ -389,14 +410,38 @@ def test_phase_transport_persists_counters_logs_timings_and_clears_stale_resume_
     "params,expected",
     [
         (
-            {"phase": "synthesis", "phaseCompleted": 3, "phaseTotal": 12, "chapter": 5,
-             "elapsedMs": 1400, "etaSeconds": 0, "draftsCompleted": 4, "mediaCompleted": 1},
-            {"phase": "synthesis", "phaseCompleted": 3, "phaseTotal": 12, "chapter": 5,
-             "elapsedMs": 1400, "etaSeconds": 0, "draftsCompleted": 4, "mediaCompleted": 1},
+            {
+                "phase": "synthesis",
+                "phaseCompleted": 3,
+                "phaseTotal": 12,
+                "chapter": 5,
+                "elapsedMs": 1400,
+                "etaSeconds": 0,
+                "draftsCompleted": 4,
+                "mediaCompleted": 1,
+            },
+            {
+                "phase": "synthesis",
+                "phaseCompleted": 3,
+                "phaseTotal": 12,
+                "chapter": 5,
+                "elapsedMs": 1400,
+                "etaSeconds": 0,
+                "draftsCompleted": 4,
+                "mediaCompleted": 1,
+            },
         ),
         (
-            {"phase": "unknown", "phaseCompleted": True, "phaseTotal": "12", "chapter": -1,
-             "elapsedMs": -1, "etaSeconds": -2, "draftsCompleted": -1, "mediaCompleted": 1.5},
+            {
+                "phase": "unknown",
+                "phaseCompleted": True,
+                "phaseTotal": "12",
+                "chapter": -1,
+                "elapsedMs": -1,
+                "etaSeconds": -2,
+                "draftsCompleted": -1,
+                "mediaCompleted": 1.5,
+            },
             {},
         ),
         (
@@ -411,8 +456,13 @@ def test_phase_transport_roundtrips_valid_metrics_and_rejects_invalid_values(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, params: dict[str, Any], expected: dict[str, Any]
 ) -> None:
     event = {
-        "kind": "progress", "stage": "media", "progress": 45, "completed": 1, "total": 8,
-        "message": "Phase progress", "params": params,
+        "kind": "progress",
+        "stage": "media",
+        "progress": 45,
+        "completed": 1,
+        "total": 8,
+        "message": "Phase progress",
+        "params": params,
     }
     monkeypatch.setattr(
         "learnontheroad_desktop.controller.subprocess.Popen", lambda *args, **kwargs: Process([event], code=1)
@@ -470,9 +520,11 @@ if __name__ == "__main__":
     processes: list[subprocess.Popen[str]] = []
     try:
         for _ in range(2):
-            processes.append(subprocess.Popen(  # noqa: S603
-                [sys.executable, "-c", script], stdout=subprocess.PIPE, text=True
-            ))
+            processes.append(
+                subprocess.Popen(  # noqa: S603
+                    [sys.executable, "-c", script], stdout=subprocess.PIPE, text=True
+                )
+            )
         target, unrelated = processes
         assert target.stdout is not None
         assert unrelated.stdout is not None
