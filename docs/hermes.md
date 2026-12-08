@@ -2,7 +2,7 @@
 
 With the Hermes plugin `carlearn`, learning packages can be created on the go: you send your self-hosted
 [Hermes Agent](https://github.com/NousResearch/hermes-agent) a Microsoft Learn URL. Hermes builds a
-signed `.clpkg` in the background, and the CarLearn app downloads it directly. After that it is available in the car like any other package.
+signed `.clpkg` in the background, and the CarLearn app downloads it directly. After that it is available on the phone and in Android Auto like any other package.
 Decisions and research: [ADR 005](adr/005-hermes-plugin.md).
 
 ```mermaid
