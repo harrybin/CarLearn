@@ -1,10 +1,15 @@
 #!/bin/sh
 # Installs the LearnOnTheRoad Hermes plugin and its Studio sidecar inside a running Hermes container.
 #
-# From a GitHub release (plugin archive, Studio wheel and locked constraints, all SHA-256 verified against the
-# release's SHA256SUMS.txt; the release also ships this script as learnontheroad-hermes-install.sh):
+# From a GitHub release: the release asset learnontheroad-hermes-plugin-X.Y.Z.tar.gz bundles the plugin (carlearn/),
+# the Studio wheel, the locked constraints and this script as install.sh. After verifying the bundle against the
+# release's SHA256SUMS.txt and extracting it, run the bundled copy (docs/hermes.md):
 #
-#   sh learnontheroad-hermes-install.sh --from-release [latest|vX.Y.Z]
+#   sh install.sh
+#
+# Any copy of the script can also download, verify and install a release bundle itself:
+#
+#   sh install-in-container.sh --from-release [latest|vX.Y.Z]
 #
 # From a source checkout:
 #
@@ -25,6 +30,8 @@ PLUGINS="${HERMES_HOME:-/opt/data}/plugins"
 
 REPO="${CARLEARN_RELEASE_REPO:-harrybin/LearnOnTheRoad}"
 RELEASE=""
+BUNDLE=""
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 say() { printf '\n== %s\n' "$*"; }
 die() { echo "$*" >&2; exit 1; }
@@ -50,24 +57,27 @@ if [ -n "$RELEASE" ]; then
   esac
   say "Release $RELEASE from $REPO (SHA-256 verified)"
   BASE="https://github.com/$REPO/releases/download/$RELEASE"
+  ARCHIVE="learnontheroad-hermes-plugin-${RELEASE#v}.tar.gz"
   curl -fsSL --proto '=https' -o "$WORK/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
-  fetch() {
-    curl -fsSL --proto '=https' -o "$WORK/$1" "$BASE/$1"
-    line="$(awk -v n="$1" '$2 == n' "$WORK/SHA256SUMS.txt")"
-    [ -n "$line" ] || die "$1 is not listed in SHA256SUMS.txt of $RELEASE (no aggregate release-all release?)"
-    (cd "$WORK" && printf '%s\n' "$line" | sha256sum -c -) || die "Checksum mismatch for $1"
-  }
-  WHEEL="$(awk '$2 ~ /^learnontheroad_studio-.*-py3-none-any[.]whl$/ { print $2 }' "$WORK/SHA256SUMS.txt")"
-  [ "$(printf '%s\n' "$WHEEL" | grep -c .)" = "1" ] || die "Expected exactly one Studio wheel in $RELEASE"
-  PLUGIN_ARCHIVE="learnontheroad-hermes-plugin-${RELEASE#v}.tar.gz"
-  fetch "$PLUGIN_ARCHIVE"
-  fetch "$WHEEL"
-  fetch learnontheroad_studio-constraints.txt
-  mkdir "$WORK/hermes-plugin"
-  tar -xzf "$WORK/$PLUGIN_ARCHIVE" -C "$WORK/hermes-plugin"
-  PLUGIN_SRC="$WORK/hermes-plugin/carlearn"
-  STUDIO_SPEC="$WORK/$WHEEL"
-  CONSTRAINTS="$WORK/learnontheroad_studio-constraints.txt"
+  curl -fsSL --proto '=https' -o "$WORK/$ARCHIVE" "$BASE/$ARCHIVE"
+  line="$(awk -v n="$ARCHIVE" '$2 == n' "$WORK/SHA256SUMS.txt")"
+  [ -n "$line" ] || die "$ARCHIVE is not listed in SHA256SUMS.txt of $RELEASE (no release-all release?)"
+  (cd "$WORK" && printf '%s\n' "$line" | sha256sum -c -) || die "Checksum mismatch for $ARCHIVE"
+  mkdir "$WORK/bundle"
+  tar -xzf "$WORK/$ARCHIVE" -C "$WORK/bundle"
+  BUNDLE="$WORK/bundle"
+elif [ -f "$SCRIPT_DIR/carlearn/plugin.yaml" ]; then
+  BUNDLE="$SCRIPT_DIR"
+  say "Release bundle in $BUNDLE"
+fi
+
+if [ -n "$BUNDLE" ]; then
+  WHEEL="$(find "$BUNDLE" -maxdepth 1 -name 'learnontheroad_studio-*-py3-none-any.whl')"
+  [ "$(printf '%s\n' "$WHEEL" | grep -c .)" = "1" ] || die "Expected exactly one Studio wheel in the release bundle"
+  PLUGIN_SRC="$BUNDLE/carlearn"
+  STUDIO_SPEC="$WHEEL"
+  CONSTRAINTS="$BUNDLE/learnontheroad_studio-constraints.txt"
+  [ -f "$CONSTRAINTS" ] || die "Release bundle lacks learnontheroad_studio-constraints.txt"
 else
   PLUGIN_SRC="$SRC/hermes-plugin/carlearn"
   STUDIO_SPEC="$SRC/studio"
@@ -98,7 +108,7 @@ UV="$BIN/uv"
 "$UV" --version
 
 say "LearnOnTheRoad Studio (Python 3.12, locked versions from studio/uv.lock)"
-if [ -z "$RELEASE" ]; then
+if [ -z "$BUNDLE" ]; then
   (cd "$SRC/studio" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project -q -o "$CONSTRAINTS")
 fi
 # The Piper frontend depends on the exact sherpa-onnx release Studio was tested with; never resolve it freely.

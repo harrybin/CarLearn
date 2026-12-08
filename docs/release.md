@@ -11,7 +11,7 @@ production release of the same build. It reuses `release-android`,
 ```mermaid
 flowchart LR
   PF[preflight] --> A[android] & S[studio] & D[desktop] & H[hermes]
-  A & S & D & H --> C[collect + SHA256SUMS]
+  A & S & D & H --> C[collect: all + public assets]
   C --> P[play: test track]
   P --> R[GitHub release, latest]
   R --> PR[production: approval in play-production]
@@ -43,18 +43,26 @@ gh workflow run release-all -R harrybin/LearnOnTheRoad --ref main -f build_only=
 
 Add `-f production=false` to stop after the test track.
 
-The result is the Actions artifact `release-all-<version>` (90 days) containing
-the signed Android AAB **and APK**, R8 mapping, public upload certificate,
-Studio CLI Windows EXE, wheel/sdist, `learnontheroad_studio-constraints.txt`
-(locked runtime versions), desktop Windows ZIP/EXE, the Hermes plugin as
-`learnontheroad-hermes-plugin-<version>.tar.gz` plus the identical unversioned
-`learnontheroad-hermes-plugin.tar.gz`, the Hermes installer
-`learnontheroad-hermes-install.sh` and one aggregate `SHA256SUMS.txt`.
-The collector rejects missing, duplicate, empty or unexpected files before
-publication. Python distributions retain their independently maintained
-package versions. The desktop EXE is **not standalone**: extract the ZIP and run
-its EXE with the accompanying runtime directory.
+The Actions artifact `release-all-<version>` (90 days) keeps **every** product
+under `all/`: signed Android AAB and APK, R8 mapping, public upload certificate,
+Studio CLI Windows EXE, wheel/sdist, `learnontheroad_studio-constraints.txt`,
+the desktop setup, portable ZIP and EXE, the Hermes plugin archive and installer,
+with their own `SHA256SUMS.txt`. The collector rejects missing, duplicate, empty
+or unexpected files.
 
+Only end-user downloads go into the GitHub release (`public/` in the artifact):
+
+| Asset | For |
+| --- | --- |
+| `LearnOnTheRoad-<version>.apk` | Android phone (sideload; Play testers install from Google Play) |
+| `LearnOnTheRoad-Studio-Setup-windows-x64.exe` | Windows PC app, per-user Inno Setup installer |
+| `learnontheroad-hermes-plugin-<version>.tar.gz` | Hermes bundle: plugin `carlearn/`, Studio wheel, locked constraints and `install.sh` ([hermes.md](hermes.md#install-from-a-github-release)) |
+| `SHA256SUMS.txt` | SHA-256 of exactly these three files |
+
+GitHub always adds the "Source code (zip/tar.gz)" links to a tagged release;
+they cannot be removed. The desktop build receives the release version as
+`RELEASE_VERSION` (desktop-ci input `release_version`); collect fails if it
+differs from the version Android reserved.
 All component builds and their tests must succeed before Play is touched.
 The Android reusable workflow reserves the shared version tag under the
 existing `release-version` lock on publishing runs, but performs no deployment.
@@ -64,7 +72,7 @@ Missing service-account credentials fail instead of silently skipping Play.
 Only after the test upload succeeds is the single GitHub release created. It is
 **not** a pre-release and is marked **latest**, so
 `https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/<asset>`
-serves the Studio and Hermes assets (see [hermes.md](hermes.md#install-from-a-github-release)).
+serves the Windows setup, the Hermes bundle and the checksums (see [hermes.md](hermes.md#install-from-a-github-release)).
 Its deployments table shows the Play test status and the pending production stage.
 
 **Production gate:** the `production` job calls `play-production.yml`, the same
@@ -91,9 +99,9 @@ build cannot be replaced at the same Play versionCode; distribute a corrected
 build with a new version. Existing test-track releases can be halted in Console.
 
 Standalone `release-android` and `release-studio` releases do not contain the
-Hermes assets. If one of them becomes the GitHub "latest" release, the Hermes
-installer fails with a clear message; then install with an explicit
-`--from-release vX.Y.Z` of a release-all release.
+Hermes bundle. If one of them becomes the GitHub "latest" release, the Hermes
+one-liner fails at the checksum lookup; then use the pinned command of a
+release-all release.
 
 ## Android app → Google Play (internal testing)
 

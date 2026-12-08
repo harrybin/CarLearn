@@ -1,6 +1,11 @@
 name: desktop-ci
 on:
   workflow_call:
+    inputs:
+      release_version:
+        description: Release version (X.Y.Z) embedded in the desktop build; empty for CI builds
+        type: string
+        default: ""
   push:
     paths: ["desktop/**", "studio/**", "tools/windows/**", ".github/workflows/desktop-ci.yml", "docs/desktop.md"]
   pull_request:
@@ -37,9 +42,22 @@ jobs:
       - run: npm test
       - name: Test Windows signing logic (no certificate needed)
         run: powershell.exe -NoProfile -File ..\tools\windows\test-sign-executable.ps1
+      # Inno Setup 6 is preinstalled on GitHub's Windows images; build.ps1 compiles the per-user setup with $env:ISCC.
+      - name: Locate Inno Setup compiler
+        shell: pwsh
+        run: |
+          $candidates = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
+          if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found on this runner.' }
+          $version = (Get-Item -LiteralPath $iscc).VersionInfo.ProductVersion
+          if (-not $version.StartsWith('6.')) { throw "Inno Setup 6 required, found $version at $iscc" }
+          "Inno Setup $version: $iscc"
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
         env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
           WINDOWS_SIGNING_PFX_BASE64: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WINDOWS_SIGNING_PFX_BASE64 || '' }}
           WINDOWS_SIGNING_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.WINDOWS_SIGNING_PFX_PASSWORD || '' }}
           WINDOWS_SIGNING_REQUIRED: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_REQUIRED || '' }}
@@ -48,6 +66,7 @@ jobs:
         with:
           name: learnontheroad_desktop-windows-x64
           path: |
+            desktop/dist/LearnOnTheRoad-Studio-Setup-windows-x64.exe
             desktop/dist/LearnOnTheRoad-Studio-windows-x64.zip
             desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe
           if-no-files-found: error

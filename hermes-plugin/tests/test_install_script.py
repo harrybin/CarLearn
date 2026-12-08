@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import shutil
 import subprocess
 import tarfile
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -58,22 +60,38 @@ def _executable(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
+def _collector() -> ModuleType:
+    path = Path(__file__).resolve().parents[2] / "tools" / "release" / "collect_artifacts.py"
+    spec = importlib.util.spec_from_file_location("collect_artifacts", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _release(root: Path) -> Path:
-    release = root / "release"
-    release.mkdir()
+    """Public release assets as produced by tools/release/collect_artifacts.py from a minimal collected set."""
+    collected = root / "collected"
     plugin = root / "src" / "carlearn"
     plugin.mkdir(parents=True)
     (plugin / "plugin.yaml").write_text("name: carlearn\n", encoding="utf-8")
-    with tarfile.open(release / PLUGIN, "w:gz") as archive:
+    collected.mkdir()
+    with tarfile.open(collected / "learnontheroad-hermes-plugin.tar.gz", "w:gz") as archive:
         archive.add(plugin, arcname="carlearn")
-    (release / WHEEL).write_bytes(b"wheel")
-    (release / "learnontheroad_studio-constraints.txt").write_text("sherpa-onnx==2.0.3\n", encoding="utf-8")
-    lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted(release.iterdir())]
-    (release / "SHA256SUMS.txt").write_text("".join(lines), encoding="utf-8")
+    shutil.copyfile(SCRIPT, collected / "learnontheroad-hermes-install.sh")
+    (collected / WHEEL).write_bytes(b"wheel")
+    (collected / "learnontheroad_studio-constraints.txt").write_text("sherpa-onnx==2.0.3\n", encoding="utf-8")
+    (collected / "LearnOnTheRoad-1.2.3.apk").write_bytes(b"apk")
+    (collected / "LearnOnTheRoad-Studio-Setup-windows-x64.exe").write_bytes(b"setup")
+    release = root / "release"
+    assert PLUGIN in _collector().select_public(collected, release, "1.2.3")
     return release
 
 
-def _run(tmp_path: Path, release: Path) -> tuple[subprocess.CompletedProcess[str], str]:
+def _run(
+    tmp_path: Path, release: Path, command: list[str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], str]:
     home = tmp_path / "home"
     bin_dir = tmp_path / "bin"
     log = tmp_path / "log.txt"
@@ -92,26 +110,50 @@ def _run(tmp_path: Path, release: Path) -> tuple[subprocess.CompletedProcess[str
     }
     assert SH is not None
     result = subprocess.run(
-        [SH, str(SCRIPT), "--from-release", "latest"], env=env, capture_output=True, text=True, check=False
+        [SH, *(command or [str(SCRIPT), "--from-release", "latest"])],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return result, log.read_text(encoding="utf-8")
 
 
-def test_release_install_verifies_and_installs_plugin_and_studio(tmp_path: Path) -> None:
-    result, log = _run(tmp_path, _release(tmp_path))
-
+def _assert_installed(tmp_path: Path, result: subprocess.CompletedProcess[str], log: str) -> None:
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "home" / "plugins" / "carlearn" / "plugin.yaml").is_file()
-    assert "releases/download/v1.2.3/" + PLUGIN in log
     install = next(line for line in log.splitlines() if line.startswith("uv tool install"))
     assert install.endswith(WHEEL)
     assert "learnontheroad_studio-constraints.txt" in install
     assert "hermes plugins enable carlearn" in log
 
 
-def test_release_install_rejects_tampered_wheel(tmp_path: Path) -> None:
+def test_release_install_verifies_and_installs_bundle(tmp_path: Path) -> None:
+    result, log = _run(tmp_path, _release(tmp_path))
+
+    _assert_installed(tmp_path, result, log)
+    assert "releases/download/v1.2.3/" + PLUGIN in log
+
+
+def test_documented_one_liner_runs_bundled_installer(tmp_path: Path) -> None:
     release = _release(tmp_path)
-    (release / WHEEL).write_bytes(b"tampered")
+    sums = (release / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+    assert any(line.endswith("  LearnOnTheRoad-Studio-Setup-windows-x64.exe") for line in sums)
+    entry = next(line for line in sums if line.endswith("  " + PLUGIN))
+    assert entry.split("  ")[0] == hashlib.sha256((release / PLUGIN).read_bytes()).hexdigest()
+    extracted = tmp_path / "extracted"
+    with tarfile.open(release / PLUGIN) as bundle:
+        bundle.extractall(extracted, filter="data")
+
+    result, log = _run(tmp_path, release, [str(extracted / "install.sh")])
+
+    _assert_installed(tmp_path, result, log)
+    assert "releases/download" not in log
+
+
+def test_release_install_rejects_tampered_bundle(tmp_path: Path) -> None:
+    release = _release(tmp_path)
+    (release / PLUGIN).write_bytes(b"tampered")
 
     result, log = _run(tmp_path, release)
 

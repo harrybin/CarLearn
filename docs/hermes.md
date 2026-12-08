@@ -83,27 +83,26 @@ Placeholders: `hermes` = name of the container (`docker ps`), `~/LearnOnTheRoad`
 ### Install from a GitHub release
 
 Every `release-all` release (see [release.md](release.md#all-products--google-play-testing--gated-production)) attaches
-the plugin archive `learnontheroad-hermes-plugin-<version>.tar.gz` (plus the identical unversioned
-`learnontheroad-hermes-plugin.tar.gz`), the Studio wheel `learnontheroad_studio-<studio version>-py3-none-any.whl`,
-`learnontheroad_studio-constraints.txt` (versions locked by `studio/uv.lock`), the installer
-`learnontheroad-hermes-install.sh` and `SHA256SUMS.txt`. Stable URLs:
+one Hermes bundle `learnontheroad-hermes-plugin-<version>.tar.gz` and `SHA256SUMS.txt`. The bundle contains the plugin
+directory `carlearn/`, `install.sh`, the Studio wheel `learnontheroad_studio-<studio version>-py3-none-any.whl` and
+`learnontheroad_studio-constraints.txt` (versions locked by `studio/uv.lock`); `install.sh` installs from these files
+without further downloads.
 
-```text
-https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/learnontheroad-hermes-install.sh
-https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/learnontheroad-hermes-plugin.tar.gz
-https://github.com/harrybin/LearnOnTheRoad/releases/latest/download/SHA256SUMS.txt
-```
-
-One line on the Docker host replaces steps 2 and 3 (prerequisites from step 1 apply; continue with step 4). It
-verifies the installer against `SHA256SUMS.txt`; the installer resolves `latest` to one tag and verifies the plugin
-archive, wheel and constraints against the same file before installing anything:
+One line on the Docker host replaces steps 2 and 3 (prerequisites from step 1 apply; continue with step 4). It reads the
+bundle name from the latest release's `SHA256SUMS.txt` and verifies the bundle before extracting anything:
 
 ```bash
-docker exec -u hermes hermes sh -c 'set -e; cd "$(mktemp -d)"; u=https://github.com/harrybin/LearnOnTheRoad/releases/latest/download; curl -fsSL --proto =https -O "$u/SHA256SUMS.txt" -O "$u/learnontheroad-hermes-install.sh"; grep "  learnontheroad-hermes-install.sh$" SHA256SUMS.txt | sha256sum -c -; sh learnontheroad-hermes-install.sh --from-release latest'
+docker exec -u hermes hermes sh -c 'set -e; cd "$(mktemp -d)"; u=https://github.com/harrybin/LearnOnTheRoad/releases/latest/download; curl -fsSL --proto =https -O "$u/SHA256SUMS.txt"; f=$(grep -o "learnontheroad-hermes-plugin-[0-9.]*\.tar\.gz$" SHA256SUMS.txt); curl -fsSL --proto =https -O "$u/$f"; grep "  $f$" SHA256SUMS.txt | sha256sum -c -; tar -xzf "$f"; sh install.sh'
 ```
 
-To pin a version, replace `latest/download` with `download/vX.Y.Z` and `--from-release latest` with
-`--from-release vX.Y.Z`; each release's notes contain that pinned command. The checksums come from the same GitHub
+Pinned version (each release's notes contain this command with the version filled in):
+
+```bash
+docker exec -u hermes hermes sh -c 'set -e; cd "$(mktemp -d)"; u=https://github.com/harrybin/LearnOnTheRoad/releases/download/vX.Y.Z; f=learnontheroad-hermes-plugin-X.Y.Z.tar.gz; curl -fsSL --proto =https -O "$u/SHA256SUMS.txt" -O "$u/$f"; grep "  $f$" SHA256SUMS.txt | sha256sum -c -; tar -xzf "$f"; sh install.sh'
+```
+
+With a repository checkout in the container, `sh hermes-plugin/scripts/install-in-container.sh --from-release latest`
+(or `vX.Y.Z`) downloads and verifies the same bundle and installs from it. The checksums come from the same GitHub
 release over HTTPS: they detect corrupted or mixed-up downloads, not a compromised release. Plugin ID, data and
 configuration stay `carlearn`, so updating with a newer release keeps token, signing key and packages.
 
@@ -386,7 +385,7 @@ from the cookie `hermes_session_rt`. On `401`, the app renews the token; otherwi
 | "Working directory … is not writable" ("Arbeitsverzeichnis … ist nicht beschreibbar") | Permissions: UID/GID 10000 needs write access (NFS squash, CIFS `uid=10000,gid=10000`), share not `ro`. |
 | "… is a directory instead of a reference" ("… ist ein Verzeichnis statt eines Verweises") | `/opt/data/plugin-data/carlearn/studio-home/` contains a real `voices/` or `drafts/`. Move or delete it by hand; the plugin deletes nothing. |
 | Script: "Locked constraints lack a sherpa-onnx pin." | `studio/uv.lock` or the release constraints file was modified. sherpa-onnx must stay pinned to the version Studio is tested with. |
-| Release install: "... is not listed in SHA256SUMS.txt" | The selected release is not a `release-all` release (e.g. a standalone Android release became "latest"). Use `--from-release vX.Y.Z` of a `release-all` release. |
+| Release install: "... is not listed in SHA256SUMS.txt" or the bundle name lookup finds nothing | The selected release is not a `release-all` release (e.g. a standalone Android release became "latest"). Use the pinned command of a `release-all` release. |
 | Release install: "Checksum mismatch for ..." | Download corrupted or the release assets changed. Do not bypass the check; retry, or report it if it persists. |
 | Every `hermes` command warns "install out of sync (pnpm…)" | Harmless; concerns Hermes's web UI, not the plugin. |
 

@@ -1,6 +1,7 @@
 import hashlib
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -162,12 +163,23 @@ class CollectArtifactsTest(unittest.TestCase):
             "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
             "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
+            "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
         ]
-        self.released = sorted([*self.names, "learnontheroad-hermes-plugin-0.1.1.tar.gz"])
+        self.released = sorted(self.names)
+        self.public_dir = Path(self.temp.name) / "public"
+        self.public = sorted([
+            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
+            "learnontheroad-hermes-plugin-0.1.1.tar.gz",
+        ])
         for index, name in enumerate(self.names):
             folder = self.source / str(index)
             folder.mkdir(parents=True)
             (folder / name).write_bytes(name.encode())
+        plugin = Path(self.temp.name) / "carlearn"
+        plugin.mkdir()
+        (plugin / "plugin.yaml").write_text("name: carlearn\n")
+        with tarfile.open(self.source / "7" / self.names[7], "w:gz") as archive:
+            archive.add(plugin, arcname="carlearn")
         (self.source / "SHA256SUMS.txt").write_text("old product checksum")
 
     def test_flatten_all_products_and_hash_actual_bytes(self) -> None:
@@ -181,17 +193,43 @@ class CollectArtifactsTest(unittest.TestCase):
     def test_offline_cli_dry_run_collects_every_product(self) -> None:
         result = subprocess.run(
             [sys.executable, str(Path(collect_artifacts.__file__)), "--source", str(self.source),
-             "--dest", str(self.dest), "--version", "0.1.1"],
+             "--dest", str(self.dest), "--public", str(self.public_dir), "--version", "0.1.1"],
             capture_output=True, text=True, check=True,
         )
-        self.assertEqual(result.stdout.splitlines(), self.released)
+        self.assertEqual(result.stdout.splitlines(), [*self.released, *(f"public: {n}" for n in self.public)])
         self.assertEqual(len(list(self.dest.iterdir())), len(self.released) + 1)
 
-    def test_versioned_hermes_plugin_matches_stable_download(self) -> None:
+    def test_public_release_contains_only_end_user_downloads(self) -> None:
         collect_artifacts.collect(self.source, self.dest, "0.1.1")
-        stable = (self.dest / "learnontheroad-hermes-plugin.tar.gz").read_bytes()
-        self.assertEqual((self.dest / "learnontheroad-hermes-plugin-0.1.1.tar.gz").read_bytes(), stable)
+        self.assertEqual(collect_artifacts.select_public(self.dest, self.public_dir, "0.1.1"), self.public)
+        self.assertEqual(sorted(p.name for p in self.public_dir.iterdir()), sorted([*self.public, "SHA256SUMS.txt"]))
+        checksums = (self.public_dir / "SHA256SUMS.txt").read_text().splitlines()
+        self.assertEqual([line.split("  ")[1] for line in checksums], self.public)
+        for line in checksums:
+            digest, name = line.split("  ")
+            self.assertEqual(digest, hashlib.sha256((self.public_dir / name).read_bytes()).hexdigest())
 
+    def test_hermes_bundle_has_everything_the_installer_needs(self) -> None:
+        collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        collect_artifacts.select_public(self.dest, self.public_dir, "0.1.1")
+        with tarfile.open(self.public_dir / "learnontheroad-hermes-plugin-0.1.1.tar.gz") as bundle:
+            members = {m.name: m for m in bundle.getmembers()}
+            self.assertEqual(
+                sorted(members),
+                ["carlearn/plugin.yaml", "install.sh", "learnontheroad_studio-0.2.0-py3-none-any.whl",
+                 "learnontheroad_studio-constraints.txt"],
+            )
+            self.assertEqual(members["install.sh"].mode, 0o755)
+            installer = bundle.extractfile("install.sh")
+            assert installer is not None
+            self.assertEqual(installer.read(), b"learnontheroad-hermes-install.sh")
+
+    def test_hermes_bundle_rejects_paths_outside_plugin(self) -> None:
+        collect_artifacts.collect(self.source, self.dest, "0.1.1")
+        with tarfile.open(self.dest / "learnontheroad-hermes-plugin.tar.gz", "w:gz") as archive:
+            archive.add(__file__, arcname="../evil.py")
+        with self.assertRaisesRegex(SystemExit, "unexpected path"):
+            collect_artifacts.select_public(self.dest, self.public_dir, "0.1.1")
     def test_missing_hermes_installer_is_rejected(self) -> None:
         (self.source / "10" / self.names[10]).unlink()
         with self.assertRaisesRegex(SystemExit, "learnontheroad-hermes-install.sh"):
