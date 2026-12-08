@@ -19,6 +19,10 @@
     <string name="library_target_hint">Beide Ziele bleiben gespeichert; ein Wechsel löscht die andere Kopplung nicht.</string>
     <string name="library_continue_listening">Weiterhören</string>
     <string name="library_course_summary">%1$s · %2$s</string>
+    <string name="library_show_chapters">Kapitel anzeigen (%1$d)</string>
+    <string name="library_hide_chapters">Kapitel ausblenden (%1$d)</string>
+    <string name="library_expanded">Ausgeklappt</string>
+    <string name="library_collapsed">Eingeklappt</string>
     <plurals name="library_chapters">
         <item quantity="one">%d Kapitel</item>
         <item quantity="other">%d Kapitel</item>
