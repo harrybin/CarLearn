@@ -167,6 +167,9 @@ def test_ui_load_timeout_fails_startup_without_showing_window(monkeypatch: pytes
     monkeypatch.setattr(app, "STARTUP_TIMEOUT", 0.05)
     monkeypatch.setenv("CARLEARN_DESKTOP_HOME", str(tmp_path))
     (tmp_path / "settings.json").write_text('{"language": "en"}', encoding="utf-8")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    monkeypatch.setattr(app, "files", lambda _package: tmp_path)
     monkeypatch.setattr(sys, "argv", ["studio"])
     try:
         with pytest.raises(RuntimeError, match="did not load"):
