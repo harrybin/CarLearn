@@ -3,7 +3,7 @@ name: release-all
 # One release for every product. Public assets are end-user downloads only: Android APK, Windows desktop setup, one
 # Hermes bundle (plugin, Studio wheel, constraints, installer) and SHA256SUMS.txt. AAB, mapping, upload certificate,
 # portable ZIP, standalone EXEs and Python distributions stay in the release-all-<version> Actions artifact (all/).
-#   preflight → android | studio | desktop | hermes (existing workflows via workflow_call) → collect
+#   preflight → android | studio | hermes; android → desktop; all four reusable workflows → collect
 #   → play (Google Play test track) → release (GitHub release, marked latest) → production (play-production approval).
 # Only a manual workflow_dispatch on main with build_only=false publishes; every other run is a dry run that builds,
 # tests and collects all products without reserving a tag, creating a release or contacting Google Play.

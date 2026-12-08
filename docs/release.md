@@ -10,7 +10,8 @@ production release of the same build. It reuses `release-android`,
 
 ```mermaid
 flowchart LR
-  PF[preflight] --> A[android] & S[studio] & D[desktop] & H[hermes]
+  PF[preflight] --> A[android] & S[studio] & H[hermes]
+  A --> D[desktop]
   A & S & D & H --> C[collect: all + public assets]
   C --> P[play: test track]
   P --> R[GitHub release, latest]
