@@ -25,6 +25,7 @@ google-services.json
 .vs/
 .vscode/
 *.user
+.impeccable/hook.cache.json
 
 # Python (studio/, tools/)
 .venv/
