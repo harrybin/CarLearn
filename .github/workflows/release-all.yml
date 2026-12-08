@@ -8,6 +8,8 @@ name: release-all
 # Only a manual workflow_dispatch on main with build_only=false publishes; every other run is a dry run that builds,
 # tests and collects all products without reserving a tag, creating a release or contacting Google Play.
 on:
+  push: # Temporary branch-only nonpublishing integration test.
+    branches: [harrybin-gesamt-release-play-test]
   workflow_dispatch:
     inputs:
       bump:
