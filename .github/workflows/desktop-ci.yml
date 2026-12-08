@@ -52,7 +52,7 @@ jobs:
           if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found on this runner.' }
           $version = (Get-Item -LiteralPath $iscc).VersionInfo.ProductVersion
           if (-not $version.StartsWith('6.')) { throw "Inno Setup 6 required, found $version at $iscc" }
-          "Inno Setup $version: $iscc"
+          "Inno Setup ${version}: $iscc"
           "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
