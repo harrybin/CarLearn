@@ -50,6 +50,8 @@ jobs:
           if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found on this runner.' }
           $banner = (& $iscc /? 2>&1 | Out-String)
           if ($banner -notmatch 'Inno Setup 6 Command-Line Compiler') { throw "Inno Setup 6 required: $banner" }
+          # ISCC /? reports its help with a nonzero exit; the banner above is the validation.
+          $global:LASTEXITCODE = 0
           "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
