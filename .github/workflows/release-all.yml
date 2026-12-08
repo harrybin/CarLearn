@@ -1,7 +1,8 @@
 name: release-all
 
-# One release for every product: signed Android AAB/APK, Studio CLI EXE + wheel/sdist + constraints, Windows desktop
-# ZIP/EXE, Hermes plugin archive + checksum-verifying installer, and one SHA256SUMS.txt.
+# One release for every product. Public assets are end-user downloads only: Android APK, Windows desktop setup, one
+# Hermes bundle (plugin, Studio wheel, constraints, installer) and SHA256SUMS.txt. AAB, mapping, upload certificate,
+# portable ZIP, standalone EXEs and Python distributions stay in the release-all-<version> Actions artifact (all/).
 #   preflight → android | studio | desktop | hermes (existing workflows via workflow_call) → collect
 #   → play (Google Play test track) → release (GitHub release, marked latest) → production (play-production approval).
 # Only a manual workflow_dispatch on main with build_only=false publishes; every other run is a dry run that builds,
@@ -49,8 +50,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       publish: ${{ steps.mode.outputs.publish }}
+      version: ${{ steps.next.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      # Same computation as release-android's version job; collect fails if they diverge (e.g. a concurrent tag).
+      - name: Expected release version
+        id: next
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: python3 tools/release/next_version.py "$BUMP" | tee -a "$GITHUB_OUTPUT"
       - name: Decide publish mode
         id: mode
         env:
@@ -102,6 +112,8 @@ jobs:
   desktop:
     needs: preflight
     uses: ./.github/workflows/desktop-ci.yml
+    with:
+      release_version: ${{ needs.preflight.outputs.version }}
     secrets: inherit
 
   hermes:
@@ -117,14 +129,21 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
-      - name: Require all products and create aggregate checksums
+      - name: Require all products, select public release assets and create checksums
         env:
           VERSION: ${{ needs.android.outputs.version }}
-        run: python3 tools/release/collect_artifacts.py --source artifacts --dest dist --version "$VERSION"
+          DESKTOP_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          if [ "$VERSION" != "$DESKTOP_VERSION" ]; then
+            echo "::error::Desktop was built as $DESKTOP_VERSION but Android reserved $VERSION; rerun the workflow."
+            exit 1
+          fi
+          python3 tools/release/collect_artifacts.py --source artifacts --dest dist/all --public dist/public \
+            --version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-all-${{ needs.android.outputs.version }}
-          path: dist/*
+          path: dist/
           if-no-files-found: error
           retention-days: 90
       - name: Build summary
@@ -136,9 +155,9 @@ jobs:
           {
             echo "### LearnOnTheRoad $VERSION (versionCode $CODE)"
             echo "All products built, tested and collected. publish=$PUBLISH."
-            echo 'Desktop EXE requires the runtime from the Windows ZIP; it is not standalone.'
+            echo 'Public GitHub release assets (all products are in this run''s artifact):'
             echo '```'
-            cat dist/SHA256SUMS.txt
+            cat dist/public/SHA256SUMS.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -176,10 +195,10 @@ jobs:
           NOTES: ${{ inputs.release_notes }}
           LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
         run: |
-          (cd dist && sha256sum --check SHA256SUMS.txt)
+          (cd dist/all && sha256sum --check SHA256SUMS.txt)
           python3 tools/release/play_publish.py upload --package harrybin.carlearn --name "$VERSION" \
             --track "$TRACK" --status "$STATUS" --notes "$NOTES" --notes-languages "$LANGUAGES" \
-            --bundle "dist/LearnOnTheRoad-$VERSION.aab" --mapping "dist/LearnOnTheRoad-$VERSION-mapping.txt" \
+            --bundle "dist/all/LearnOnTheRoad-$VERSION.aab" --mapping "dist/all/LearnOnTheRoad-$VERSION-mapping.txt" \
             --expected-code "$CODE"
 
   release:
@@ -195,7 +214,7 @@ jobs:
           name: release-all-${{ needs.android.outputs.version }}
           path: dist
       # Not a pre-release: releases/latest/download/... must resolve to these Studio and Hermes assets.
-      - name: Create one GitHub release containing every product
+      - name: Create one GitHub release with the end-user downloads
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -208,7 +227,7 @@ jobs:
           TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          (cd dist && sha256sum --check SHA256SUMS.txt)
+          (cd dist/public && sha256sum --check SHA256SUMS.txt)
           if [ "$PRODUCTION" = "true" ]; then
             production="⏳ Awaiting approval in [workflow run]($RUN_URL)"
           else
@@ -223,22 +242,27 @@ jobs:
           | Test (Google Play $TRACK) | ✅ [Uploaded]($TEST_URL) ($STATUS) $(date -u +%Y-%m-%d) | $CODE |
           | Release (Google Play production) | $production | same artifact |
 
-          Android AAB/APK, Studio CLI EXE, wheel/sdist and constraints, Windows desktop ZIP/EXE,
-          Hermes plugin archive and installer, and SHA-256 checksums are attached.
-          The desktop EXE requires the accompanying ZIP runtime; extract the ZIP to run it.
-          Python distributions retain their own package versions.
+          | Download | For |
+          | --- | --- |
+          | \`LearnOnTheRoad-$VERSION.apk\` | Android phone (sideload; Play testers get it from Google Play) |
+          | \`LearnOnTheRoad-Studio-Setup-windows-x64.exe\` | Windows PC app: per-user setup, no admin rights needed |
+          | \`learnontheroad-hermes-plugin-$VERSION.tar.gz\` | Hermes plugin with Studio wheel and installer (see below) |
+          | \`SHA256SUMS.txt\` | SHA-256 checksums of these files |
+
+          AAB, R8 mapping, upload certificate, portable ZIP and developer builds remain in the
+          [workflow run]($RUN_URL) artifacts.
 
           ## Hermes plugin (plugin ID \`carlearn\`)
 
           Install or update plugin and Studio inside the Hermes container; every download is SHA-256 verified:
 
           \`\`\`sh
-          docker exec -u hermes hermes sh -c 'set -e; cd "\$(mktemp -d)"; u=$base; curl -fsSL --proto =https -O "\$u/SHA256SUMS.txt" -O "\$u/learnontheroad-hermes-install.sh"; grep "  learnontheroad-hermes-install.sh\$" SHA256SUMS.txt | sha256sum -c -; sh learnontheroad-hermes-install.sh --from-release $TAG'
+          docker exec -u hermes hermes sh -c 'set -e; cd "\$(mktemp -d)"; u=$base; f=learnontheroad-hermes-plugin-$VERSION.tar.gz; curl -fsSL --proto =https -O "\$u/SHA256SUMS.txt" -O "\$u/\$f"; grep "  \$f\$" SHA256SUMS.txt | sha256sum -c -; tar -xzf "\$f"; sh install.sh'
           \`\`\`
 
           Details: [docs/hermes.md](https://github.com/$GH_REPO/blob/$TAG/docs/hermes.md).
           EOF
-          gh release create "$TAG" dist/* --verify-tag --latest --title "LearnOnTheRoad $VERSION" \
+          gh release create "$TAG" dist/public/* --verify-tag --latest --title "LearnOnTheRoad $VERSION" \
             --notes-file notes.md --generate-notes
 
   production:
