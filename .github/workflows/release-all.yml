@@ -1,0 +1,199 @@
+name: release-all
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version part to increase over the highest Android release tag
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      track:
+        description: Google Play testing track (never production)
+        type: choice
+        options: [internal, alpha, beta]
+        default: internal
+      play_status:
+        description: Use draft while the Play app itself is still a draft
+        type: choice
+        options: [completed, draft]
+        default: completed
+      release_notes:
+        description: Optional Play What's new text (max 500 characters)
+        type: string
+      build_only:
+        description: Build and test all artifacts; no tag, GitHub release or Play upload
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-all
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate release request offline
+        env:
+          BUILD_ONLY: ${{ inputs.build_only }}
+          TRACK: ${{ inputs.track }}
+          NOTES: ${{ inputs.release_notes }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ github.ref == 'refs/heads/main' && !inputs.build_only && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/* ]]; then
+            echo "::error::Run this workflow from a branch, not a tag."
+            exit 1
+          fi
+          if [ "$BUILD_ONLY" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Publishing is allowed only from main; use build_only=true on other refs."
+            exit 1
+          fi
+          python3 -c 'import os; import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.release_notes(os.environ["NOTES"], []); assert os.environ["TRACK"] in ("internal", "alpha", "beta")'
+          if [ "$BUILD_ONLY" != "true" ]; then
+            python3 -c 'import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.credentials_info()'
+          fi
+          python3 -m unittest discover -s tools/release/tests
+
+  android:
+    needs: preflight
+    permissions:
+      contents: write # Existing version job reserves the shared vX.Y.Z tag only for publishing.
+    uses: ./.github/workflows/release-android.yml
+    with:
+      bump: ${{ inputs.bump }}
+      build_only: ${{ inputs.build_only }}
+      artifacts_only: true
+    secrets: inherit
+
+  studio:
+    needs: preflight
+    permissions:
+      contents: write # Required by the existing tag-release job; reusable artifact mode keeps it skipped.
+    uses: ./.github/workflows/release-studio.yml
+    with:
+      artifacts_only: true
+    secrets: inherit
+
+  desktop:
+    needs: preflight
+    uses: ./.github/workflows/desktop-ci.yml
+    secrets: inherit
+
+  hermes:
+    needs: preflight
+    uses: ./.github/workflows/hermes-plugin-ci.yml
+
+  collect:
+    needs: [android, studio, desktop, hermes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: artifacts
+      - name: Require all products and create aggregate checksums
+        env:
+          VERSION: ${{ needs.android.outputs.version }}
+        run: python3 tools/release/collect_artifacts.py --source artifacts --dest dist --version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-all-${{ needs.android.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Build summary
+        env:
+          VERSION: ${{ needs.android.outputs.version }}
+          CODE: ${{ needs.android.outputs.version_code }}
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          echo "### LearnOnTheRoad $VERSION (versionCode $CODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "All products built and tested. build_only=$BUILD_ONLY." >> "$GITHUB_STEP_SUMMARY"
+          echo 'Desktop EXE requires the runtime from the Windows ZIP; it is not standalone.' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+
+  play:
+    if: ${{ !inputs.build_only }}
+    needs: [android, collect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: play-internal
+      url: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-all-${{ needs.android.outputs.version }}
+          path: dist
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - name: Require Play credentials
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -c 'import sys; sys.path.insert(0, "tools/release"); import play_publish; play_publish.credentials_info()'
+      - run: pip install -r tools/release/requirements-play.txt
+      - name: Upload tested AAB to Play testing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION: ${{ needs.android.outputs.version }}
+          CODE: ${{ needs.android.outputs.version_code }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+          LANGUAGES: ${{ vars.PLAY_NOTES_LANGUAGES || 'de-DE,en-US' }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          python3 tools/release/play_publish.py upload --package harrybin.carlearn --name "$VERSION" \
+            --track "$TRACK" --status "$STATUS" --notes "$NOTES" --notes-languages "$LANGUAGES" \
+            --bundle "dist/LearnOnTheRoad-$VERSION.aab" --mapping "dist/LearnOnTheRoad-$VERSION-mapping.txt" \
+            --expected-code "$CODE"
+
+  release:
+    if: ${{ !inputs.build_only }}
+    needs: [android, collect, play]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-all-${{ needs.android.outputs.version }}
+          path: dist
+      - name: Create one GitHub pre-release containing every product
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.android.outputs.version }}
+          TAG: ${{ needs.android.outputs.tag }}
+          CODE: ${{ needs.android.outputs.version_code }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.play_status }}
+          TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.carlearn' }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          cat > notes.md <<EOF
+          ## Deployments
+
+          | Channel | Status | versionCode |
+          | --- | --- | --- |
+          | Google Play $TRACK | $STATUS ([tester opt-in]($TEST_URL)) | $CODE |
+          | Google Play production | Not scheduled | - |
+
+          Android AAB/APK, Studio CLI EXE, wheel/sdist, Windows desktop ZIP/EXE,
+          Hermes plugin and SHA-256 checksums are attached.
+          The desktop EXE requires the accompanying ZIP runtime; extract the ZIP to run it.
+          Python distributions retain their own package versions.
+          EOF
+          gh release create "$TAG" dist/* --verify-tag --prerelease --title "LearnOnTheRoad $VERSION" \
+            --notes-file notes.md --generate-notes

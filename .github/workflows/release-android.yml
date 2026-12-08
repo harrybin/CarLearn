@@ -1,7 +1,7 @@
 name: release-android
 
-# One signed artifact per release (analogous to alfatherapp's release.yml, phone AAB only):
-#   version (compute next vX.Y.Z + versionCode, reserve the tag) → build (signed AAB, mapping, SHA256SUMS)
+# Signed Android artifacts per release (analogous to alfatherapp's release.yml):
+#   version (compute next vX.Y.Z + versionCode, reserve the tag) → build (signed AAB/APK, mapping, SHA256SUMS)
 #   → test (in parallel) + deploy-test (Play test track, default "internal"; GitHub pre-release with a deployments table)
 #   → deploy-production (main only, after approval in the play-production environment; promotes the same versionCode).
 # Without PLAY_SERVICE_ACCOUNT_JSON the run still succeeds: deploy-test skips the Play upload with a notice, the
@@ -9,6 +9,25 @@ name: release-android
 # and tests without reserving a tag or touching Play/GitHub releases (for validating the pipeline). Setup: docs/release.md.
 
 on:
+  workflow_call:
+    inputs:
+      bump:
+        type: string
+        default: patch
+      build_only:
+        type: boolean
+        default: true
+      artifacts_only:
+        description: Build and test for the aggregate release; never deploy from this workflow
+        type: boolean
+        default: true
+    outputs:
+      version:
+        value: ${{ jobs.version.outputs.version }}
+      tag:
+        value: ${{ jobs.version.outputs.tag }}
+      version_code:
+        value: ${{ jobs.version.outputs.version_code }}
   workflow_dispatch:
     inputs:
       bump:
@@ -62,7 +81,7 @@ jobs:
       tag: ${{ steps.next.outputs.tag }}
       version_code: ${{ steps.next.outputs.version_code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -93,14 +112,14 @@ jobs:
       LEARNONTHEROAD_VERSION_NAME: ${{ needs.version.outputs.version }}
       LEARNONTHEROAD_VERSION_CODE: ${{ needs.version.outputs.version_code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           cache-read-only: true
 
@@ -129,12 +148,12 @@ jobs:
           # Public upload certificate (no secret) for Play App Signing.
           keytool -exportcert -rfc -storetype PKCS12 -keystore "$RUNNER_TEMP/upload.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" > "dist/LearnOnTheRoad-$VERSION-upload-certificate.pem"
 
-      - name: Signed bundle
+      - name: Signed bundle and APK
         env:
           LEARNONTHEROAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
           LEARNONTHEROAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           LEARNONTHEROAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
-        run: ./gradlew :app:bundleRelease --console=plain
+        run: ./gradlew :app:bundleRelease :app:assembleRelease --console=plain
 
       - name: Remove signing material
         if: always()
@@ -143,6 +162,7 @@ jobs:
       - name: Collect release files
         run: |
           cp app/build/outputs/bundle/release/app-release.aab "dist/LearnOnTheRoad-$VERSION.aab"
+          cp app/build/outputs/apk/release/app-release.apk "dist/LearnOnTheRoad-$VERSION.apk"
           cp app/build/outputs/mapping/release/mapping.txt "dist/LearnOnTheRoad-$VERSION-mapping.txt"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           ls -l dist
@@ -155,7 +175,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ needs.version.outputs.version }}
           path: dist/
@@ -168,14 +188,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           cache-read-only: true
 
@@ -184,14 +204,14 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-reports
           path: "**/build/reports/"
           retention-days: 7
 
   deploy-test:
-    if: ${{ !inputs.build_only }}
+    if: ${{ !inputs.build_only && !inputs.artifacts_only }}
     needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
@@ -206,14 +226,14 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       CODE: ${{ needs.version.outputs.version_code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-${{ needs.version.outputs.version }}
           path: dist
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
 
@@ -276,7 +296,7 @@ jobs:
             --notes-file notes.md --generate-notes
 
   deploy-production:
-    if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only && needs.deploy-test.outputs.uploaded == 'true'
+    if: github.ref == 'refs/heads/main' && !inputs.test_only && !inputs.build_only && !inputs.artifacts_only && needs.deploy-test.outputs.uploaded == 'true'
     needs: [version, test, deploy-test]
     runs-on: ubuntu-latest
     permissions:
@@ -289,9 +309,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
 

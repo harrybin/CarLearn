@@ -126,9 +126,32 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def api_error_message(status: int, content: bytes) -> str:
+    try:
+        error = json.loads(content).get("error", {})
+        message = error.get("message", "") if isinstance(error, dict) else ""
+    except (ValueError, AttributeError):
+        message = ""
+    if not isinstance(message, str):
+        message = ""
+    result = f"Google Play request failed (HTTP {status}): {message or 'no error message returned'}"
+    if any(term in message.lower() for term in ("wrong key", "upload key", "certificate fingerprint", "different certificate")):
+        result += (
+            "\nThe upload certificate may not match Play App Signing. Request the upload-key reset in Play Console "
+            "and wait until Google accepts the configured key before retrying. Do not change harrybin.carlearn "
+            "or bypass signing (docs/release.md)."
+        )
+    return result
+
+
 def main(argv: list[str] | None = None) -> None:
+    from googleapiclient.errors import HttpError
+
     args = parser().parse_args(argv)
-    publish(args, service(credentials_info()).edits())
+    try:
+        publish(args, service(credentials_info()).edits())
+    except HttpError as exc:
+        raise PublishError(api_error_message(exc.resp.status, exc.content)) from None
 
 
 if __name__ == "__main__":

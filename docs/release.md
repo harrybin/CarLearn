@@ -1,12 +1,75 @@
 # Release
 
+## All products + Google Play testing
+
+Use **release-all** (`.github/workflows/release-all.yml`) for a single GitHub
+pre-release with every product and a Play Store test release. It reuses
+`release-android`, `release-studio`, `desktop-ci` and `hermes-plugin-ci` via
+`workflow_call`; the standalone workflows remain available.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `bump` | `patch` | Next shared `vX.Y.Z` tag and Android versionCode; also supports `minor`/`major` |
+| `track` | `internal` | Testing only: `internal`, `alpha` or `beta`; no production promotion |
+| `play_status` | `completed` | `draft` when the Play app itself is still a draft; a draft is not yet installable by testers |
+| `release_notes` | empty | Play "What's new", max 500 characters |
+| `build_only` | **`true`** | Builds/tests every product and collects artifacts, but creates **no tag, GitHub release or Play edit/upload** |
+
+Run from a branch; publishing is restricted to `main`. After the workflow is
+merged into the default branch, first run the safe build-only path:
+
+```powershell
+Remove-Item Env:\GH_TOKEN,Env:\GITHUB_TOKEN -ErrorAction SilentlyContinue
+gh workflow run release-all -R harrybin/LearnOnTheRoad --ref main -f build_only=true
+```
+
+Only with explicit release approval, publish to internal testing:
+
+```powershell
+gh workflow run release-all -R harrybin/LearnOnTheRoad --ref main -f build_only=false -f track=internal -f play_status=completed
+```
+
+The result is the Actions artifact `release-all-<version>` (90 days) containing
+the signed Android AAB **and APK**, R8 mapping, public upload certificate,
+Studio CLI Windows EXE, wheel/sdist, desktop Windows ZIP/EXE, Hermes plugin
+`learnontheroad-hermes-plugin.tar.gz` and one aggregate `SHA256SUMS.txt`.
+The collector rejects missing, duplicate, empty or unexpected files before
+publication. Python distributions retain their independently maintained
+package versions. The desktop EXE is **not standalone**: extract the ZIP and run
+its EXE with the accompanying runtime directory.
+
+All component builds and their tests must succeed before Play is touched.
+The Android reusable workflow reserves the shared version tag under the
+existing `release-version` lock on publishing runs, but performs no deployment.
+Aggregate runs are serialized. Play upload then uses the existing protected
+`play-internal` environment, the same `PLAY_*` secrets and applicationId
+`harrybin.carlearn`. Missing service-account credentials fail instead of silently
+skipping Play. Only after Play succeeds is the single GitHub pre-release created;
+`draft` status is explicitly recorded in its deployment table. Production is
+never scheduled. No store listing metadata is changed.
+
+**Current upload-key prerequisite:** the newly configured upload key must be
+accepted through an **upload-key reset in Play Console** before uploads signed
+with it will work. A wrong-key rejection stops publication with this diagnostic;
+do not replace the app, change signing identities or bypass verification.
+
+For a failed build or rejected Play upload, the tag may already be reserved,
+but the aggregate artifact remains downloadable once collection succeeds.
+Correct the underlying problem, then use **Re-run failed jobs** on that same
+run to retain its version and built artifacts. If only GitHub release creation
+failed, retry that job, not the successful Play upload. A fresh dispatch reserves
+a new version. Do not blindly rerun a Play job if its commit outcome is uncertain:
+inspect the selected track/versionCode in Console first. An accepted native
+build cannot be replaced at the same Play versionCode; distribute a corrected
+build with a new version. Existing test-track releases can be halted in Console.
+
 ## Android app → Google Play (internal testing)
 
-`release-android.yml` is the only Android release workflow, modelled on alfatherapp's `release.yml` (phone AAB only). It runs via **workflow_dispatch** only; tags are created by the workflow itself.
+`release-android.yml` remains the standalone Android release workflow, modelled on alfatherapp's `release.yml`. It runs via **workflow_dispatch** or as the reusable Android build for `release-all`; tags are created by the workflow itself.
 
 ```mermaid
 flowchart LR
-  V[version: next vX.Y.Z + versionCode, reserve tag] --> B[build: signed AAB, mapping, SHA256SUMS]
+  V[version: next vX.Y.Z + versionCode, reserve tag] --> B[build: signed AAB/APK, mapping, SHA256SUMS]
   B --> T[test: ktlint, Lint, tests, Kover]
   B --> D[deploy-test: Play test track + GitHub pre-release]
   T --> P[deploy-production: approval in play-production, promote same versionCode]
@@ -28,7 +91,7 @@ gh workflow run release-android -R harrybin/LearnOnTheRoad --ref main -f test_on
 ```
 
 - **Version:** `tools/release/next_version.py` computes versionName `X.Y.Z` and versionCode `X*1000000 + Y*10000 + Z*100` (0.1.1 → 10100, always above the first manual upload's 5). The version job pushes the tag `vX.Y.Z` first, so overlapping runs never share a version. Gradle reads `LEARNONTHEROAD_VERSION_NAME`/`LEARNONTHEROAD_VERSION_CODE`, with legacy `CARLEARN_*` fallback (locally: `0.1.0-dev`/1).
-- **Build:** refuses to run without all four `PLAY_UPLOAD_*` secrets (no debug-signed releases), builds the R8 bundle, deletes the keystore in an `if: always()` step and stores `LearnOnTheRoad-<v>.aab`, `-mapping.txt`, `-upload-certificate.pem` and `SHA256SUMS.txt` as artifact `release-<v>` (90 days). The run summary shows the AAB signer fingerprint. Package `harrybin.carlearn`, its debug suffix, signing keys and existing secret names remain unchanged ([ADR 006](adr/006-learnontheroad-rename.md)).
+- **Build:** refuses to run without all four `PLAY_UPLOAD_*` secrets (no debug-signed releases), builds the R8 bundle and release APK, deletes the keystore in an `if: always()` step and stores `LearnOnTheRoad-<v>.aab`, `.apk`, `-mapping.txt`, `-upload-certificate.pem` and `SHA256SUMS.txt` as artifact `release-<v>` (90 days). The run summary shows the AAB signer fingerprint. Package `harrybin.carlearn`, its debug suffix, signing keys and existing secret names remain unchanged ([ADR 006](adr/006-learnontheroad-rename.md)).
 - **Test** runs in parallel with **deploy-test**; production needs both.
 - **deploy-test** (environment `play-internal`): `tools/release/play_publish.py upload` sends AAB and mapping via the Play Developer API to the selected test track (default `internal`) with release name, notes and status, checks the versionCode and creates the GitHub pre-release `vX.Y.Z` with a deployments table. **If `PLAY_SERVICE_ACCOUNT_JSON` is missing, the run still succeeds:** deploy-test skips the upload with a notice in the run summary, the pre-release carries the signed AAB for a manual upload, and deploy-production is skipped.
 - **deploy-production** (only `main`, not `test_only`, and only after a successful Play upload): waits for approval in environment `play-production` (required reviewer: harrybin), promotes the same versionCode to `production` and marks the GitHub release as released.
