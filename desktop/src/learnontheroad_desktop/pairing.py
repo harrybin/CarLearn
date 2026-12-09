@@ -76,6 +76,11 @@ class PairingServer:
                 # Never log Authorization headers or pairing URIs.
                 pass
 
+            def _json(self, status: int, body: object) -> None:
+                if self.path == "/pair" and status == 200:
+                    owner._notify("paired")
+                super()._json(status, body)
+
             def _authorized(self) -> bool:
                 if owner._service.authorized(self.headers.get("Authorization")):
                     owner._notify("seen")
@@ -119,8 +124,6 @@ class PairingServer:
                         self._send_package(match.group(1))
                     return
                 super().do_GET()
-                if self.path == "/pair" and owner._service.paired:
-                    owner._notify("paired")
 
             def _send_package(self, job_id: str) -> None:
                 with owner._service.lock:

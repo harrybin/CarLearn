@@ -134,6 +134,9 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## Documentation
 
+**User manual:** [Benutzerhandbuch (Deutsch)](docs/benutzerhandbuch.md) – installation,
+course creation, playback, pairing and troubleshooting.
+
 **Combined release:** [release-all](docs/release.md#all-products--google-play-testing--gated-production)
 builds all Android, Studio, desktop and Hermes artifacts into one GitHub
 release, uploads the Android AAB to a Play testing track and then promotes it to
@@ -157,3 +160,5 @@ Gelernt wird **auf dem Handy** – mit Bibliothek, Player, eingeblendeten Diagra
 genauso **im Auto über Android Auto**; der Fortschritt ist derselbe.
 Kurse entstehen lokal mit LearnOnTheRoad Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
 Die App spielt offline ab; einziger Online-Dienst ist das KI-Modell über GitHub Copilot.
+Das [deutsche Benutzerhandbuch](docs/benutzerhandbuch.md) erklärt Einrichtung,
+Kurserstellung, Wiedergabe und Fehlerbehebung.
