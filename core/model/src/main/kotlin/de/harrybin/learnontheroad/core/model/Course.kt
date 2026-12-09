@@ -56,6 +56,7 @@ data class Chapter(
     val durationMs: Long,
     val segments: List<Segment> = emptyList(),
     val keyTakeaways: List<String> = emptyList(),
+    val sourceUrl: String? = null,
 )
 
 @Serializable
@@ -64,6 +65,7 @@ data class Segment(
     val text: String,
     val startMs: Long,
     val endMs: Long,
+    val sourceUrl: String? = null,
 )
 
 @Serializable

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="bookmarks_delete_failed">The bookmark could not be permanently deleted.</string>
     <!-- Library status lines -->
     <string name="library_delete_failed">Could not delete “%1$s”: %2$s</string>
     <string name="pc_status_paired_with">Paired with %1$s</string>

@@ -77,6 +77,7 @@ fun LibraryScreen(
     onOpenFile: (() -> Unit)? = null,
     pcStatus: String = stringResource(R.string.library_pc_not_paired),
     hermesStatus: String = stringResource(R.string.library_hermes_not_connected),
+    onBookmarks: (() -> Unit)? = null,
 ) {
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingTarget by rememberSaveable { mutableStateOf(false) }
@@ -130,6 +131,9 @@ fun LibraryScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.library_app_title)) },
                 actions = {
+                    onBookmarks?.let {
+                        TextButton(onClick = it) { Text(stringResource(R.string.library_bookmarks)) }
+                    }
                     if (onHermes != null) {
                         IconButton(onClick = onHermes, modifier = Modifier.testTag("hermes-source")) {
                             Icon(Icons.Filled.CloudDownload, contentDescription = stringResource(R.string.library_hermes_action))

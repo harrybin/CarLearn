@@ -65,6 +65,24 @@ course.clpkg
 - `authoringNotes` are the user's optional notes for authoring (max. 2000 characters, no markup, no `<<<`/`>>>` delimiters). They serve traceability; the app only displays them.
 - Packages without both fields remain valid.
 
+### Chapter and passage provenance (optional, additive)
+
+Chapters and segments may each contain `sourceUrl`: the genuine source page/unit URL,
+not an AI-generated link. It must be a plain HTTPS URL with a host, no credentials,
+whitespace or markup, and at most 2048 characters. New Studio builds (including
+Hermes builds using Studio) attach the crawled unit URL to its chapter and every
+timed segment, independently of whether the segment has a visual. Current generation
+is one source unit per chapter; package authors combining units can attach the
+appropriate distinct source to each segment.
+
+Phone bookmarks resolve the saved timestamp using half-open segment ranges (last
+matching segment wins), then legacy segment-linked visual provenance, chapter
+provenance, and finally the explicitly labelled original course page. In segment
+gaps, only an active cue's genuine visual source or chapter source is used before
+the course fallback. Ambiguous visual sources are not guessed. Missing mappings
+in older v1 packages remain valid; no URL is invented. External opening is
+phone-only and rejects malformed URLs and non-web schemes.
+
 ### Narrator voice (optional, informational)
 
 ```json

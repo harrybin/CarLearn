@@ -39,6 +39,7 @@ import de.harrybin.learnontheroad.core.model.UiText
 import de.harrybin.learnontheroad.core.playback.LearnOnTheRoadGraph
 import de.harrybin.learnontheroad.feature.library.HermesScreen
 import de.harrybin.learnontheroad.feature.library.LibraryScreen
+import de.harrybin.learnontheroad.feature.player.BookmarksScreen
 import de.harrybin.learnontheroad.feature.player.PlayerScreen
 import de.harrybin.learnontheroad.feature.player.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,8 @@ private fun LearnOnTheRoadRoot(studio: StudioViewModel) {
     val player: PlayerViewModel = viewModel()
     val playerState by player.state.collectAsStateWithLifecycle()
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var showBookmarks by rememberSaveable { mutableStateOf(false) }
+    var bookmarkMessage by remember { mutableStateOf<String?>(null) }
     var showStudio by rememberSaveable { mutableStateOf(false) }
     val studioState by studio.state.collectAsStateWithLifecycle()
     val jobs by studio.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -160,6 +163,26 @@ private fun LearnOnTheRoadRoot(studio: StudioViewModel) {
                 if (hermesState.connected) hermes.refresh()
             },
         )
+    } else if (showBookmarks) {
+        BackHandler { showBookmarks = false }
+        BookmarksScreen(
+            bookmarks = listening.bookmarks,
+            courses = courses,
+            onPlay = {
+                player.playBookmark(it)
+                showBookmarks = false
+                showPlayer = true
+            },
+            onDelete = {
+                scope.launch {
+                    bookmarkMessage =
+                        runCatching { withContext(Dispatchers.IO) { g.listening.removeBookmark(it) } }
+                            .fold({ null }, { resources.getString(R.string.bookmarks_delete_failed) })
+                }
+            },
+            onBack = { showBookmarks = false },
+            message = bookmarkMessage,
+        )
     } else if (showPlayer) {
         BackHandler { showPlayer = false }
         PlayerScreen(
@@ -167,6 +190,7 @@ private fun LearnOnTheRoadRoot(studio: StudioViewModel) {
             actions = player,
             resolveImage = player::resolveImage,
             onBack = { showPlayer = false },
+            onBookmarks = { showBookmarks = true },
         )
     } else {
         LibraryScreen(
@@ -178,6 +202,7 @@ private fun LearnOnTheRoadRoot(studio: StudioViewModel) {
                 showPlayer = true
             },
             onImport = { showStudio = true },
+            onBookmarks = { showBookmarks = true },
             onScan = {
                 showStudio = true
                 startScan()
