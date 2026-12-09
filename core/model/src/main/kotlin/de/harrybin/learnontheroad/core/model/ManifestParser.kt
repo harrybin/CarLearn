@@ -98,10 +98,16 @@ object ManifestParser {
         manifest.chapters.forEach { chapter ->
             requireId(chapter.id, "chapter id")
             requireText(chapter.title, "chapter title", allowBlank = false)
+            chapter.sourceUrl?.let {
+                require(WebSourceUrl.isSafe(it) && it.startsWith("https://")) { "Chapter source must be a plain https URL" }
+            }
             requirePath(chapter.audio, allowedAudioExtensions)
             require(chapter.durationMs > 0) { "Chapter ${chapter.id} has no duration" }
             chapter.keyTakeaways.forEach { requireText(it, "key takeaway", allowBlank = false) }
             chapter.segments.forEach { segment ->
+                segment.sourceUrl?.let {
+                    require(WebSourceUrl.isSafe(it) && it.startsWith("https://")) { "Segment source must be a plain https URL" }
+                }
                 requireId(segment.id, "segment id")
                 require(segmentIds.add(segment.id)) { "Duplicate segment id ${segment.id}" }
                 requireText(segment.text, "segment text", allowBlank = false)

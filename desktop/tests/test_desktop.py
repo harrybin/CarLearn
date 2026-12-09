@@ -629,7 +629,8 @@ def test_https_library_auth_pair_once_and_download(monkeypatch: pytest.MonkeyPat
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
-    server = PairingServer(tmp_path, "127.0.0.1", port)
+    events: list[str] = []
+    server = PairingServer(tmp_path, "127.0.0.1", port, on_event=lambda kind: events.append(kind))
     job_id = "a" * 32
     package_dir = tmp_path / "desktop-jobs" / job_id
     package_dir.mkdir(parents=True)
@@ -651,10 +652,13 @@ def test_https_library_auth_pair_once_and_download(monkeypatch: pytest.MonkeyPat
             assert client.get(f"/jobs/{job_id}/package").status_code == 401
             paired = client.get("/pair", headers={"Authorization": "Bearer " + server._service.pair_token})
             assert paired.status_code == 200
+            assert events == ["paired"]
             assert (
                 client.get("/pair", headers={"Authorization": "Bearer " + server._service.pair_token}).status_code
                 == 400
             )
+            assert client.get("/pair").status_code == 401
+            assert events == ["paired"]
             headers = {"Authorization": "Bearer " + paired.json()["token"]}
             library = client.get("/library", headers=headers).json()["packages"]
             assert [entry["id"] for entry in library] == [job_id]

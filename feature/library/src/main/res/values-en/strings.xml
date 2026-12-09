@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="library_bookmarks">Bookmarks</string>
     <string name="library_pc_not_paired">Not paired – scan the QR code in Studio</string>
     <string name="library_hermes_not_connected">Not connected</string>
     <string name="library_delete_title">Delete course?</string>

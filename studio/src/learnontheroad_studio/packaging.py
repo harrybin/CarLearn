@@ -160,7 +160,7 @@ def validate_original_url(url: str) -> str:
         or parts.scheme != "https"
         or not parts.hostname
         or parts.username is not None
-        or any(char.isspace() or char in "\"'<>\\`" for char in url)
+        or any(char.isspace() or ord(char) < 32 or ord(char) == 127 or char in "\"'<>\\`" for char in url)
     ):
         raise ValueError("Original URL must be an https URL of at most 2048 characters")
     return url
@@ -236,7 +236,7 @@ def build_package(
     timing: Callable[[int, str, str, int, int, int], None] | None = None,
     voice_gender: str | None = None,
 ) -> Path:
-    """Generate a signed .clpkg; unit source URLs stay attached to every visual.
+    """Generate a signed .clpkg; genuine unit URLs stay on chapters, timed segments and visuals.
 
     IDs from individual chapter drafts are namespaced by chapter index so the
     language model may safely reuse its local segment/node/visual identifiers.
@@ -259,6 +259,10 @@ def build_package(
     for unit_url, draft in chapters:
         if not is_allowed_url(unit_url):
             raise ValueError("Unit source must be a Microsoft Learn HTTPS URL")
+        try:
+            unit_url = validate_original_url(unit_url)
+        except ValueError as exc:
+            raise ValueError("Unit source must be a plain HTTPS URL of at most 2048 characters") from exc
         validated.append(
             (unit_url, draft if isinstance(draft, Future) else ChapterDraft.model_validate(draft.model_dump()))
         )
@@ -353,8 +357,9 @@ def build_package(
             "title": chapter.title,
             "audio": audio_path,
             "durationMs": audio.duration_ms,
-            "segments": [segment.as_manifest() for segment in audio.segments],
+            "segments": [{**segment.as_manifest(), "sourceUrl": unit_url} for segment in audio.segments],
             "keyTakeaways": chapter.keyTakeaways,
+            "sourceUrl": unit_url,
         }
         by_id = {segment.id: segment for segment in audio.segments}
         chapter_cues: list[dict[str, str | int]] = []

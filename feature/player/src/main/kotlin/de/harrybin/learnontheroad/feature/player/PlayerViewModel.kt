@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import de.harrybin.learnontheroad.core.data.Bookmark
 import de.harrybin.learnontheroad.core.playback.BrowseTree
 import de.harrybin.learnontheroad.core.playback.LearnOnTheRoadGraph
 import de.harrybin.learnontheroad.core.playback.LearnOnTheRoadPlaybackService
@@ -78,6 +79,20 @@ class PlayerViewModel(
         }
         play()
     }
+
+    fun playBookmark(bookmark: Bookmark) =
+        withController {
+            navigateToBookmark(
+                bookmark,
+                currentMediaItem?.mediaId,
+                select = { id, position ->
+                    setMediaItem(MediaItem.Builder().setMediaId(id).build(), position)
+                    prepare()
+                },
+                seek = { position -> seekTo(position) },
+                play = { play() },
+            )
+        }
 
     override fun togglePlay() =
         withController {

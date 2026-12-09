@@ -60,6 +60,7 @@ finished-course library. No real production or sign-in was used for these captur
 
 - **Library:** courses with progress and collapsible chapter lists (collapsed by default). The **Continue listening** ("Weiterhören") card jumps to where you left off, even with chapters hidden. A file import accepts `.clpkg` packages; packages can also come directly from LearnOnTheRoad Studio (QR pairing) or the Hermes plugin.
 - **Player:** speed 0.8–2×, ±15 s, sleep timer, bookmarks, "repeat passage". Visuals fade in in sync, the timeline shows a marker for each visual, and a tap opens the visual full screen. Subtitles show the current segment.
+- **Bookmarks:** open **Bookmarks** ("Lesezeichen") from the library or player to list saved course/chapter positions and delete individual entries. Select an entry to play its exact audio position (also in a different course) or open its genuine passage/chapter source in an external browser. Older courses may offer only an explicitly labelled course-source fallback; without a safe source the browser action is disabled. New Studio/Hermes packages preserve source unit URLs on chapters and timed passages. Browser opening requires an installed browser and network access; audio stays offline.
 - **Background playback:** media notification, lock screen and Bluetooth/headphone controls – like any audiobook app.
 
 **In the car (Android Auto)**
@@ -133,6 +134,9 @@ docs/                Plan, architecture, ADRs, design assets
 
 ## Documentation
 
+**User manual:** [Benutzerhandbuch (Deutsch)](docs/benutzerhandbuch.md) – installation,
+course creation, playback, pairing and troubleshooting.
+
 **Combined release:** [release-all](docs/release.md#all-products--google-play-testing--gated-production)
 builds all Android, Studio, desktop and Hermes artifacts into one GitHub
 release, uploads the Android AAB to a Play testing track and then promotes it to
@@ -156,3 +160,5 @@ Gelernt wird **auf dem Handy** – mit Bibliothek, Player, eingeblendeten Diagra
 genauso **im Auto über Android Auto**; der Fortschritt ist derselbe.
 Kurse entstehen lokal mit LearnOnTheRoad Studio (PC-App oder CLI) und kommen als `.clpkg` aufs Handy.
 Die App spielt offline ab; einziger Online-Dienst ist das KI-Modell über GitHub Copilot.
+Das [deutsche Benutzerhandbuch](docs/benutzerhandbuch.md) erklärt Einrichtung,
+Kurserstellung, Wiedergabe und Fehlerbehebung.

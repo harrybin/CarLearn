@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import sys
 import textwrap
 import threading
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from carlearn.core.i18n import render
 FAKE_PIPELINE = textwrap.dedent(
     """
     import time
+    import json
     import zipfile
     from dataclasses import dataclass
     from pathlib import Path
@@ -59,7 +62,12 @@ FAKE_PIPELINE = textwrap.dedent(
             progress(Event("llm", 50, str(answer["parsed"]["ok"])))
         out = Path(out_dir) / "course.clpkg"
         with zipfile.ZipFile(out, "w") as archive:
-            archive.writestr("manifest.json", "{}")
+            archive.writestr("manifest.json", json.dumps({
+                "chapters": [{
+                    "sourceUrl": url,
+                    "segments": [{"sourceUrl": url + "/unit", "startMs": 0, "endMs": 1000}]
+                }]
+            }))
         return Result(out)
     """
 )
@@ -94,6 +102,10 @@ def test_successful_build(studio: Path) -> None:
     assert path == (studio / "out" / "course.clpkg").resolve()
     assert updates == [ProgressUpdate("crawl", 20, "Seiten laden")]
     assert "noise" in (studio / "out" / "build.log").read_text(encoding="utf-8")
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["chapters"][0]["sourceUrl"] == "https://learn.microsoft.com/de-de/x"
+    assert manifest["chapters"][0]["segments"][0]["sourceUrl"] == "https://learn.microsoft.com/de-de/x/unit"
 
 
 def test_instructions_are_passed_to_studio(studio: Path) -> None:

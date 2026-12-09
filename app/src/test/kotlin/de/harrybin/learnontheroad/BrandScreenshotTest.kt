@@ -1,19 +1,30 @@
 package de.harrybin.learnontheroad
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -26,12 +37,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.harrybin.learnontheroad.core.data.Bookmark
 import de.harrybin.learnontheroad.core.data.ListeningPosition
 import de.harrybin.learnontheroad.core.data.ListeningState
+import de.harrybin.learnontheroad.core.data.ListeningStore
 import de.harrybin.learnontheroad.core.designsystem.LearnOnTheRoadTheme
 import de.harrybin.learnontheroad.core.model.Course
 import de.harrybin.learnontheroad.core.model.ManifestParser
 import de.harrybin.learnontheroad.feature.library.LibraryScreen
+import de.harrybin.learnontheroad.feature.player.BookmarksScreen
 import de.harrybin.learnontheroad.feature.player.ChapterSnapshotter
 import de.harrybin.learnontheroad.feature.player.PlayerActions
 import de.harrybin.learnontheroad.feature.player.PlayerScreen
@@ -65,6 +79,164 @@ class BrandScreenshotTest {
 
     @Test
     fun libraryLight() = capture("library-light", dark = false) { Library() }
+
+    @Test
+    fun bookmarksListAndAudioAction() {
+        val chapter = course.manifest.chapters[1]
+        val bookmark = Bookmark(course.id, chapter.id, 12345, 1)
+        var played: Bookmark? = null
+        compose.setContent {
+            LearnOnTheRoadTheme(darkTheme = true) {
+                BookmarksScreen(listOf(bookmark), listOf(course), onPlay = { played = it }, onDelete = {}, onBack = {})
+            }
+        }
+        compose.onNodeWithText("0:00:12").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/screenshots/bookmarks-list.png")
+        compose.onNodeWithText(chapter.title).performClick()
+        compose.onNode(isDialog()).captureRoboImage("src/test/screenshots/bookmarks-actions.png")
+        compose.onNodeWithTag("bookmark-play").performClick()
+        assertEquals(bookmark, played)
+    }
+
+    @Test
+    fun bookmarksDeletionPersistsAndLeavesOtherEntryAndProgress() {
+        val file = Files.createTempDirectory("bookmark-ui").resolve("listening.json").toFile()
+        try {
+            val store = ListeningStore(file)
+            val chapter = course.manifest.chapters.first()
+            val first = store.addBookmark(course.id, chapter.id, 12345)
+            val second = store.addBookmark(course.id, chapter.id, 54321)
+            store.savePosition(course.id, chapter.id, 7890)
+            compose.setContent {
+                var bookmarks by remember { mutableStateOf(store.state.value.bookmarks) }
+                LearnOnTheRoadTheme {
+                    BookmarksScreen(
+                        bookmarks,
+                        listOf(course),
+                        onPlay = {},
+                        onDelete = {
+                            store.removeBookmark(it)
+                            bookmarks = store.state.value.bookmarks
+                        },
+                        onBack = {},
+                    )
+                }
+            }
+            compose.onNodeWithText("0:00:12").assertIsDisplayed()
+            compose.onNodeWithText("0:00:54").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Lesezeichen in ${chapter.title} bei 0:00:12 löschen").performClick()
+            compose.onNodeWithText("0:00:12").assertDoesNotExist()
+            assertEquals(listOf(second), ListeningStore(file).state.value.bookmarks)
+            assertEquals(7890L, ListeningStore(file).state.value.positionFor(course.id, chapter.id))
+            assertTrue(first !in store.state.value.bookmarks)
+        } finally {
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+
+    @Test
+    fun bookmarksLegacyFallbackAndBrowserFailureAreExplicit() {
+        val chapter =
+            course.manifest.chapters
+                .first()
+                .copy(segments = emptyList(), sourceUrl = null)
+        val old = course.copy(manifest = course.manifest.copy(chapters = listOf(chapter), visuals = emptyList()))
+        val bookmark = Bookmark(old.id, chapter.id, 12345, 1)
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalUriHandler provides
+                    object : UriHandler {
+                        override fun openUri(uri: String): Unit = throw android.content.ActivityNotFoundException("No browser")
+                    },
+            ) {
+                LearnOnTheRoadTheme {
+                    BookmarksScreen(listOf(bookmark), listOf(old), onPlay = {}, onDelete = {}, onBack = {})
+                }
+            }
+        }
+        compose.onNodeWithText(chapter.title).performClick()
+        compose.onNodeWithText("Die genaue Kapitelquelle fehlt. Verfügbar ist nur die ursprüngliche Kursseite.").assertIsDisplayed()
+        compose.onNodeWithTag("bookmark-source").performClick()
+        compose
+            .onNodeWithText(
+                "Die Quelle konnte nicht geöffnet werden. Bitte einen Browser installieren oder dessen Einstellungen prüfen.",
+            ).assertIsDisplayed()
+    }
+
+    @Test
+    fun bookmarksWithoutSafeSourceKeepAudioAvailable() {
+        val chapter =
+            course.manifest.chapters
+                .first()
+                .copy(segments = emptyList(), sourceUrl = null)
+        val missing =
+            course.copy(
+                manifest =
+                    course.manifest.copy(
+                        chapters = listOf(chapter),
+                        visuals = emptyList(),
+                        originalUrl = null,
+                        source = course.manifest.source.copy(url = "javascript:alert(1)"),
+                    ),
+            )
+        compose.setContent {
+            LearnOnTheRoadTheme {
+                BookmarksScreen(
+                    listOf(Bookmark(missing.id, chapter.id, 12345, 1)),
+                    listOf(missing),
+                    onPlay = {},
+                    onDelete = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(chapter.title).performClick()
+        compose.onNodeWithTag("bookmark-source").assertIsNotEnabled()
+        compose.onNodeWithTag("bookmark-play").assertIsEnabled()
+        compose.onNodeWithText("Für diese Stelle ist keine sichere Originalquelle verfügbar.").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookmarksOpenActualPassageSourceInsteadOfCoursePage() {
+        val chapter = course.manifest.chapters.first()
+        val position = chapter.segments.first().startMs
+        val sourceUrl = "https://example.org/original-unit"
+        val mapped =
+            course.copy(
+                manifest =
+                    course.manifest.copy(
+                        chapters =
+                            listOf(
+                                chapter.copy(segments = chapter.segments.map { it.copy(sourceUrl = sourceUrl) }),
+                            ),
+                    ),
+            )
+        var opened: String? = null
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalUriHandler provides
+                    object : UriHandler {
+                        override fun openUri(uri: String) {
+                            opened = uri
+                        }
+                    },
+            ) {
+                LearnOnTheRoadTheme {
+                    BookmarksScreen(
+                        listOf(Bookmark(mapped.id, chapter.id, position, 1)),
+                        listOf(mapped),
+                        onPlay = {},
+                        onDelete = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(chapter.title).performClick()
+        compose.onNodeWithTag("bookmark-source").performClick()
+        assertEquals(sourceUrl, opened)
+    }
 
     @Test
     fun libraryChaptersToggleAndRestoreWithoutAffectingPlayback() {

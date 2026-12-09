@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="bookmarks_title">Lesezeichen</string>
+    <string name="bookmarks_empty">Noch keine Lesezeichen. Im Player mit „Merken“ eine Stelle speichern.</string>
+    <string name="bookmarks_delete">Lesezeichen in %1$s bei %2$s löschen</string>
+    <string name="bookmarks_audio_missing">Dieser Kurs oder dieses Kapitel ist nicht mehr verfügbar.</string>
+    <string name="bookmarks_source_missing">Für diese Stelle ist keine sichere Originalquelle verfügbar.</string>
+    <string name="bookmarks_source_fallback">Die genaue Kapitelquelle fehlt. Verfügbar ist nur die ursprüngliche Kursseite.</string>
+    <string name="bookmarks_source_exact">Originalquelle für dieses Kapitel oder diese Passage.</string>
+    <string name="bookmarks_play">Audiostelle in der App abspielen</string>
+    <string name="bookmarks_open_course">Kursquelle im Browser öffnen</string>
+    <string name="bookmarks_open_source">Originalquelle im Browser öffnen</string>
+    <string name="bookmarks_close">Schließen</string>
+    <string name="bookmarks_browser_failed">Die Quelle konnte nicht geöffnet werden. Bitte einen Browser installieren oder dessen Einstellungen prüfen.</string>
     <string name="player_brand" translatable="false">LearnOnTheRoad</string>
     <string name="player_title">Player</string>
     <string name="player_back">Zurück</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="bookmarks_delete_failed">Das Lesezeichen konnte nicht dauerhaft gelöscht werden.</string>
     <string name="app_name" translatable="false">LearnOnTheRoad</string>
 
     <!-- Library status lines -->

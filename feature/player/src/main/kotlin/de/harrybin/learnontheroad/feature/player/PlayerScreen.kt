@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,6 +97,7 @@ fun PlayerScreen(
     actions: PlayerActions,
     resolveImage: (String?) -> File?,
     onBack: () -> Unit,
+    onBookmarks: (() -> Unit)? = null,
 ) {
     var fullscreen by remember { mutableStateOf<Visual?>(null) }
     val snapshot = state.snapshot
@@ -113,6 +115,11 @@ fun PlayerScreen(
                     IconButton(
                         onClick = onBack,
                     ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.player_back)) }
+                },
+                actions = {
+                    onBookmarks?.let {
+                        TextButton(onClick = it) { Text(stringResource(R.string.bookmarks_title)) }
+                    }
                 },
             )
         },

@@ -169,6 +169,31 @@ def test_invalid_overrides_fail_before_crawling(monkeypatch: pytest.MonkeyPatch,
         build_package(URL, "de", tmp_path / "out", title="<b>x</b>")
 
 
+def test_unit_provenance_survives_public_build_cache_and_retitle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    second_url = "https://learn.microsoft.com/de-de/training/modules/test/2-next/"
+    source = CourseSource(
+        URL,
+        "Kurs",
+        "",
+        [UnitSource(URL, "Erstes Kapitel", "First"), UnitSource(second_url, "Zweites Kapitel", "Second")],
+    )
+    install_fakes(monkeypatch, tmp_path, source)
+    for _ in range(2):
+        result = build_package(URL, "de", tmp_path / "out")
+        with zipfile.ZipFile(result.package_path) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+        assert [chapter["sourceUrl"] for chapter in manifest["chapters"]] == [URL, second_url]
+        for chapter, url in zip(manifest["chapters"], [URL, second_url], strict=True):
+            assert chapter["segments"]
+            assert all(segment["sourceUrl"] == url for segment in chapter["segments"])
+    retitle_package(result.package_path, title="Umbenannt")
+    with zipfile.ZipFile(result.package_path) as archive:
+        renamed = json.loads(archive.read("manifest.json"))
+    assert renamed["chapters"] == manifest["chapters"]
+
+
 def test_retitle_rewrites_and_resigns_without_rebuilding(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     install_fakes(monkeypatch, tmp_path, CERT_SOURCE)
     original = build_package(URL, "de", tmp_path / "out")

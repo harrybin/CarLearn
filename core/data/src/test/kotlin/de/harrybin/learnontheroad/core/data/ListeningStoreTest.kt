@@ -47,13 +47,45 @@ class ListeningStoreTest {
     fun `adds and removes bookmarks`() {
         val s = store()
         val b = s.addBookmark("a", "c1", 1_234)
-        assertEquals(listOf(b), store().state.value.bookmarks)
+        val other = s.addBookmark("b", "c2", 9_876)
+        s.savePosition("b", "c2", 777)
+        assertEquals(listOf(b, other), store().state.value.bookmarks)
         s.removeBookmark(b)
+        assertEquals(listOf(other), store().state.value.bookmarks)
+        assertEquals(777L, store().state.value.positionFor("b", "c2"))
+        s.removeBookmark(other)
         assertTrue(
             store()
                 .state.value.bookmarks
                 .isEmpty(),
         )
+    }
+
+    @Test
+    fun `existing bookmark JSON remains usable`() {
+        file.parentFile?.mkdirs()
+        file.writeText("""{"bookmarks":[{"courseId":"old","chapterId":"c2","positionMs":1234,"createdAt":99}]}""")
+        val s = store()
+        val bookmark = Bookmark("old", "c2", 1234, 99)
+        assertEquals(listOf(bookmark), s.state.value.bookmarks)
+        s.removeBookmark(bookmark)
+        assertTrue(
+            store()
+                .state.value.bookmarks
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun `failed deletion does not publish an unpersisted state`() {
+        val s = store()
+        val bookmark = s.addBookmark("a", "c1", 1234)
+        file.delete()
+        file.mkdirs()
+        File(file, "block").writeText("block replacement")
+        org.junit.jupiter.api.Assertions
+            .assertThrows(java.io.IOException::class.java) { s.removeBookmark(bookmark) }
+        assertEquals(listOf(bookmark), s.state.value.bookmarks)
     }
 
     @Test

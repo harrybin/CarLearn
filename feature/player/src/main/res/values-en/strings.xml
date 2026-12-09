@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_empty">No bookmarks yet. Save a position with “Bookmark” in the player.</string>
+    <string name="bookmarks_delete">Delete bookmark in %1$s at %2$s</string>
+    <string name="bookmarks_audio_missing">This course or chapter is no longer available.</string>
+    <string name="bookmarks_source_missing">No safe original source is available for this position.</string>
+    <string name="bookmarks_source_fallback">The exact chapter source is missing. Only the original course page is available.</string>
+    <string name="bookmarks_source_exact">Original source for this chapter or passage.</string>
+    <string name="bookmarks_play">Play audio position in the app</string>
+    <string name="bookmarks_open_course">Open course source in browser</string>
+    <string name="bookmarks_open_source">Open original source in browser</string>
+    <string name="bookmarks_close">Close</string>
+    <string name="bookmarks_browser_failed">Could not open the source. Please install a browser or check its settings.</string>
     <string name="player_title">Player</string>
     <string name="player_back">Back</string>
     <string name="player_chapter_of">Chapter %1$d of %2$d</string>
