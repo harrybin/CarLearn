@@ -231,8 +231,8 @@ jobs:
           | Download | For |
           | --- | --- |
           | \`LearnOnTheRoad-$VERSION.apk\` | Android phone (sideload; Play testers get it from Google Play) |
-          | \`LearnOnTheRoad-Studio-Setup-windows-x64.exe\` | Windows PC app (Intel/AMD x64): per-user installer and in-place updates |
-          | \`LearnOnTheRoad-Studio-Setup-windows-arm64.exe\` | Windows PC app (Windows 11 on ARM, native ARM64): per-user installer |
+          | \`LearnOnTheRoad-Studio-Setup-$VERSION-windows-x64.exe\` | Windows PC app (Intel/AMD x64): per-user installer and in-place updates |
+          | \`LearnOnTheRoad-Studio-Setup-$VERSION-windows-arm64.exe\` | Windows PC app (Windows 11 on ARM, native ARM64): per-user installer |
           | \`learnontheroad-hermes-plugin-$VERSION.tar.gz\` | Hermes plugin with Studio wheel and installer (see below) |
           | \`SHA256SUMS.txt\` | SHA-256 checksums of these files |
 

@@ -17,12 +17,14 @@ if (-not [string]::IsNullOrWhiteSpace($env:STUDIO_ARCH) -and $env:STUDIO_ARCH -n
     throw "STUDIO_ARCH=$($env:STUDIO_ARCH) but the build Python is $machine ($arch)"
 }
 $zip = "dist\LearnOnTheRoad-Studio-windows-$arch.zip"
-$setup = "dist\LearnOnTheRoad-Studio-Setup-windows-$arch.exe"
 $version = $env:RELEASE_VERSION
 if ([string]::IsNullOrWhiteSpace($version)) {
     $version = (& uv run python -c 'from importlib.metadata import version; print(version("learnontheroad-desktop"))').Trim()
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version: $version" }
+$setup = "dist\LearnOnTheRoad-Studio-Setup-$version-windows-$arch.exe"
+# Stale setups of other versions would make the artifact and test-install selection ambiguous.
+Remove-Item 'dist\LearnOnTheRoad-Studio-Setup-*.exe' -ErrorAction SilentlyContinue
 $iscc = $env:ISCC
 if ([string]::IsNullOrWhiteSpace($iscc)) {
     $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue

@@ -83,7 +83,8 @@ def _release(root: Path) -> Path:
     (collected / WHEEL).write_bytes(b"wheel")
     (collected / "learnontheroad_studio-constraints.txt").write_text("sherpa-onnx==2.0.3\n", encoding="utf-8")
     (collected / "LearnOnTheRoad-1.2.3.apk").write_bytes(b"apk")
-    (collected / "LearnOnTheRoad-Studio-Setup-windows-x64.exe").write_bytes(b"setup")
+    for arch in ("x64", "arm64"):
+        (collected / f"LearnOnTheRoad-Studio-Setup-1.2.3-windows-{arch}.exe").write_bytes(b"setup")
     release = root / "release"
     assert PLUGIN in _collector().select_public(collected, release, "1.2.3")
     return release
@@ -138,7 +139,8 @@ def test_release_install_verifies_and_installs_bundle(tmp_path: Path) -> None:
 def test_documented_one_liner_runs_bundled_installer(tmp_path: Path) -> None:
     release = _release(tmp_path)
     sums = (release / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
-    assert any(line.endswith("  LearnOnTheRoad-Studio-Setup-windows-x64.exe") for line in sums)
+    for arch in ("x64", "arm64"):
+        assert any(line.endswith(f"  LearnOnTheRoad-Studio-Setup-1.2.3-windows-{arch}.exe") for line in sums)
     entry = next(line for line in sums if line.endswith("  " + PLUGIN))
     assert entry.split("  ")[0] == hashlib.sha256((release / PLUGIN).read_bytes()).hexdigest()
     extracted = tmp_path / "extracted"

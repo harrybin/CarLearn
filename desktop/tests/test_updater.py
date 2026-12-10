@@ -538,10 +538,41 @@ def release_for(version: str, *names: str) -> dict:
 
 X64_SETUP = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
 ARM64_SETUP = "LearnOnTheRoad-Studio-Setup-windows-arm64.exe"
+X64_V2 = "LearnOnTheRoad-Studio-Setup-2.0.0-windows-x64.exe"
+ARM64_V2 = "LearnOnTheRoad-Studio-Setup-2.0.0-windows-arm64.exe"
+
+
+@pytest.mark.parametrize("architecture,asset", [("x64", X64_V2), ("arm64", ARM64_V2)])
+def test_release_prefers_exact_versioned_setup(architecture: str, asset: str) -> None:
+    data = release_for("2.0.0", X64_V2, ARM64_V2, X64_SETUP, ARM64_SETUP)
+    found = updater.release_info(data, "1.0.0", architecture)
+    assert found is not None
+    assert found["asset"] == asset
+    assert found["download"].endswith("/v2.0.0/" + asset)
+    digests = {X64_V2: "a" * 64, ARM64_V2: "b" * 64, X64_SETUP: "c" * 64, ARM64_SETUP: "d" * 64}
+    manifest = "".join(f"{digest}  {name}\n" for name, digest in digests.items())
+    assert updater.checksum(manifest, found["asset"]) == digests[asset]
+
+
+def test_versioned_setup_of_another_version_or_architecture_is_not_used() -> None:
+    other = "LearnOnTheRoad-Studio-Setup-1.9.0-windows-x64.exe"
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", other), "1.0.0", "x64")
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", ARM64_V2), "1.0.0", "x64")
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", X64_V2), "1.0.0", "arm64")
+    # A legacy x64 setup must not stand in for a missing versioned ARM64 one.
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", X64_V2, X64_SETUP), "1.0.0", "arm64")
+    duplicate = release_for("2.0.0", X64_V2, X64_V2)
+    with pytest.raises(ValueError):
+        updater.release_info(duplicate, "1.0.0", "x64")
 
 
 @pytest.mark.parametrize("architecture,asset", [("x64", X64_SETUP), ("arm64", ARM64_SETUP)])
-def test_release_selects_installed_architecture(architecture: str, asset: str) -> None:
+def test_legacy_unversioned_release_selects_installed_architecture(architecture: str, asset: str) -> None:
+    # Releases up to v0.1.6 published unversioned setup names.
     found = updater.release_info(release_for("2.0.0", X64_SETUP, ARM64_SETUP), "1.0.0", architecture)
     assert found is not None
     assert found["asset"] == asset

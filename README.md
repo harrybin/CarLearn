@@ -90,8 +90,8 @@ Prerequisites: JDK 21, Android SDK with platform 37, and for Studio additionally
 cd studio; uv sync; uv run learnontheroad-studio --help; uv run pytest
 ```
 
-For user-friendly course creation, run **LearnOnTheRoad-Studio-Setup-windows-x64.exe**
-(Intel/AMD PCs) or **LearnOnTheRoad-Studio-Setup-windows-arm64.exe** (Windows 11 on ARM)
+For user-friendly course creation, run **LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe**
+(Intel/AMD PCs) or **LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe** (Windows 11 on ARM)
 from a stable [release](https://github.com/harrybin/LearnOnTheRoad/releases).
 The installed [Windows PC app](docs/desktop.md) includes Python and native
 dependencies: **no separate Python or Node installation is required**.

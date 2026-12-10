@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Setup) {
-    $found = @(Get-ChildItem (Join-Path $PSScriptRoot 'dist') -Filter 'LearnOnTheRoad-Studio-Setup-windows-*.exe')
+    $found = @(Get-ChildItem (Join-Path $PSScriptRoot 'dist') -Filter 'LearnOnTheRoad-Studio-Setup-*-windows-*.exe')
     if ($found.Count -ne 1) { throw "Pass -Setup; found $($found.Count) setups in dist" }
     $Setup = $found[0].FullName
 }

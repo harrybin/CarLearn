@@ -38,14 +38,17 @@ visual and playback controls remain available while the list is hidden.
 
 ## Installation: Windows setup
 
-1. Download **LearnOnTheRoad-Studio-Setup-windows-x64.exe** (Intel/AMD) or
-   **LearnOnTheRoad-Studio-Setup-windows-arm64.exe** (Windows 11 on ARM) from a stable
-   [GitHub release](https://github.com/harrybin/LearnOnTheRoad/releases).
+1. Download **LearnOnTheRoad-Studio-Setup-&lt;version&gt;-windows-x64.exe** (Intel/AMD) or
+   **LearnOnTheRoad-Studio-Setup-&lt;version&gt;-windows-arm64.exe** (Windows 11 on ARM) from a stable
+   [GitHub release](https://github.com/harrybin/LearnOnTheRoad/releases)
+   (releases up to v0.1.6 used names without the version).
    `SHA256SUMS.txt` includes both checksums. Run setup, not the bare app EXE.
    Each setup refuses the other architecture. In-place updates follow the
    architecture recorded in `studio-install.json`, so an x64 install on an ARM
    PC keeps receiving x64 updates; to switch, uninstall (data is kept) and run
-   the ARM64 setup.
+   the ARM64 setup. The updater downloads the setup named with the release's
+   exact version and only accepts the unversioned name in older releases;
+   it never substitutes the other architecture.
 2. x64: Windows 10/11 **x64** and .NET Framework **4.6.2+**. ARM64: Windows 11
    on ARM and .NET Framework **4.8.1** (built into Windows 11). Both need Microsoft's
    **WebView2 Evergreen Runtime**. Setup checks them and offers Microsoft's
@@ -158,7 +161,8 @@ Set-Location desktop
 .\build.ps1
 ```
 
-The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-windows-<arch>.exe`;
+The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-<version>-windows-<arch>.exe`
+(`<version>` is `RELEASE_VERSION`, else the desktop package version);
 an internal portable ZIP is also produced. `<arch>` is the architecture of the
 uv Python (`x64` or `arm64`); set `STUDIO_ARCH` to fail fast on a mismatch.
 There is no cross-compilation: build ARM64 on Windows on ARM with a native

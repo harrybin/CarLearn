@@ -36,7 +36,7 @@ Add-Content -LiteralPath '$log' -Value (Split-Path -Leaf `$Path)
         $signed = @(Get-Content -LiteralPath $log)
         if (@($signed -like 'uninst*').Count -lt 2) { throw "Uninstaller was not signed for both architectures: $signed" }
         foreach ($arch in 'x64', 'arm64') {
-            if ("LearnOnTheRoad-Studio-Setup-windows-$arch.exe" -notin $signed) { throw "Setup $arch was not signed: $signed" }
+            if ("LearnOnTheRoad-Studio-Setup-0.0.0-windows-$arch.exe" -notin $signed) { throw "Setup $arch was not signed: $signed" }
         }
         & $Iscc /Q /DAppVersion=0.0.0 installer.iss
         if ($LASTEXITCODE -ne 0) { throw "Unsigned ISCC build failed with exit code $LASTEXITCODE" }
@@ -45,7 +45,7 @@ Add-Content -LiteralPath '$log' -Value (Split-Path -Leaf `$Path)
         # A setup must refuse a Windows architecture it was not built for (silent setups exit non-zero).
         $foreign = @{ X64 = 'arm64'; Arm64 = 'x64' }[[string][Runtime.InteropServices.RuntimeInformation]::OSArchitecture]
         if ($foreign) {
-            $refused = Start-Process (Join-Path $scratch "dist\LearnOnTheRoad-Studio-Setup-windows-$foreign.exe") `
+            $refused = Start-Process (Join-Path $scratch "dist\LearnOnTheRoad-Studio-Setup-0.0.0-windows-$foreign.exe") `
                 -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ISOLATEDTEST', "/DIR=`"$scratch\refused`"" -PassThru -Wait
             if ($refused.ExitCode -eq 0 -or (Test-Path "$scratch\refused\LearnOnTheRoad-Studio.exe")) {
                 throw "The $foreign setup installed on a $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture) OS"

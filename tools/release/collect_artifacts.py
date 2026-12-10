@@ -20,8 +20,12 @@ HERMES_INSTALLER = "learnontheroad-hermes-install.sh"
 STUDIO_CONSTRAINTS = "learnontheroad_studio-constraints.txt"
 DESKTOP_ARCHITECTURES = ("x64", "arm64")
 DESKTOP_ZIPS = tuple(f"LearnOnTheRoad-Studio-windows-{arch}.zip" for arch in DESKTOP_ARCHITECTURES)
-DESKTOP_SETUPS = tuple(f"LearnOnTheRoad-Studio-Setup-windows-{arch}.exe" for arch in DESKTOP_ARCHITECTURES)
 BUNDLE_INSTALLER = "install.sh"
+
+
+def desktop_setups(version: str) -> tuple[str, ...]:
+    """Versioned per-architecture setups; the Studio updater matches these names (legacy releases had no version)."""
+    return tuple(f"LearnOnTheRoad-Studio-Setup-{version}-windows-{arch}.exe" for arch in DESKTOP_ARCHITECTURES)
 
 
 def collect(source: Path, dest: Path, version: str) -> list[str]:
@@ -35,7 +39,7 @@ def collect(source: Path, dest: Path, version: str) -> list[str]:
         "learnontheroad_studio.exe",
         "LearnOnTheRoad-Studio.exe",
         *DESKTOP_ZIPS,
-        *DESKTOP_SETUPS,
+        *desktop_setups(version),
         HERMES_PLUGIN,
         HERMES_INSTALLER,
         STUDIO_CONSTRAINTS,
@@ -113,7 +117,7 @@ def select_public(collected: Path, public: Path, version: str) -> list[str]:
     if public.exists() and any(public.iterdir()):
         raise SystemExit("public release destination must be empty")
     public.mkdir(parents=True, exist_ok=True)
-    names = [f"LearnOnTheRoad-{version}.apk", *DESKTOP_SETUPS]
+    names = [f"LearnOnTheRoad-{version}.apk", *desktop_setups(version)]
     for name in names:
         shutil.copyfile(collected / name, public / name)
     bundle = hermes_bundle_name(version)

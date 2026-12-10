@@ -56,8 +56,8 @@ Only end-user downloads go into the GitHub release (`public/` in the artifact):
 | Asset | For |
 | --- | --- |
 | `LearnOnTheRoad-<version>.apk` | Android phone (sideload; Play testers install from Google Play) |
-| `LearnOnTheRoad-Studio-Setup-windows-x64.exe` | Windows PC app (Intel/AMD), per-user installer with in-place updates ([desktop.md](desktop.md)) |
-| `LearnOnTheRoad-Studio-Setup-windows-arm64.exe` | Windows PC app, native Windows 11 on ARM, same installer/updates |
+| `LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe` | Windows PC app (Intel/AMD), per-user installer with in-place updates ([desktop.md](desktop.md)) |
+| `LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe` | Windows PC app, native Windows 11 on ARM, same installer/updates |
 | `learnontheroad-hermes-plugin-<version>.tar.gz` | Hermes bundle: plugin `carlearn/`, Studio wheel, locked constraints and `install.sh` ([hermes.md](hermes.md#install-from-a-github-release)) |
 | `SHA256SUMS.txt` | SHA-256 of exactly these four files |
 
@@ -266,7 +266,7 @@ to `studio\dist\learnontheroad_studio.exe` in `release-studio.yml` (Studio tags 
 runs on `main`) and to `LearnOnTheRoad-Studio.exe` **before** the desktop ZIP is built in
 `desktop-ci.yml` (push/manual runs on `main`, including `release-all.yml`, which passes its
 secrets on). When signing is configured, Inno Setup also signs
-`LearnOnTheRoad-Studio-Setup-windows-<arch>.exe` (x64 and arm64 matrix jobs) and its embedded uninstaller (`unins000.exe`)
+`LearnOnTheRoad-Studio-Setup-<version>-windows-<arch>.exe` (x64 and arm64 matrix jobs) and its embedded uninstaller (`unins000.exe`)
 with the same certificate via `SignTool`/`SignedUninstaller`. `build.ps1` then gates the release:
 `tools\windows\assert-signed.ps1` requires a valid, timestamped signature from one
 signer on the program EXE and setup, and `test-install.ps1 -RequireSignature` checks the

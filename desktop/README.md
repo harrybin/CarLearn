@@ -4,8 +4,8 @@ Create audio courses on the PC and learn with LearnOnTheRoad on your phone.
 
 Python distribution/command: `learnontheroad-desktop`.
 Python module: `learnontheroad_desktop` (`python -m learnontheroad_desktop`).
-The public Windows downloads are `LearnOnTheRoad-Studio-Setup-windows-x64.exe`
-(Intel/AMD) and `LearnOnTheRoad-Studio-Setup-windows-arm64.exe` (native Windows 11 on ARM)
+The public Windows downloads are `LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe`
+(Intel/AMD) and `LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe` (native Windows 11 on ARM)
 from this repository's stable GitHub releases, each with its SHA-256 in
 `SHA256SUMS.txt`. Run setup; it installs per user, adds a Start menu shortcut
 and an uninstall entry. No administrator rights are required.

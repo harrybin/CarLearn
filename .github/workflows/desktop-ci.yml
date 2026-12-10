@@ -87,9 +87,12 @@ jobs:
         env:
           EXPECTED_RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          $setup = Get-Item -LiteralPath "dist\LearnOnTheRoad-Studio-Setup-windows-$env:STUDIO_ARCH.exe" -ErrorAction Stop
-          if ($setup.Length -eq 0) { throw 'Windows setup artifact is empty.' }
           $manifest = Get-Content -Raw -LiteralPath dist\LearnOnTheRoad-Studio\studio-install.json | ConvertFrom-Json
+          $name = "LearnOnTheRoad-Studio-Setup-$($manifest.version)-windows-$env:STUDIO_ARCH.exe"
+          $setups = @(Get-ChildItem dist -Filter 'LearnOnTheRoad-Studio-Setup-*.exe' | ForEach-Object Name)
+          if ($setups.Count -ne 1 -or $setups[0] -ne $name) { throw "Expected only $name in dist, found: $setups" }
+          $setup = Get-Item -LiteralPath "dist\$name" -ErrorAction Stop
+          if ($setup.Length -eq 0) { throw 'Windows setup artifact is empty.' }
           if ($manifest.architecture -ne $env:STUDIO_ARCH) {
             throw "Desktop manifest architecture '$($manifest.architecture)' does not match '$env:STUDIO_ARCH'."
           }
@@ -102,7 +105,7 @@ jobs:
         with:
           name: learnontheroad_desktop-windows-${{ matrix.arch }}
           path: |
-            desktop/dist/LearnOnTheRoad-Studio-Setup-windows-${{ matrix.arch }}.exe
+            desktop/dist/LearnOnTheRoad-Studio-Setup-*-windows-${{ matrix.arch }}.exe
             desktop/dist/LearnOnTheRoad-Studio-windows-${{ matrix.arch }}.zip
             ${{ matrix.arch == 'x64' && 'desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe' || '' }}
           if-no-files-found: error

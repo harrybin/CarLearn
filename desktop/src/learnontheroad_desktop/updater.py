@@ -66,10 +66,13 @@ def installed_version(root: Path | None = None) -> str:
     return version("learnontheroad-desktop")
 
 
-def asset_name(architecture: str) -> str:
+def asset_name(architecture: str, version: str | None = None) -> str:
+    """Setup name for a release; releases up to v0.1.6 used the unversioned (legacy) name."""
     if architecture not in ARCHITECTURES:
         raise ValueError(tr("update.archive"))
-    return f"LearnOnTheRoad-Studio-Setup-windows-{architecture}.exe"
+    if version is None:
+        return f"LearnOnTheRoad-Studio-Setup-windows-{architecture}.exe"
+    return f"LearnOnTheRoad-Studio-Setup-{version}-windows-{architecture}.exe"
 
 
 def manifest_architecture(data: Any) -> str:
@@ -141,9 +144,13 @@ def release_info(data: Any, current: str, architecture: str = "x64") -> dict[str
         raise ValueError(tr("update.release"))
     if version_key(tag) <= version_key(current):
         return None
+    version = tag.lstrip("v")
+    names = {asset.get("name") for asset in data["assets"] if isinstance(asset, dict)}
+    # Exact target-version setup first; the legacy name only for older releases, never another architecture.
+    versioned = asset_name(architecture, version)
     found: dict[str, str] = {
-        "version": tag.lstrip("v"),
-        "asset": asset_name(architecture),
+        "version": version,
+        "asset": versioned if versioned in names else asset_name(architecture),
         "architecture": architecture,
     }
     for name, key in ((found["asset"], "download"), ("SHA256SUMS.txt", "checksums")):

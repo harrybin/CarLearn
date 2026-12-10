@@ -124,8 +124,8 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "runtime.windows": (
             "Dieses Studio-Paket ({arch}) benötigt {windows} auf einem passenden PC. Bitte das Setup für die "
-            "Windows-Architektur dieses PCs verwenden: LearnOnTheRoad-Studio-Setup-windows-x64.exe "
-            "oder LearnOnTheRoad-Studio-Setup-windows-arm64.exe."
+            "Windows-Architektur dieses PCs verwenden: LearnOnTheRoad-Studio-Setup-<Version>-windows-x64.exe "
+            "oder LearnOnTheRoad-Studio-Setup-<Version>-windows-arm64.exe."
         ),
         "runtime.net": (
             "Microsoft .NET Framework {version} oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
@@ -273,8 +273,8 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "runtime.windows": (
             "This Studio package ({arch}) requires {windows} on a matching PC. Use the setup for this PC's Windows "
-            "architecture: LearnOnTheRoad-Studio-Setup-windows-x64.exe or "
-            "LearnOnTheRoad-Studio-Setup-windows-arm64.exe."
+            "architecture: LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe or "
+            "LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe."
         ),
         "runtime.net": "Microsoft .NET Framework {version} or newer is missing. Update Windows and run setup again.",
         "runtime.webview": (

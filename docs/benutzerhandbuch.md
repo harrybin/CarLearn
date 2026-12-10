@@ -16,8 +16,8 @@ Produktion. Die Mediensteuerung wurde zuvor auf einem Emulator aufgenommen.
 - **Android:** Installiere LearnOnTheRoad über den für dich verfügbaren
   Google-Play-Testzugang. Eine allgemeine Verfügbarkeit im Produktions-Store ist
   damit nicht zugesichert. Der Beispielkurs ist bereits enthalten.
-- **Windows:** Lade `LearnOnTheRoad-Studio-Setup-windows-x64.exe` (Intel/AMD-PCs)
-  oder `LearnOnTheRoad-Studio-Setup-windows-arm64.exe` (Windows 11 auf ARM, z. B.
+- **Windows:** Lade `LearnOnTheRoad-Studio-Setup-<Version>-windows-x64.exe` (Intel/AMD-PCs)
+  oder `LearnOnTheRoad-Studio-Setup-<Version>-windows-arm64.exe` (Windows 11 auf ARM, z. B.
   Snapdragon) aus einem stabilen [GitHub-Release](https://github.com/harrybin/LearnOnTheRoad/releases).
   Benötigt werden für x64 Windows 10/11 und .NET Framework 4.6.2 oder neuer,
   für ARM64 Windows 11 und .NET Framework 4.8.1 (vorinstalliert), jeweils mit
