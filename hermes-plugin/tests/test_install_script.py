@@ -85,8 +85,11 @@ def _release(root: Path) -> Path:
     (collected / "LearnOnTheRoad-1.2.3.apk").write_bytes(b"apk")
     for arch in ("x64", "arm64"):
         (collected / f"LearnOnTheRoad-Studio-Setup-1.2.3-windows-{arch}.exe").write_bytes(b"setup")
+    collector = _collector()
+    for name in collector.desktop_updates("1.2.3"):
+        (collected / name).write_bytes(b"update")
     release = root / "release"
-    assert PLUGIN in _collector().select_public(collected, release, "1.2.3")
+    assert PLUGIN in collector.select_public(collected, release, "1.2.3")
     return release
 
 
