@@ -1,8 +1,9 @@
 """Collect every product into one flat directory, reject partial releases and select the public release assets.
 
 The full set (AAB, mapping, upload certificate, standalone EXEs, Python distributions, ...) stays in the Actions
-artifact. Only end-user downloads are published: the APK, the Windows desktop setups (x64, ARM64), one Hermes bundle
-(plugin, Studio wheel, locked constraints and installer) and a SHA256SUMS.txt covering exactly those files.
+artifact. Only end-user downloads are published: the APK, the Windows desktop setups (x64, ARM64) with the Velopack
+update package and feed the installed app updates from, one Hermes bundle (plugin, Studio wheel, locked constraints and
+installer) and a SHA256SUMS.txt covering exactly those files.
 """
 
 from __future__ import annotations
@@ -28,6 +29,15 @@ def desktop_setups(version: str) -> tuple[str, ...]:
     return tuple(f"LearnOnTheRoad-Studio-Setup-{version}-windows-{arch}.exe" for arch in DESKTOP_ARCHITECTURES)
 
 
+def desktop_updates(version: str) -> tuple[str, ...]:
+    """Velopack full packages and channel feeds; installed Studio downloads these from the latest release."""
+    return tuple(
+        name
+        for arch in DESKTOP_ARCHITECTURES
+        for name in (f"LearnOnTheRoadStudio-{version}-win-{arch}-full.nupkg", f"releases.win-{arch}.json")
+    )
+
+
 def collect(source: Path, dest: Path, version: str) -> list[str]:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise SystemExit("release version must be X.Y.Z")
@@ -40,6 +50,7 @@ def collect(source: Path, dest: Path, version: str) -> list[str]:
         "LearnOnTheRoad-Studio.exe",
         *DESKTOP_ZIPS,
         *desktop_setups(version),
+        *desktop_updates(version),
         HERMES_PLUGIN,
         HERMES_INSTALLER,
         STUDIO_CONSTRAINTS,
@@ -117,7 +128,7 @@ def select_public(collected: Path, public: Path, version: str) -> list[str]:
     if public.exists() and any(public.iterdir()):
         raise SystemExit("public release destination must be empty")
     public.mkdir(parents=True, exist_ok=True)
-    names = [f"LearnOnTheRoad-{version}.apk", *desktop_setups(version)]
+    names = [f"LearnOnTheRoad-{version}.apk", *desktop_setups(version), *desktop_updates(version)]
     for name in names:
         shutil.copyfile(collected / name, public / name)
     bundle = hermes_bundle_name(version)

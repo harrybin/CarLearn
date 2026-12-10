@@ -59,7 +59,6 @@ export type UpdateStatus = {
         | "current"
         | "downloading"
         | "verifying"
-        | "staging"
         | "ready"
         | "restarting"
         | "installed"

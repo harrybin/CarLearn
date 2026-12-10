@@ -8,6 +8,7 @@ dependencies = [
     "pywebview>=6.1,<7",
     "keyring>=25.6,<26",
     "psutil>=7,<9",
+    "velopack==1.2.161",
 ]
 
 [project.scripts]

@@ -97,8 +97,9 @@ The installed [Windows PC app](docs/desktop.md) includes Python and native
 dependencies: **no separate Python or Node installation is required**.
 x64 needs Windows 10/11 x64 and .NET Framework 4.6.2+; ARM64 needs Windows 11 on ARM
 and .NET Framework 4.8.1 (built in). Both need WebView2 Evergreen;
-setup checks these prerequisites. Settings offers verified, confirmed in-place
-updates without stopping active production. Uninstall keeps courses and settings.
+setup ([Velopack](https://velopack.io/)) checks and installs missing prerequisites. Settings offers verified,
+confirmed in-place updates without stopping active production. Uninstall keeps courses and settings.
+Upgrading from v0.1.6 or older: close Studio and run the new setup once; Studio then removes the old copy.
 Android plays offline; Hermes automates agent tasks on your own host. Long TTS jobs
 belong on a suitably powerful PC rather than a low-power host.
 

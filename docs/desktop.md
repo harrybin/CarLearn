@@ -46,16 +46,17 @@ visual and playback controls remain available while the list is hidden.
    Each setup refuses the other architecture. In-place updates follow the
    architecture recorded in `studio-install.json`, so an x64 install on an ARM
    PC keeps receiving x64 updates; to switch, uninstall (data is kept) and run
-   the ARM64 setup. The updater downloads the setup named with the release's
-   exact version and only accepts the unversioned name in older releases;
-   it never substitutes the other architecture.
+   the ARM64 setup. Updates use the per-architecture Velopack channel
+   (`win-x64`/`win-arm64`); it never substitutes the other architecture.
 2. x64: Windows 10/11 **x64** and .NET Framework **4.6.2+**. ARM64: Windows 11
    on ARM and .NET Framework **4.8.1** (built into Windows 11). Both need Microsoft's
-   **WebView2 Evergreen Runtime**. Setup checks them and offers Microsoft's
-   download page when WebView2 is absent; install it and retry. It does not
-   silently switch to an old browser engine.
-3. Setup installs to `%LOCALAPPDATA%\Programs\LearnOnTheRoad Studio` by
-   default, creates a Start menu shortcut and an uninstall entry. Start Studio
+   **WebView2 Evergreen Runtime**. Setup ([Velopack](https://velopack.io/)) checks them and
+   installs missing ones from Microsoft (this can require elevation or a restart).
+   It does not silently switch to an old browser engine. The ARM64 setup refuses x64 Windows.
+3. Setup installs to `%LOCALAPPDATA%\LearnOnTheRoadStudio` (program files in
+   `current\`, plus `Update.exe`), creates a Start menu shortcut and an uninstall
+   entry, then starts Studio. **Close Studio before running setup again**: Velopack stops a running
+   Studio to repair or reinstall it, even during a generation. Start Studio
    from the shortcut. The EXE, window and
    taskbar show the open-book/blue-audio-wave icon on a grey disc, transparent
    outside the disc, with LearnOnTheRoad branding (icon:
@@ -65,7 +66,7 @@ visual and playback controls remain available while the list is hidden.
    managed assemblies/loader. The ARM64 app is native ARM64 (Python, ONNX
    Runtime, sherpa-onnx, lameenc, WebView2 loader). Because `clr-loader` has no
    ARM64 host, it starts .NET Framework via a built-in COM host and an AnyCPU
-   bridge DLL. Only the 32-bit Inno Setup installer stub runs emulated.
+   bridge DLL. The ARM64 setup and `Update.exe` are native ARM64 as well.
    WebView2 Evergreen is an external browser runtime, not a Python package.
    Builds are unsigned until the
    optional [CI code-signing configuration](release.md#windows-exe-signing-cli-and-desktop)
@@ -94,52 +95,41 @@ GitHub Copilot SDK and the phone pairing server until they are needed.
 
 The app needs no Windows service, no administrator rights and no cloud server.
 Uninstall through Windows **Installed apps** after production finishes.
-User data is intentionally kept; setup/uninstall never force-stop a generation.
+User data is intentionally kept. Finish production first: uninstall and a manual setup
+run stop Studio. The in-app update waits until no generation is running.
 
 ## Updates and recovery
 
 **Settings → Update Studio** shows the installed and available version.
-Checking uses this public repository's latest **stable** GitHub release,
+Checking uses this public repository's latest **stable** GitHub release, via the
+Velopack feed `releases.win-<arch>.json` for the installed architecture,
 ignoring equal/older versions; no credentials or background update timer are needed.
-Choose **Download and verify setup**, then explicitly confirm **Install and restart**.
-Download, checksum validation, preparation and failure are separate UI states.
+Choose **Download and verify update**, then explicitly confirm **Install and restart**.
+Download, checksum validation and failure are separate UI states.
 Installation is disabled while any generation is running/cancelling, and the
 backend rechecks that condition under the job lock.
 
-The updater accepts only the canonical setup and `SHA256SUMS.txt` release URLs
-from this repository. It verifies SHA-256 **before running setup**. If the
-installed Studio EXE has a valid Authenticode signature (CI signing configured),
-the downloaded setup must also be validly signed by the same publisher subject;
-otherwise it is rejected without changes. Unsigned installations rely on the checksum.
-Setup's staging mode extracts only the built program inventory into a fresh
-directory; there is no generic untrusted ZIP extractor. Unsafe paths, path
-aliases, symlinks/junctions and unrelated-file collisions are rejected.
-The inventory never includes courses, settings, credentials, signing keys or
-job/resume state. `_internal` is reserved for app runtime files; keep personal
-files outside it. For legacy ZIP installations without an inventory,
-unrecognized files are retained rather than deleted.
+Velopack downloads `LearnOnTheRoadStudio-<version>-win-<arch>-full.nupkg` from
+this repository's release. Studio accepts only a strict stable version from the
+feed and verifies the package's SHA-256 against both the feed and the release's
+`SHA256SUMS.txt` **before** applying it. If the installed Studio EXE has a valid
+Authenticode signature (CI signing configured), the EXE inside the package must
+be validly signed by the same publisher subject; otherwise it is rejected without
+changes. Unsigned installations rely on the checksums.
 
-A copied helper outside the program directory waits for the old process and
-desktop lock, backs up files, updates the same directory through setup and
-runs pipeline/import/**real GUI** checks before restarting. Failed setup or
-startup restores the previous program files and uninstall log. Setup may have
-already refreshed the Windows uninstall display version/shortcut; a binary
-rollback does not undo that cosmetic registration change.
+After confirmation, Velopack's `Update.exe` waits for Studio to exit, replaces
+`current\` and restarts Studio, which then reports success or a
+not-applied update. Courses, settings, credentials and job/resume state are in
+`%LOCALAPPDATA%\CarLearnStudio` (or `CARLEARN_DESKTOP_HOME`), outside the program
+directory, and are never part of an update. If an update fails, the previous
+version keeps running; retry later or repair by running the current setup.
+Updates require network access; they do not bypass antivirus/Windows security decisions.
 
-Staged downloads, a helper, setup log, journal and backups remain under
-`%LOCALAPPDATA%\CarLearnStudio\studio-update-*` (or `CARLEARN_DESKTOP_HOME`).
-They require disk space for the download plus two runtime copies and a backup.
-`update-result.json` surfaces the outcome after restart.
-If Windows/power loss interrupts recovery, do not start the partial app:
-rerun the **copied helper EXE** with `--apply-update` and that directory's
-`plan.json`. It restores the journaled backup first; then download/retry.
-When a custom data directory is inside the program folder, staging uses the
-Windows temporary directory instead, keeping the helper outside locked files.
-For persistent file locks or a corrupt helper, close Studio and repair with
-the previous setup. Keep backups until recovery is complete.
-Updates require network access and a writable installation; they do not
-elevate or bypass antivirus/Windows security decisions.
-
+**Migrating from v0.1.6 or older (Inno Setup):** those versions cannot apply a
+Velopack update. Close Studio and run the current setup once. On its first
+start, Studio silently uninstalls the old copy in
+`%LOCALAPPDATA%\Programs\LearnOnTheRoad Studio` (unless it is still running),
+keeps all user data and restores the Start menu shortcut.
 ## Running from the repository
 
 Prerequisites: [uv](https://docs.astral.sh/uv/) with Python 3.12,
@@ -154,7 +144,7 @@ uv sync --locked
 uv run learnontheroad-desktop
 ```
 
-Build setup locally (requires Inno Setup 6):
+Build setup locally (requires the Velopack CLI `vpk` 1.2.161, a .NET 8+ tool):
 
 ```powershell
 Set-Location desktop
@@ -163,6 +153,7 @@ Set-Location desktop
 
 The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-<version>-windows-<arch>.exe`
 (`<version>` is `RELEASE_VERSION`, else the desktop package version);
+Velopack's update package and feed are written to `desktop\dist\velopack`;
 an internal portable ZIP is also produced. `<arch>` is the architecture of the
 uv Python (`x64` or `arm64`); set `STUDIO_ARCH` to fail fast on a mismatch.
 There is no cross-compilation: build ARM64 on Windows on ARM with a native
@@ -514,8 +505,9 @@ pywebview's bridge evaluation, not for model content.
 | First run is slow | Voices/runtime are downloaded once; check disk space and internet |
 | ONNX DLL error | Repair the installed bundle; for source development use Python 3.12 x64 and locked dependencies |
 | `FileNotFoundError … lexicon.de.yaml` | Run current setup or rebuild with `build.ps1`; then resume the job in the library |
-| Update unavailable/checksum mismatch | Retry later; stable releases must contain the canonical setup and matching SHA256SUMS.txt. No program files are replaced |
-| Update rollback failed | Keep the update directory/backups; close Studio and run the copied helper again or repair with the previous setup |
+| Update unavailable/checksum mismatch | Retry later; stable releases must contain `releases.win-<arch>.json`, the full update package and matching SHA256SUMS.txt. No program files are replaced |
+| Update was not applied | The previous version keeps running; close Studio and run the current setup to repair |
+| Old Studio (v0.1.6 or older) still listed | Close it; the next Studio start removes it, or uninstall it in **Installed apps** (data is kept) |
 | Cancelling takes time | The running step ends cooperatively; then use **"Resume production"** |
 | "Still working ..." stays for a long time | Long synthesis/encoding steps can take time; check the current phase, segment counter and timing log. Estimates cover only the current phase. If it hangs, close the app and use **"Resume production"** - finished work is kept |
 | Phone cannot reach the PC | Under **"Advanced"**, choose the address of the shared Wi-Fi; private network, firewall port 8765, no guest network/AP isolation |
@@ -555,9 +547,11 @@ additionally checks the native bundled imports, fonts and the German
 pronunciation lexicon without sign-in or a course run; `build.ps1` runs both
 against the finished EXE. `--gui-smoke` initializes a real hidden EdgeChromium
 window; it has no controller, production, credentials or network API.
-`build.ps1` checks a fresh marked ZIP and invokes `test-install.ps1` for a
-fresh temporary setup, missing-DLL diagnosis, upgrade and uninstall/data
-preservation without production shortcuts/registration or developer tools in PATH.
+`build.ps1` checks a fresh marked ZIP and, in CI (or with `STUDIO_TEST_INSTALL=1`), invokes
+`test-install.ps1`: an older Velopack install updated with this build's package, fresh
+setup, missing-DLL diagnosis, repair and uninstall, with user-data preservation and native
+architecture checks, without developer tools in PATH. The installs register a per-user
+Start menu shortcut and uninstall entry until the test uninstalls them; run it only on disposable machines.
 New data files in `studio/` must be added to
 `build.ps1` via `--add-data`. Progress texts come from Studio (`message`) in
 the UI language selected when the production starts; `stage` and the other
@@ -579,7 +573,7 @@ unchanged Studio and Android components keep their own security reviews.
 | A05 Configuration | Specific private IPv4, no wildcard bind; UI local only, no debug WebView |
 | A06 Components | Locked Python/npm dependencies; npm production audit without findings; no full Python CVE audit |
 | A07 Authentication | One-time pairing code; stored Copilot token is never returned; sign-in can be checked explicitly |
-| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the portable EXE, setup and uninstaller in trusted CI builds |
+| A08 Integrity | Signed packages and verified voices from Studio; optional Authenticode signing of the app EXE, setup and `Update.exe` in trusted CI builds |
 | A09 Logging | Sanitized, bounded phase/error messages; no SDK debug output or pairing URIs |
 | A10 SSRF | Desktop validates via Studio's URL allowlist; the crawler re-checks redirects |
 

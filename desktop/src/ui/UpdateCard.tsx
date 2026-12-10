@@ -18,7 +18,6 @@ export function UpdateCard({
         "checking",
         "downloading",
         "verifying",
-        "staging",
         "restarting",
     ].includes(update.state);
     return (

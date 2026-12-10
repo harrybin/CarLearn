@@ -23,17 +23,21 @@ if ([string]::IsNullOrWhiteSpace($version)) {
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version: $version" }
 $setup = "dist\LearnOnTheRoad-Studio-Setup-$version-windows-$arch.exe"
-# Stale setups of other versions would make the artifact and test-install selection ambiguous.
+$velopack = 'dist\velopack'
+# Stale setups and feeds of other versions would make the artifact and test-install selection ambiguous.
 Remove-Item 'dist\LearnOnTheRoad-Studio-Setup-*.exe' -ErrorAction SilentlyContinue
-$iscc = $env:ISCC
-if ([string]::IsNullOrWhiteSpace($iscc)) {
-    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($command) { $iscc = $command.Source }
-    else { $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+Remove-Item $velopack -Recurse -Force -ErrorAction SilentlyContinue
+# vpk must match the velopack Python package in uv.lock (Update.exe and the in-app UpdateManager share a protocol).
+$vpkVersion = '1.2.161'
+$vpk = $env:VPK
+if ([string]::IsNullOrWhiteSpace($vpk)) {
+    $command = Get-Command vpk -ErrorAction SilentlyContinue
+    if (-not $command) { throw "Velopack CLI $vpkVersion is required: dotnet tool install -g vpk --version $vpkVersion (or set VPK)." }
+    $vpk = $command.Source
 }
-if (-not (Test-Path -LiteralPath $iscc)) { throw 'Inno Setup 6 is required. Install it from https://jrsoftware.org/isinfo.php or set ISCC to ISCC.exe.' }
-$compilerBanner = (& $iscc '/?' 2>&1 | Out-String)
-if ($compilerBanner -notmatch '(?m)^Inno Setup 6 Command-Line Compiler') { throw 'This build requires Inno Setup 6.' }
+$vpkBanner = (& $vpk -H 2>&1 | Out-String)
+if ($vpkBanner -notmatch "Velopack CLI $([regex]::Escape($vpkVersion))\b") { throw "This build requires Velopack CLI $vpkVersion (vpk)." }
+$global:LASTEXITCODE = 0
 # Every pronunciation lexicon the bundled Studio ships (lexicon.de.yaml, lexicon.en.yaml, ...).
 $lexicons = Get-ChildItem '..\studio\src\learnontheroad_studio\lexicon.*.yaml' |
     ForEach-Object { '--add-data', "$($_.FullName);learnontheroad_studio" }
@@ -94,22 +98,40 @@ $inventory = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
     Set-Content 'dist\LearnOnTheRoad-Studio\studio-install.json' -Encoding utf8NoBOM
 Compress-Archive -Path 'dist\LearnOnTheRoad-Studio' -DestinationPath $zip -Force
 $signed = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)
-$isccArguments = @("/DAppVersion=$version", "/DAppArch=$arch")
+# Velopack's Setup checks these prerequisites like the former installer did: WebView2 Evergreen and .NET Framework
+# 4.6.2 (x64) / 4.8.1 (native ARM64 hosting), on Windows 10 1607 x64 or Windows 11 ARM64 and later.
+$requirements = @{
+    x64 = @{ runtime = 'win10.0.14393-x64'; framework = 'webview2,net462' }
+    arm64 = @{ runtime = 'win10.0.22000-arm64'; framework = 'webview2,net481' }
+}[$arch]
+$vpkArguments = @(
+    '-x', 'pack', '--packId', 'LearnOnTheRoadStudio', '--packVersion', $version, '--packTitle', 'LearnOnTheRoad Studio',
+    '--packAuthors', 'harrybin', '--packDir', 'dist\LearnOnTheRoad-Studio', '--mainExe', 'LearnOnTheRoad-Studio.exe',
+    '--icon', 'assets\learnontheroad.ico', '--splashImage', 'assets\splash.png',
+    '--channel', "win-$arch", '--runtime', $requirements.runtime, '--framework', $requirements.framework,
+    '--shortcuts', 'StartMenuRoot', '--delta', 'None', '--noPortable', '--outputDir', $velopack,
+    # The launcher is PyInstaller's bootloader; the velopack hook handler runs first in app.main(), which
+    # vpk cannot detect in a native EXE. test-install.ps1 proves the hooks work.
+    '--skipVeloAppCheck'
+)
 if ($signed) {
-    # Inno Setup signs both the setup and its embedded uninstaller; $q is a quote and $f the quoted file.
-    # Reuse this PowerShell host: a child powershell.exe would inherit an incompatible pwsh PSModulePath.
-    $shell = (Get-Process -Id $PID).Path
-    $signer = (Resolve-Path '..\tools\windows\sign-executable.ps1').Path
-    $isccArguments += '/DSignSetup', "/Slearnontheroad=`$q$shell`$q -NoProfile -ExecutionPolicy Bypass -File `$q$signer`$q -Path `$f"
+    # Setup.exe, Update.exe and the execution stub are signed with the same script as the Studio EXE above.
+    . '.\velopack-signing.ps1'
+    $vpkArguments += Get-VelopackSignArguments (Resolve-Path '..\tools\windows\sign-executable.ps1').Path
 }
-Invoke-Checked $iscc ($isccArguments + 'installer.iss')
-if (-not (Test-Path -LiteralPath $setup)) { throw "Setup missing: $setup" }
+Invoke-Checked $vpk $vpkArguments
+$channelFiles = @(
+    "LearnOnTheRoadStudio-$version-win-$arch-full.nupkg", "LearnOnTheRoadStudio-win-$arch-Setup.exe", "releases.win-$arch.json"
+)
+foreach ($name in $channelFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $velopack $name))) { throw "Velopack output missing: $name" }
+}
+Copy-Item (Join-Path $velopack "LearnOnTheRoadStudio-win-$arch-Setup.exe") $setup
 if ($signed) {
     & '..\tools\windows\assert-signed.ps1' -Path @(
         'dist\LearnOnTheRoad-Studio\LearnOnTheRoad-Studio.exe', $setup
     )
 }
-
 # Release test: a browser-downloaded ZIP marks every extracted file with Mark-of-the-Web (ZoneId=3);
 # pythonnet must still load Python.Runtime.dll from such a copy.
 $motw = Join-Path ([IO.Path]::GetTempPath()) "learnontheroad-motw-$PID"
@@ -130,5 +152,11 @@ try {
 } finally {
     Remove-Item $motw -Recurse -Force -ErrorAction SilentlyContinue
 }
-Get-FileHash $zip, $setup -Algorithm SHA256
-& '.\test-install.ps1' -Setup (Resolve-Path $setup).Path -RequireSignature:$signed
+Get-FileHash $zip, $setup, (Join-Path $velopack $channelFiles[0]) -Algorithm SHA256
+# A Velopack install registers itself for the current user (uninstall entry, Start menu shortcut), so the
+# install/update/uninstall test runs on disposable CI runners or when explicitly requested.
+if ($env:CI -eq 'true' -or $env:STUDIO_TEST_INSTALL -eq '1') {
+    & '.\test-install.ps1' -Setup (Resolve-Path $setup).Path -Feed (Resolve-Path $velopack).Path -RequireSignature:$signed
+} else {
+    Write-Host 'Skipping test-install.ps1 outside CI (set STUDIO_TEST_INSTALL=1 to run it on this profile).'
+}

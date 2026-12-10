@@ -39,17 +39,10 @@ def _main() -> None:
     parser.add_argument("--smoke", action="store_true", help="Check bundled pipeline and UI imports, then exit")
     parser.add_argument("--selfcheck", action="store_true", help="Check bundled studio data files, then exit")
     parser.add_argument("--gui-smoke", action="store_true", help="Initialize the real Windows webview, then exit")
-    parser.add_argument("--apply-update", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    gui = not (
-        args.apply_update or args.selfcheck or args.identity or args.worker or args.auth or args.smoke or args.gui_smoke
-    )
+    gui = not (args.selfcheck or args.identity or args.worker or args.auth or args.smoke or args.gui_smoke)
     if not gui:
         splash.close()
-    if args.apply_update:
-        from learnontheroad_desktop.updater import run_helper
-
-        sys.exit(run_helper(args.apply_update))
     if args.selfcheck:
         from learnontheroad_studio.cli import selfcheck
 
@@ -117,6 +110,7 @@ def _main() -> None:
         import lameenc
         import onnxruntime
         import sherpa_onnx
+        import velopack  # noqa: F401  # update hooks and UpdateManager; must be bundled natively
         from copilot import CopilotClient
         from learnontheroad_studio.builder import run_build
         from learnontheroad_studio.media import _piper_phonemizer, lexicon_entries, normalize_german
@@ -235,6 +229,11 @@ def _main() -> None:
 def main() -> None:
     multiprocessing.freeze_support()
     try:
+        if sys.platform == "win32" and getattr(sys, "frozen", False):
+            import velopack
+
+            # Handles install/update/uninstall hooks (and exits for them); downloaded updates wait for confirmation.
+            velopack.App().set_auto_apply_on_startup(False).run()
         _main()
     except Exception as error:
         from learnontheroad_desktop.i18n import tr

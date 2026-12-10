@@ -7,16 +7,17 @@ Python module: `learnontheroad_desktop` (`python -m learnontheroad_desktop`).
 The public Windows downloads are `LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe`
 (Intel/AMD) and `LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe` (native Windows 11 on ARM)
 from this repository's stable GitHub releases, each with its SHA-256 in
-`SHA256SUMS.txt`. Run setup; it installs per user, adds a Start menu shortcut
-and an uninstall entry. No administrator rights are required.
+`SHA256SUMS.txt`. Run setup (built with [Velopack](https://velopack.io/)); it installs per user to
+`%LOCALAPPDATA%\LearnOnTheRoadStudio`, adds a Start menu shortcut and an uninstall entry.
+No administrator rights are needed unless Windows must first add a missing prerequisite.
 
 ## Requirements: installed app versus development
 
 The x64 app requires **Windows 10/11 x64** and **.NET Framework 4.6.2+**; the
 ARM64 app requires **Windows 11 on ARM** and **.NET Framework 4.8.1** (both
 included with current Windows). Both require the **Microsoft Edge WebView2 Evergreen
-Runtime**. Setup checks external prerequisites and directs you to Microsoft's
-WebView2 download page if needed. Each setup refuses the other architecture;
+Runtime**. Setup checks these prerequisites and installs missing ones from Microsoft.
+The ARM64 setup refuses x64 Windows;
 updates keep the installed architecture (an x64 install stays x64 even on ARM).
 
 **Do not install Python or Node to run the Windows app.** Setup includes
@@ -24,8 +25,7 @@ Python 3.12 for the setup's architecture, Python.Runtime, the managed WebView2 C
 the native WebView2 loader, Studio, TTS/MP3 libraries, fonts and the local UI.
 On ARM64, `clr-loader` ships no ARM64 host, so Studio starts .NET Framework through a small
 native COM host (`netfx_host.py`) and an AnyCPU bridge DLL built with the Framework compiler.
-Only the Inno Setup installer stub itself is 32-bit x86 and runs under Windows' emulation;
-the installed app, Python and native libraries are ARM64.
+The ARM64 setup, updater (`Update.exe`), app, Python and native libraries are all native ARM64.
 An installed Evergreen browser runtime cannot replace a missing managed DLL.
 Startup validates the bundle and reports an actionable repair message.
 The release build tests the actual EdgeChromium window from a freshly extracted,
@@ -33,24 +33,26 @@ browser-marked copy and a fresh setup installation, without developer tools in P
 
 Source/CLI development instead needs uv/Python **3.12**, Node **22+** for
 the desktop UI build, and WebView2/.NET on Windows. Building setup additionally
-requires **Inno Setup 6** (`ISCC.exe`, or the `ISCC` environment variable).
+requires the **Velopack CLI 1.2.161** (`dotnet tool install -g vpk --version 1.2.161`;
+`vpk` on PATH or the `VPK` environment variable).
 `RELEASE_VERSION` embeds the stable `major.minor.patch` version; local builds
 fall back to the Python distribution version.
 
 ## Updates
 
 Under **Settings → Update Studio**, check stable GitHub releases, download
-and verify setup, then explicitly confirm **Install and restart**. Checks
+and verify the update, then explicitly confirm **Install and restart**. Checks
 need no GitHub login. Source installations support checking only.
 An active generation job blocks installation and exit, not version checks or
-downloads. The helper waits for exit and the desktop lock, backs up owned
-program files, runs setup in the existing directory and checks the real GUI.
-Startup/setup failure restores program files; courses/settings/resume state
-are never part of the install inventory. Downloads and backups remain outside
-the installation for diagnosis and recovery (normally in the data directory);
-see [the usage guide](../docs/desktop.md#updates-and-recovery).
+downloads. Velopack downloads the full update package for the installed
+architecture; Studio verifies it against the release's `SHA256SUMS.txt` (and the
+publisher when signed), then Velopack's `Update.exe` replaces the program files
+after Studio exits and restarts it. Courses, settings and resume state live
+outside the installation and are never touched.
+Installations from releases up to v0.1.6 (Inno Setup) cannot update to Velopack
+in-app: run the new setup once; Studio then removes the old program copy and keeps your data.
+See [the usage guide](../docs/desktop.md#updates-and-recovery).
 Uninstall removes installed program files, **not user data**.
-
 ## Existing installations
 
 The rename deliberately retains `%LOCALAPPDATA%/CarLearnStudio` and the

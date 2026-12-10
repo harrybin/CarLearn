@@ -60,20 +60,19 @@ jobs:
       - run: npm test
       - name: Test Windows signing logic (no certificate needed)
         run: powershell.exe -NoProfile -File ..\tools\windows\test-sign-executable.ps1
-      - name: Locate Inno Setup compiler
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+      - name: Install Velopack CLI
         shell: pwsh
         run: |
-          $candidates = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
-          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found on this runner.' }
-          $banner = (& $iscc /? 2>&1 | Out-String)
-          if ($banner -notmatch 'Inno Setup 6 Command-Line Compiler') { throw "Inno Setup 6 required: $banner" }
-          # ISCC /? reports its help with a nonzero exit; the banner above is the validation.
-          $global:LASTEXITCODE = 0
-          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Test setup and uninstaller signing (throwaway certificate)
+          $tools = Join-Path $env:RUNNER_TEMP 'vpk'
+          dotnet tool install vpk --version 1.2.161 --tool-path $tools
+          if ($LASTEXITCODE -ne 0) { throw "vpk install failed: $LASTEXITCODE" }
+          "VPK=$(Join-Path $tools 'vpk.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Test Velopack signing wiring (stub signer, no certificate)
         shell: pwsh
-        run: .\test-installer-signing.ps1
+        run: .\test-velopack-signing.ps1
       - run: .\build.ps1
         # Never expose signing credentials to PR builds or non-main branches.
         env:
@@ -93,6 +92,13 @@ jobs:
           if ($setups.Count -ne 1 -or $setups[0] -ne $name) { throw "Expected only $name in dist, found: $setups" }
           $setup = Get-Item -LiteralPath "dist\$name" -ErrorAction Stop
           if ($setup.Length -eq 0) { throw 'Windows setup artifact is empty.' }
+          $package = "dist\velopack\LearnOnTheRoadStudio-$($manifest.version)-win-$env:STUDIO_ARCH-full.nupkg"
+          if (-not (Test-Path -LiteralPath $package)) { throw "Velopack update package missing: $package" }
+          $feed = Get-Content -Raw -LiteralPath "dist\velopack\releases.win-$env:STUDIO_ARCH.json" | ConvertFrom-Json
+          $entry = @($feed.Assets | Where-Object { $_.Version -eq $manifest.version -and $_.Type -eq 'Full' })
+          if ($entry.Count -ne 1 -or $entry[0].SHA256 -ne (Get-FileHash -LiteralPath $package).Hash) {
+            throw "releases.win-$env:STUDIO_ARCH.json does not describe $package"
+          }
           if ($manifest.architecture -ne $env:STUDIO_ARCH) {
             throw "Desktop manifest architecture '$($manifest.architecture)' does not match '$env:STUDIO_ARCH'."
           }
@@ -106,6 +112,8 @@ jobs:
           name: learnontheroad_desktop-windows-${{ matrix.arch }}
           path: |
             desktop/dist/LearnOnTheRoad-Studio-Setup-*-windows-${{ matrix.arch }}.exe
+            desktop/dist/velopack/LearnOnTheRoadStudio-*-win-${{ matrix.arch }}-full.nupkg
+            desktop/dist/velopack/releases.win-${{ matrix.arch }}.json
             desktop/dist/LearnOnTheRoad-Studio-windows-${{ matrix.arch }}.zip
             ${{ matrix.arch == 'x64' && 'desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe' || '' }}
           if-no-files-found: error
