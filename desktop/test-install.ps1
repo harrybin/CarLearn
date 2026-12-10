@@ -73,7 +73,9 @@ $oldStudioHome = $env:CARLEARN_STUDIO_HOME
 try {
     if ((Get-PeMachine $setupPath) -ne $machineIds[$arch]) { throw "$setupPath is not a native $arch setup" }
     # Older release from the same payload, so the real package of this build is applied as an update.
-    & $Vpk -x pack --packId LearnOnTheRoadStudio --packVersion $older --packTitle 'LearnOnTheRoad Studio' `
+    . (Join-Path $PSScriptRoot 'velopack.ps1')
+    $runtime = Get-VelopackRuntimeArguments $arch
+    & $Vpk -x pack @runtime --packId LearnOnTheRoadStudio --packVersion $older --packTitle 'LearnOnTheRoad Studio' `
         --packDir (Join-Path $dist 'LearnOnTheRoad-Studio') --mainExe LearnOnTheRoad-Studio.exe --channel "win-$arch" `
         --shortcuts StartMenuRoot --delta None --noPortable --skipVeloAppCheck --outputDir (Join-Path $scratch 'older')
     if ($LASTEXITCODE -ne 0) { throw "vpk pack $older failed: $LASTEXITCODE" }

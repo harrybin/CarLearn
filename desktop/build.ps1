@@ -98,25 +98,19 @@ $inventory = @(Get-ChildItem -LiteralPath $bundle -Recurse -File |
     Set-Content 'dist\LearnOnTheRoad-Studio\studio-install.json' -Encoding utf8NoBOM
 Compress-Archive -Path 'dist\LearnOnTheRoad-Studio' -DestinationPath $zip -Force
 $signed = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)
-# Velopack's Setup checks these prerequisites like the former installer did: WebView2 Evergreen and .NET Framework
-# 4.6.2 (x64) / 4.8.1 (native ARM64 hosting), on Windows 10 1607 x64 or Windows 11 ARM64 and later.
-$requirements = @{
-    x64 = @{ runtime = 'win10.0.14393-x64'; framework = 'webview2,net462' }
-    arm64 = @{ runtime = 'win10.0.22000-arm64'; framework = 'webview2,net481' }
-}[$arch]
+. '.\velopack.ps1'
 $vpkArguments = @(
     '-x', 'pack', '--packId', 'LearnOnTheRoadStudio', '--packVersion', $version, '--packTitle', 'LearnOnTheRoad Studio',
     '--packAuthors', 'harrybin', '--packDir', 'dist\LearnOnTheRoad-Studio', '--mainExe', 'LearnOnTheRoad-Studio.exe',
     '--icon', 'assets\learnontheroad.ico', '--splashImage', 'assets\splash.png',
-    '--channel', "win-$arch", '--runtime', $requirements.runtime, '--framework', $requirements.framework,
+    '--channel', "win-$arch",
     '--shortcuts', 'StartMenuRoot', '--delta', 'None', '--noPortable', '--outputDir', $velopack,
     # The launcher is PyInstaller's bootloader; the velopack hook handler runs first in app.main(), which
     # vpk cannot detect in a native EXE. test-install.ps1 proves the hooks work.
     '--skipVeloAppCheck'
-)
+) + (Get-VelopackRuntimeArguments $arch)
 if ($signed) {
     # Setup.exe, Update.exe and the execution stub are signed with the same script as the Studio EXE above.
-    . '.\velopack-signing.ps1'
     $vpkArguments += Get-VelopackSignArguments (Resolve-Path '..\tools\windows\sign-executable.ps1').Path
 }
 Invoke-Checked $vpk $vpkArguments

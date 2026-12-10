@@ -2,7 +2,7 @@ param([string]$Vpk = $env:VPK)
 # Proves the vpk signing wiring without a certificate: a stub signer records what vpk asks it to sign.
 $ErrorActionPreference = 'Stop'
 if (-not $Vpk) { $Vpk = (Get-Command vpk).Source }
-. (Join-Path $PSScriptRoot 'velopack-signing.ps1')
+. (Join-Path $PSScriptRoot 'velopack.ps1')
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("velopack-sign-check-" + [Guid]::NewGuid().ToString('N'))
 try {
     $app = New-Item -ItemType Directory (Join-Path $scratch 'app')
