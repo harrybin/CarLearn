@@ -115,7 +115,7 @@ def _main() -> None:
         return
     if args.smoke:
         import lameenc
-        import onnxruntime  # noqa: F401
+        import onnxruntime
         import sherpa_onnx
         from copilot import CopilotClient
         from learnontheroad_studio.builder import run_build
@@ -123,11 +123,17 @@ def _main() -> None:
         from learnontheroad_studio.renderer import _font
         from PIL import ImageFont
 
+        from learnontheroad_desktop.runtime import process_architecture
+
         clr_loaded = False
+        clr_runtime = ""
         if sys.platform == "win32":
             import clr  # type: ignore[import-untyped]  # noqa: F401  # loads Python.Runtime.dll like the webview does
+            import pythonnet  # type: ignore[import-untyped]
 
             clr_loaded = True
+            info = pythonnet.get_runtime_info()
+            clr_runtime = info.kind if info else ""
         families = []
         for bold in (False, True):
             font = _font(24, bold=bold)
@@ -152,6 +158,9 @@ def _main() -> None:
                     "fonts": families,
                     "lexiconEntries": entries,
                     "clr": clr_loaded,
+                    "clrRuntime": clr_runtime,
+                    "architecture": process_architecture(),
+                    "onnxruntime": onnxruntime.get_device(),
                 }
             )
         )

@@ -1,6 +1,23 @@
 #ifndef AppVersion
   #error AppVersion must be supplied by build.ps1
 #endif
+#ifndef AppArch
+  #define AppArch "x64"
+#endif
+#if AppArch == "x64"
+  #define ArchAllowed "x64os"
+  #define AppMinVersion "10.0.14393"
+  #define NetRelease "394802"
+  #define NetVersion "4.6.2"
+#elif AppArch == "arm64"
+  ; Native ARM64 .NET Framework (4.8.1) exists only on Windows 11; Studio's ARM64 build hosts it directly.
+  #define ArchAllowed "arm64"
+  #define AppMinVersion "10.0.22000"
+  #define NetRelease "533320"
+  #define NetVersion "4.8.1"
+#else
+  #error AppArch must be x64 or arm64
+#endif
 
 [Setup]
 AppId={{69A24659-EC80-4541-8EAE-D2743FB04339}
@@ -11,11 +28,11 @@ AppPublisherURL=https://github.com/harrybin/LearnOnTheRoad
 DefaultDirName={localappdata}\Programs\LearnOnTheRoad Studio
 DefaultGroupName=LearnOnTheRoad Studio
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64os
-ArchitecturesInstallIn64BitMode=x64os
-MinVersion=10.0.14393
+ArchitecturesAllowed={#ArchAllowed}
+ArchitecturesInstallIn64BitMode={#ArchAllowed}
+MinVersion={#AppMinVersion}
 OutputDir=dist
-OutputBaseFilename=LearnOnTheRoad-Studio-Setup-windows-x64
+OutputBaseFilename=LearnOnTheRoad-Studio-Setup-windows-{#AppArch}
 SetupIconFile=assets\learnontheroad.ico
 UninstallDisplayIcon={app}\LearnOnTheRoad-Studio.exe
 Compression=lzma2
@@ -42,8 +59,8 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 [CustomMessages]
 en.WebViewMissing=Microsoft Edge WebView2 Evergreen Runtime is required. Install it from Microsoft's WebView2 download page, then run Studio setup again. Python is included; no separate Python installation is needed.
 de.WebViewMissing=Microsoft Edge WebView2 Evergreen Runtime wird benötigt. Bitte von Microsofts WebView2-Downloadseite installieren und Studio-Setup erneut starten. Python ist enthalten; eine separate Python-Installation ist nicht nötig.
-en.NetMissing=Microsoft .NET Framework 4.6.2 or newer is required. Update Windows, then run Studio setup again.
-de.NetMissing=Microsoft .NET Framework 4.6.2 oder neuer wird benötigt. Bitte Windows aktualisieren und Studio-Setup erneut starten.
+en.NetMissing=Microsoft .NET Framework {#NetVersion} or newer is required. Update Windows, then run Studio setup again.
+de.NetMissing=Microsoft .NET Framework {#NetVersion} oder neuer wird benötigt. Bitte Windows aktualisieren und Studio-Setup erneut starten.
 en.OpenDownload=Open Microsoft's WebView2 download page now?
 de.OpenDownload=Microsofts WebView2-Downloadseite jetzt öffnen?
 en.Launch=Start LearnOnTheRoad Studio
@@ -98,8 +115,8 @@ var
   ErrorCode: Integer;
 begin
   Result := False;
-  if not RegQueryDWordValue(HKLM32, 'Software\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) or
-      (Release < 394802) then begin
+  if not RegQueryDWordValue({#AppArch == "x64" ? "HKLM32" : "HKLM64"}, 'Software\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) or
+      (Release < {#NetRelease}) then begin
     SuppressibleMsgBox(CustomMessage('NetMissing'), mbError, MB_OK, IDOK);
     exit;
   end;

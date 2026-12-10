@@ -23,6 +23,7 @@ from learnontheroad_desktop.i18n import read_setting, resolve, set_language, tr
 from learnontheroad_desktop.splash import launch_environment
 
 REPO = "harrybin/LearnOnTheRoad"
+ARCHITECTURES = ("x64", "arm64")
 ASSET = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
 EXE = "LearnOnTheRoad-Studio.exe"
 INVENTORY = "studio-install.json"
@@ -65,6 +66,31 @@ def installed_version(root: Path | None = None) -> str:
     return version("learnontheroad-desktop")
 
 
+def asset_name(architecture: str) -> str:
+    if architecture not in ARCHITECTURES:
+        raise ValueError(tr("update.archive"))
+    return f"LearnOnTheRoad-Studio-Setup-windows-{architecture}.exe"
+
+
+def manifest_architecture(data: Any) -> str:
+    """Build architecture recorded by the setup; manifests before ARM64 support were x64-only."""
+    value = data.get("architecture", "x64") if isinstance(data, dict) else None
+    if value not in ARCHITECTURES:
+        raise ValueError(tr("update.archive"))
+    return str(value)
+
+
+def installed_architecture(root: Path | None = None) -> str:
+    """Updates follow the installed build, not the OS: x64 Studio on ARM64 Windows keeps x64 setups."""
+    if getattr(sys, "frozen", False) or root is not None:
+        path = (root or installation()) / INVENTORY
+        if path.exists():
+            return manifest_architecture(json.loads(path.read_text(encoding="utf-8")))
+    from learnontheroad_desktop.runtime import process_architecture
+
+    return process_architecture()
+
+
 def safe_name(name: str) -> str:
     path = PurePosixPath(name)
     if (
@@ -88,6 +114,7 @@ def inventory(root: Path) -> tuple[str, set[str]]:
     if not isinstance(version, str) or not isinstance(entries, list) or not entries or len(entries) > 30000:
         raise ValueError(tr("update.archive"))
     version_key(version)
+    manifest_architecture(data)
     names = {safe_name(name) for name in entries if isinstance(name, str)}
     if (
         len(names) != len(entries)
@@ -99,7 +126,7 @@ def inventory(root: Path) -> tuple[str, set[str]]:
     return version, names | {INVENTORY}
 
 
-def release_info(data: Any, current: str) -> dict[str, str] | None:
+def release_info(data: Any, current: str, architecture: str = "x64") -> dict[str, str] | None:
     if (
         not isinstance(data, dict)
         or data.get("draft") is not False
@@ -114,8 +141,12 @@ def release_info(data: Any, current: str) -> dict[str, str] | None:
         raise ValueError(tr("update.release"))
     if version_key(tag) <= version_key(current):
         return None
-    found: dict[str, str] = {"version": tag.lstrip("v")}
-    for name, key in ((ASSET, "download"), ("SHA256SUMS.txt", "checksums")):
+    found: dict[str, str] = {
+        "version": tag.lstrip("v"),
+        "asset": asset_name(architecture),
+        "architecture": architecture,
+    }
+    for name, key in ((found["asset"], "download"), ("SHA256SUMS.txt", "checksums")):
         matches = [asset for asset in data["assets"] if isinstance(asset, dict) and asset.get("name") == name]
         expected = f"https://github.com/{REPO}/releases/download/{quote(tag, safe='')}/{name}"
         if len(matches) != 1 or matches[0].get("browser_download_url") != expected:
@@ -124,11 +155,11 @@ def release_info(data: Any, current: str) -> dict[str, str] | None:
     return found
 
 
-def checksum(text: str) -> str:
+def checksum(text: str, name: str = ASSET) -> str:
     matches = []
     for line in text.splitlines():
         match = re.fullmatch(r"([a-fA-F0-9]{64}) [ *](.+)", line)
-        if match and match[2] == ASSET:
+        if match and match[2] == name:
             matches.append(match[1].lower())
     if len(matches) != 1:
         raise ValueError(tr("update.checksum"))
@@ -192,12 +223,18 @@ def run_setup(setup: Path, target: Path, *, staging: bool = False) -> None:
         raise RuntimeError(tr("update.setup", code=result.returncode))
 
 
-def validate_stage(destination: Path, expected_version: str) -> None:
+def validate_stage(destination: Path, expected_version: str, architecture: str = "x64") -> None:
     version, names = inventory(destination)
     for name in names:
         checked_target(destination, name)
     actual = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
-    if version != expected_version or names != actual or not any(name.startswith("_internal/") for name in names):
+    staged = manifest_architecture(json.loads((destination / INVENTORY).read_text(encoding="utf-8")))
+    if (
+        version != expected_version
+        or staged != architecture
+        or names != actual
+        or not any(name.startswith("_internal/") for name in names)
+    ):
         raise ValueError(tr("update.archive"))
 
 
@@ -361,6 +398,7 @@ class Updater:
         self.state: dict[str, Any] = {
             "state": "idle",
             "current": installed_version(),
+            "architecture": installed_architecture(),
             "supported": sys.platform == "win32" and bool(getattr(sys, "frozen", False)),
         }
         result = data / "update-result.json"
@@ -399,7 +437,7 @@ class Updater:
                     response.raise_for_status()
                     if len(response.content) > 1024**2:
                         raise ValueError(tr("update.release"))
-                    self._release = release_info(response.json(), self.state["current"])
+                    self._release = release_info(response.json(), self.state["current"], self.state["architecture"])
                     self._plan = None
                     self._set(
                         state="available" if self._release else "current",
@@ -416,7 +454,7 @@ class Updater:
         response.raise_for_status()
         if len(response.content) > 1024**2:
             raise ValueError(tr("update.checksum"))
-        expected = checksum(response.text)
+        expected = checksum(response.text, release["asset"])
         self.data.mkdir(parents=True, exist_ok=True)
         current = installation()
         staging_home = self.data.resolve()
@@ -426,7 +464,7 @@ class Updater:
             raise ValueError(tr("update.archive"))
         work = Path(tempfile.mkdtemp(prefix="studio-update-", dir=staging_home))
         try:
-            archive = work / ASSET
+            archive = work / release["asset"]
             digest = hashlib.sha256()
             size = 0
             with client.stream("GET", release["download"]) as response:
@@ -452,7 +490,7 @@ class Updater:
             stage.mkdir()
             self._set(state="staging")
             run_setup(archive, stage, staging=True)
-            validate_stage(stage, release["version"])
+            validate_stage(stage, release["version"], release["architecture"])
             helper = work / "helper"
             helper.mkdir()
             checked_target(current, "_internal/python312.dll")

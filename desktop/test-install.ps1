@@ -1,8 +1,13 @@
 param(
-    [string]$Setup = (Join-Path $PSScriptRoot 'dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe'),
+    [string]$Setup = '',
     [switch]$RequireSignature
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Setup) {
+    $found = @(Get-ChildItem (Join-Path $PSScriptRoot 'dist') -Filter 'LearnOnTheRoad-Studio-Setup-windows-*.exe')
+    if ($found.Count -ne 1) { throw "Pass -Setup; found $($found.Count) setups in dist" }
+    $Setup = $found[0].FullName
+}
 $setupPath = (Resolve-Path -LiteralPath $Setup).Path
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("studio-setup-check-" + [Guid]::NewGuid().ToString('N'))
 $install = Join-Path $scratch 'program'
@@ -20,6 +25,10 @@ function Invoke-SetupCheck {
 try {
     Invoke-SetupCheck
     $exe = Join-Path $install 'LearnOnTheRoad-Studio.exe'
+    $manifest = Get-Content -Raw (Join-Path $install 'studio-install.json') | ConvertFrom-Json
+    if ($setupPath -notmatch "-windows-$($manifest.architecture)\.exe$") {
+        throw "Setup $setupPath installed a $($manifest.architecture) build"
+    }
     if ($RequireSignature) {
         & (Join-Path $PSScriptRoot '..\tools\windows\assert-signed.ps1') -Path @(
             $setupPath, $exe, (Join-Path $install 'unins000.exe')

@@ -523,3 +523,129 @@ def test_evergreen_probe_missing_and_proper(
         with pytest.raises(RuntimeError, match="Evergreen Runtime is missing"):
             runtime.configure_windows_runtime()
     i18n.set_language("de")
+
+
+def release_for(version: str, *names: str) -> dict:
+    data = release(version)
+    tag = data["tag_name"]
+    data["assets"] = [
+        {"name": name, "browser_download_url": f"https://github.com/{updater.REPO}/releases/download/{tag}/{name}"}
+        for name in (*names, "SHA256SUMS.txt")
+    ]
+    return data
+
+
+X64_SETUP = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
+ARM64_SETUP = "LearnOnTheRoad-Studio-Setup-windows-arm64.exe"
+
+
+@pytest.mark.parametrize("architecture,asset", [("x64", X64_SETUP), ("arm64", ARM64_SETUP)])
+def test_release_selects_installed_architecture(architecture: str, asset: str) -> None:
+    found = updater.release_info(release_for("2.0.0", X64_SETUP, ARM64_SETUP), "1.0.0", architecture)
+    assert found is not None
+    assert found["asset"] == asset
+    assert found["download"].endswith("/v2.0.0/" + asset)
+    digests = {X64_SETUP: "a" * 64, ARM64_SETUP: "b" * 64}
+    manifest = "".join(f"{digest}  {name}\n" for name, digest in digests.items())
+    assert updater.checksum(manifest, found["asset"]) == digests[asset]
+
+
+def test_release_without_matching_architecture_is_not_substituted() -> None:
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", X64_SETUP), "1.0.0", "arm64")
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", ARM64_SETUP), "1.0.0", "x64")
+    with pytest.raises(ValueError):
+        updater.release_info(release_for("2.0.0", X64_SETUP), "1.0.0", "x86")
+
+
+def test_installed_architecture_follows_manifest_not_os(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # An x64 Studio emulated on ARM64 Windows keeps receiving x64 setups.
+    monkeypatch.setattr(runtime.platform, "machine", lambda: "ARM64")
+    updater.write_json(tmp_path / updater.INVENTORY, {"version": "1.0.0", "files": [updater.EXE]})
+    assert updater.installed_architecture(tmp_path) == "x64"
+    updater.write_json(
+        tmp_path / updater.INVENTORY, {"version": "1.0.0", "architecture": "arm64", "files": [updater.EXE]}
+    )
+    assert updater.installed_architecture(tmp_path) == "arm64"
+    updater.write_json(tmp_path / updater.INVENTORY, {"version": "1.0.0", "architecture": "x86", "files": []})
+    with pytest.raises(ValueError):
+        updater.installed_architecture(tmp_path)
+    (tmp_path / updater.INVENTORY).unlink()
+    assert updater.installed_architecture(tmp_path) == "arm64"
+
+
+def test_staged_setup_must_match_installed_architecture(tmp_path: Path) -> None:
+    bundle(tmp_path, "1.1.0")
+    updater.validate_stage(tmp_path, "1.1.0", "x64")
+    with pytest.raises(ValueError):
+        updater.validate_stage(tmp_path, "1.1.0", "arm64")
+    data = json.loads((tmp_path / updater.INVENTORY).read_text())
+    updater.write_json(tmp_path / updater.INVENTORY, {**data, "architecture": "arm64"})
+    updater.validate_stage(tmp_path, "1.1.0", "arm64")
+    with pytest.raises(ValueError):
+        updater.validate_stage(tmp_path, "1.1.0", "x64")
+
+
+@pytest.mark.parametrize(
+    "machine,expected", [("AMD64", "x64"), ("x86_64", "x64"), ("ARM64", "arm64"), ("aarch64", "arm64")]
+)
+def test_architecture_names(machine: str, expected: str) -> None:
+    assert runtime.architecture_name(machine) == expected
+
+
+def test_unsupported_process_architecture_is_actionable() -> None:
+    i18n.set_language("en")
+    with pytest.raises(RuntimeError, match="windows-arm64.exe"):
+        runtime.architecture_name("x86")
+    i18n.set_language("de")
+
+
+@pytest.mark.parametrize(
+    "architecture,native,build,ok",
+    [
+        ("x64", "x64", 14393, True),
+        ("x64", "arm64", 22631, True),
+        ("arm64", "arm64", 22000, True),
+        ("arm64", "arm64", 19045, False),
+        ("arm64", "x64", 26100, False),
+        ("x64", "x86", 19045, False),
+        ("x64", "x64", 9600, False),
+        ("x86", "x64", 26100, False),
+    ],
+)
+def test_windows_architecture_requirements(architecture: str, native: str, build: int, ok: bool) -> None:
+    i18n.set_language("en")
+    if ok:
+        assert runtime.check_windows(architecture, native, build) is runtime.REQUIREMENTS[architecture]
+    else:
+        with pytest.raises(RuntimeError, match="Use the setup for this PC"):
+            runtime.check_windows(architecture, native, build)
+    i18n.set_language("de")
+
+
+def test_arm64_bundle_requires_native_loader_and_netfx_bridge(tmp_path: Path) -> None:
+    i18n.set_language("en")
+    files = [
+        "python312.dll",
+        "pythonnet/runtime/Python.Runtime.dll",
+        *("webview/lib/" + name for name in ASSEMBLIES),
+        "webview/lib/runtimes/win-arm64/native/WebView2Loader.dll",
+        runtime.NETFX_BRIDGE,
+    ]
+    for name in files:
+        path = tmp_path.joinpath(*name.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"bundled")
+    validate_bundle(tmp_path, architecture="arm64")
+    with pytest.raises(RuntimeError, match="WebView2Loader.dll"):
+        validate_bundle(tmp_path, architecture="x64")
+    for name in files[-2:]:
+        path = tmp_path.joinpath(*name.split("/"))
+        path.unlink()
+        with pytest.raises(RuntimeError, match="Installation file missing"):
+            validate_bundle(tmp_path, architecture="arm64")
+        path.write_bytes(b"bundled")
+    with pytest.raises(RuntimeError, match="Windows-x86 setup"):
+        validate_bundle(tmp_path, architecture="x86")
+    i18n.set_language("de")

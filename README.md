@@ -91,10 +91,12 @@ cd studio; uv sync; uv run learnontheroad-studio --help; uv run pytest
 ```
 
 For user-friendly course creation, run **LearnOnTheRoad-Studio-Setup-windows-x64.exe**
+(Intel/AMD PCs) or **LearnOnTheRoad-Studio-Setup-windows-arm64.exe** (Windows 11 on ARM)
 from a stable [release](https://github.com/harrybin/LearnOnTheRoad/releases).
 The installed [Windows PC app](docs/desktop.md) includes Python and native
 dependencies: **no separate Python or Node installation is required**.
-It needs Windows 10/11 x64, .NET Framework 4.6.2+ and WebView2 Evergreen;
+x64 needs Windows 10/11 x64 and .NET Framework 4.6.2+; ARM64 needs Windows 11 on ARM
+and .NET Framework 4.8.1 (built in). Both need WebView2 Evergreen;
 setup checks these prerequisites. Settings offers verified, confirmed in-place
 updates without stopping active production. Uninstall keeps courses and settings.
 Android plays offline; Hermes automates agent tasks on your own host. Long TTS jobs

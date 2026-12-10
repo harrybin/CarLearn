@@ -21,11 +21,29 @@ defaults:
 
 jobs:
   windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    # Native builds per architecture: PyInstaller bundles the runner's Python and native wheels.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    name: windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      STUDIO_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - name: Require native ARM64 Python
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          "UV_PYTHON=cpython-3.12-windows-aarch64-none" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "UV_PYTHON_PREFERENCE=only-managed" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
@@ -69,19 +87,22 @@ jobs:
         env:
           EXPECTED_RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          $setup = Get-Item -LiteralPath dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe -ErrorAction Stop
+          $setup = Get-Item -LiteralPath "dist\LearnOnTheRoad-Studio-Setup-windows-$env:STUDIO_ARCH.exe" -ErrorAction Stop
           if ($setup.Length -eq 0) { throw 'Windows setup artifact is empty.' }
+          $manifest = Get-Content -Raw -LiteralPath dist\LearnOnTheRoad-Studio\studio-install.json | ConvertFrom-Json
+          if ($manifest.architecture -ne $env:STUDIO_ARCH) {
+            throw "Desktop manifest architecture '$($manifest.architecture)' does not match '$env:STUDIO_ARCH'."
+          }
           if ($env:EXPECTED_RELEASE_VERSION) {
-            $manifest = Get-Content -Raw -LiteralPath dist\LearnOnTheRoad-Studio\studio-install.json | ConvertFrom-Json
             if ($manifest.version -ne $env:EXPECTED_RELEASE_VERSION) {
               throw "Desktop manifest version '$($manifest.version)' does not match '$env:EXPECTED_RELEASE_VERSION'."
             }
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: learnontheroad_desktop-windows-x64
+          name: learnontheroad_desktop-windows-${{ matrix.arch }}
           path: |
-            desktop/dist/LearnOnTheRoad-Studio-Setup-windows-x64.exe
-            desktop/dist/LearnOnTheRoad-Studio-windows-x64.zip
-            desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe
+            desktop/dist/LearnOnTheRoad-Studio-Setup-windows-${{ matrix.arch }}.exe
+            desktop/dist/LearnOnTheRoad-Studio-windows-${{ matrix.arch }}.zip
+            ${{ matrix.arch == 'x64' && 'desktop/dist/LearnOnTheRoad-Studio/LearnOnTheRoad-Studio.exe' || '' }}
           if-no-files-found: error

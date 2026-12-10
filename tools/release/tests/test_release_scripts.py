@@ -164,12 +164,13 @@ class CollectArtifactsTest(unittest.TestCase):
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
             "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
             "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
+            "LearnOnTheRoad-Studio-windows-arm64.zip", "LearnOnTheRoad-Studio-Setup-windows-arm64.exe",
         ]
         self.released = sorted(self.names)
         self.public_dir = Path(self.temp.name) / "public"
         self.public = sorted([
-            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
-            "learnontheroad-hermes-plugin-0.1.1.tar.gz",
+            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-arm64.exe",
+            "LearnOnTheRoad-Studio-Setup-windows-x64.exe", "learnontheroad-hermes-plugin-0.1.1.tar.gz",
         ])
         for index, name in enumerate(self.names):
             folder = self.source / str(index)
@@ -242,11 +243,14 @@ class CollectArtifactsTest(unittest.TestCase):
         self.assertFalse(self.dest.exists())
 
     def test_portable_zip_cannot_replace_missing_setup(self) -> None:
-        setup = next(self.source.rglob("LearnOnTheRoad-Studio-Setup-windows-x64.exe"))
-        setup.unlink()
-        with self.assertRaisesRegex(SystemExit, "missing release artifacts: LearnOnTheRoad-Studio-Setup"):
-            collect_artifacts.collect(self.source, self.dest, "0.1.1")
-        self.assertFalse(self.dest.exists())
+        for arch in ("x64", "arm64"):
+            setup = next(self.source.rglob(f"LearnOnTheRoad-Studio-Setup-windows-{arch}.exe"))
+            data = setup.read_bytes()
+            setup.unlink()
+            with self.assertRaisesRegex(SystemExit, f"missing release artifacts: LearnOnTheRoad-Studio-Setup-windows-{arch}"):
+                collect_artifacts.collect(self.source, self.dest, "0.1.1")
+            self.assertFalse(self.dest.exists())
+            setup.write_bytes(data)
 
     def test_missing_wheel_is_rejected(self) -> None:
         (self.source / "8" / self.names[8]).unlink()

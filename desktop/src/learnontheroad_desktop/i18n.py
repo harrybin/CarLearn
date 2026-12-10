@@ -119,12 +119,16 @@ CATALOG: dict[str, dict[str, str]] = {
             "Python muss nicht installiert werden."
         ),
         "runtime.python": (
-            "Die gebündelte Python-Laufzeit ist inkompatibel. Bitte das Windows-x64-Setup erneut ausführen "
+            "Die gebündelte Python-Laufzeit ist inkompatibel. Bitte das Windows-{arch}-Setup erneut ausführen "
             "(Python 3.12 ist enthalten)."
         ),
-        "runtime.windows": "Studio benötigt Windows 10/11 x64. Bitte das passende Windows-x64-Setup verwenden.",
+        "runtime.windows": (
+            "Dieses Studio-Paket ({arch}) benötigt {windows} auf einem passenden PC. Bitte das Setup für die "
+            "Windows-Architektur dieses PCs verwenden: LearnOnTheRoad-Studio-Setup-windows-x64.exe "
+            "oder LearnOnTheRoad-Studio-Setup-windows-arm64.exe."
+        ),
         "runtime.net": (
-            "Microsoft .NET Framework 4.6.2 oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
+            "Microsoft .NET Framework {version} oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
         ),
         "runtime.webview": (
             "Microsoft Edge WebView2 Evergreen Runtime fehlt. Bitte von "
@@ -265,10 +269,14 @@ CATALOG: dict[str, dict[str, str]] = {
             "Installation file missing: {name}. Run the complete Studio setup again. You do not need to install Python."
         ),
         "runtime.python": (
-            "The bundled Python runtime is incompatible. Run the Windows-x64 setup again (Python 3.12 is included)."
+            "The bundled Python runtime is incompatible. Run the Windows-{arch} setup again (Python 3.12 is included)."
         ),
-        "runtime.windows": "Studio requires Windows 10/11 x64. Use the Windows-x64 setup.",
-        "runtime.net": "Microsoft .NET Framework 4.6.2 or newer is missing. Update Windows and run setup again.",
+        "runtime.windows": (
+            "This Studio package ({arch}) requires {windows} on a matching PC. Use the setup for this PC's Windows "
+            "architecture: LearnOnTheRoad-Studio-Setup-windows-x64.exe or "
+            "LearnOnTheRoad-Studio-Setup-windows-arm64.exe."
+        ),
+        "runtime.net": "Microsoft .NET Framework {version} or newer is missing. Update Windows and run setup again.",
         "runtime.webview": (
             "Microsoft Edge WebView2 Evergreen Runtime is missing. Install it from "
             "https://developer.microsoft.com/microsoft-edge/webview2/ and restart Studio."

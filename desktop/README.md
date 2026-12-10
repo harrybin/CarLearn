@@ -4,21 +4,28 @@ Create audio courses on the PC and learn with LearnOnTheRoad on your phone.
 
 Python distribution/command: `learnontheroad-desktop`.
 Python module: `learnontheroad_desktop` (`python -m learnontheroad_desktop`).
-The public Windows download is `LearnOnTheRoad-Studio-Setup-windows-x64.exe`
-from this repository's stable GitHub releases, with its SHA-256 in
+The public Windows downloads are `LearnOnTheRoad-Studio-Setup-windows-x64.exe`
+(Intel/AMD) and `LearnOnTheRoad-Studio-Setup-windows-arm64.exe` (native Windows 11 on ARM)
+from this repository's stable GitHub releases, each with its SHA-256 in
 `SHA256SUMS.txt`. Run setup; it installs per user, adds a Start menu shortcut
 and an uninstall entry. No administrator rights are required.
 
 ## Requirements: installed app versus development
 
-The installed app requires **Windows 10/11 x64**, **.NET Framework 4.6.2+**
-(included with current Windows) and **Microsoft Edge WebView2 Evergreen
+The x64 app requires **Windows 10/11 x64** and **.NET Framework 4.6.2+**; the
+ARM64 app requires **Windows 11 on ARM** and **.NET Framework 4.8.1** (both
+included with current Windows). Both require the **Microsoft Edge WebView2 Evergreen
 Runtime**. Setup checks external prerequisites and directs you to Microsoft's
-WebView2 download page if needed.
+WebView2 download page if needed. Each setup refuses the other architecture;
+updates keep the installed architecture (an x64 install stays x64 even on ARM).
 
 **Do not install Python or Node to run the Windows app.** Setup includes
-Python 3.12 x64, Python.Runtime, the managed WebView2 Core/WinForms assemblies,
-the native x64 WebView2 loader, Studio, TTS/MP3 libraries, fonts and the local UI.
+Python 3.12 for the setup's architecture, Python.Runtime, the managed WebView2 Core/WinForms assemblies,
+the native WebView2 loader, Studio, TTS/MP3 libraries, fonts and the local UI.
+On ARM64, `clr-loader` ships no ARM64 host, so Studio starts .NET Framework through a small
+native COM host (`netfx_host.py`) and an AnyCPU bridge DLL built with the Framework compiler.
+Only the Inno Setup installer stub itself is 32-bit x86 and runs under Windows' emulation;
+the installed app, Python and native libraries are ARM64.
 An installed Evergreen browser runtime cannot replace a missing managed DLL.
 Startup validates the bundle and reports an actionable repair message.
 The release build tests the actual EdgeChromium window from a freshly extracted,

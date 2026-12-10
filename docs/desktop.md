@@ -38,10 +38,16 @@ visual and playback controls remain available while the list is hidden.
 
 ## Installation: Windows setup
 
-1. Download **LearnOnTheRoad-Studio-Setup-windows-x64.exe** from a stable
+1. Download **LearnOnTheRoad-Studio-Setup-windows-x64.exe** (Intel/AMD) or
+   **LearnOnTheRoad-Studio-Setup-windows-arm64.exe** (Windows 11 on ARM) from a stable
    [GitHub release](https://github.com/harrybin/LearnOnTheRoad/releases).
-   `SHA256SUMS.txt` includes its checksum. Run setup, not the bare app EXE.
-2. Use Windows 10/11 **x64**, .NET Framework **4.6.2+** and Microsoft's
+   `SHA256SUMS.txt` includes both checksums. Run setup, not the bare app EXE.
+   Each setup refuses the other architecture. In-place updates follow the
+   architecture recorded in `studio-install.json`, so an x64 install on an ARM
+   PC keeps receiving x64 updates; to switch, uninstall (data is kept) and run
+   the ARM64 setup.
+2. x64: Windows 10/11 **x64** and .NET Framework **4.6.2+**. ARM64: Windows 11
+   on ARM and .NET Framework **4.8.1** (built into Windows 11). Both need Microsoft's
    **WebView2 Evergreen Runtime**. Setup checks them and offers Microsoft's
    download page when WebView2 is absent; install it and retry. It does not
    silently switch to an old browser engine.
@@ -51,8 +57,12 @@ visual and playback controls remain available while the list is hidden.
    taskbar show the open-book/blue-audio-wave icon on a grey disc, transparent
    outside the disc, with LearnOnTheRoad branding (icon:
    `desktop/assets/learnontheroad.ico` from `docs/design/learnontheroad.ico`). Python and
-   Node are not required for the installed app: **Python 3.12 x64 is bundled**,
-   including native dependencies and the WebView2 managed assemblies/loader.
+   Node are not required for the installed app: **Python 3.12 for the setup's
+   architecture is bundled**, including native dependencies and the WebView2
+   managed assemblies/loader. The ARM64 app is native ARM64 (Python, ONNX
+   Runtime, sherpa-onnx, lameenc, WebView2 loader). Because `clr-loader` has no
+   ARM64 host, it starts .NET Framework via a built-in COM host and an AnyCPU
+   bridge DLL. Only the 32-bit Inno Setup installer stub runs emulated.
    WebView2 Evergreen is an external browser runtime, not a Python package.
    Builds are unsigned until the
    optional [CI code-signing configuration](release.md#windows-exe-signing-cli-and-desktop)
@@ -148,8 +158,12 @@ Set-Location desktop
 .\build.ps1
 ```
 
-The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-windows-x64.exe`;
-an internal portable ZIP is also produced.
+The public result is `desktop\dist\LearnOnTheRoad-Studio-Setup-windows-<arch>.exe`;
+an internal portable ZIP is also produced. `<arch>` is the architecture of the
+uv Python (`x64` or `arm64`); set `STUDIO_ARCH` to fail fast on a mismatch.
+There is no cross-compilation: build ARM64 on Windows on ARM with a native
+ARM64 Python (CI uses the `windows-11-arm` runner). The build checks the
+launcher's PE machine type and the smoke test's runtime architecture.
 The build bundles Python, Studio, the native TTS/MP3 libraries and the UI.
 Both Atkinson fonts for course visuals are included and made available to the
 worker via `CARLEARN_STUDIO_FONT_DIR`; the smoke test actually loads them.
