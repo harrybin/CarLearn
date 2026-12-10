@@ -119,12 +119,16 @@ CATALOG: dict[str, dict[str, str]] = {
             "Python muss nicht installiert werden."
         ),
         "runtime.python": (
-            "Die gebündelte Python-Laufzeit ist inkompatibel. Bitte das Windows-x64-Setup erneut ausführen "
+            "Die gebündelte Python-Laufzeit ist inkompatibel. Bitte das Windows-{arch}-Setup erneut ausführen "
             "(Python 3.12 ist enthalten)."
         ),
-        "runtime.windows": "Studio benötigt Windows 10/11 x64. Bitte das passende Windows-x64-Setup verwenden.",
+        "runtime.windows": (
+            "Dieses Studio-Paket ({arch}) benötigt {windows} auf einem passenden PC. Bitte das Setup für die "
+            "Windows-Architektur dieses PCs verwenden: LearnOnTheRoad-Studio-Setup-<Version>-windows-x64.exe "
+            "oder LearnOnTheRoad-Studio-Setup-<Version>-windows-arm64.exe."
+        ),
         "runtime.net": (
-            "Microsoft .NET Framework 4.6.2 oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
+            "Microsoft .NET Framework {version} oder neuer fehlt. Bitte Windows aktualisieren und Setup erneut starten."
         ),
         "runtime.webview": (
             "Microsoft Edge WebView2 Evergreen Runtime fehlt. Bitte von "
@@ -135,29 +139,23 @@ CATALOG: dict[str, dict[str, str]] = {
             "Bitte WebView2 reparieren und Studio-Setup erneut ausführen."
         ),
         "update.version": "Ungültige Versionsnummer.",
-        "update.release": "Keine gültige stabile GitHub-Version mit Setup und SHA256SUMS.txt gefunden.",
+        "update.release": "Keine gültige stabile GitHub-Version mit Update-Paket für diese Architektur gefunden.",
         "update.checksum": "Prüfsumme fehlt oder stimmt nicht. Installation wurde nicht verändert.",
         "update.signature": (
             "Die Signatur des Updates ist ungültig oder stammt von einem anderen Herausgeber. "
             "Installation wurde nicht verändert."
         ),
         "update.archive": "Ungültige oder unsichere Installationsdateien.",
-        "update.conflict": (
-            "Update würde eine fremde Datei überschreiben: {name}. Bitte diese Datei verschieben und erneut versuchen."
-        ),
-        "update.recovered": "Unterbrochenes Update zurückgesetzt. Bitte Update erneut herunterladen.",
-        "update.health": "Startprüfung fehlgeschlagen; vorherige Programmdateien werden wiederhergestellt.",
         "update.installed": "Update installiert. Studio wurde neu gestartet.",
+        "update.notApplied": (
+            "Die neue Version wurde nicht installiert; Studio läuft weiter mit der bisherigen Version."
+        ),
         "update.failed": "Update fehlgeschlagen: {error}",
-        "update.setup": "Windows-Setup fehlgeschlagen (Exit {code}). Siehe setup.log im Update-Ordner.",
         "update.busy": "Eine Update-Prüfung oder Installation läuft bereits.",
         "update.unsupported": "Automatische Updates sind nur in der installierten Windows-App verfügbar.",
         "update.notReady": "Bitte zuerst das Update herunterladen und prüfen.",
         "update.active": (
             "Produktion läuft. Update erst nach Abschluss installieren; Aufträge werden nicht unterbrochen."
-        ),
-        "update.rollback": (
-            "Wiederherstellung fehlgeschlagen: {error}. Programm nicht starten; Update-Helfer erneut ausführen."
         ),
     },
     "en": {
@@ -265,33 +263,33 @@ CATALOG: dict[str, dict[str, str]] = {
             "Installation file missing: {name}. Run the complete Studio setup again. You do not need to install Python."
         ),
         "runtime.python": (
-            "The bundled Python runtime is incompatible. Run the Windows-x64 setup again (Python 3.12 is included)."
+            "The bundled Python runtime is incompatible. Run the Windows-{arch} setup again (Python 3.12 is included)."
         ),
-        "runtime.windows": "Studio requires Windows 10/11 x64. Use the Windows-x64 setup.",
-        "runtime.net": "Microsoft .NET Framework 4.6.2 or newer is missing. Update Windows and run setup again.",
+        "runtime.windows": (
+            "This Studio package ({arch}) requires {windows} on a matching PC. Use the setup for this PC's Windows "
+            "architecture: LearnOnTheRoad-Studio-Setup-<version>-windows-x64.exe or "
+            "LearnOnTheRoad-Studio-Setup-<version>-windows-arm64.exe."
+        ),
+        "runtime.net": "Microsoft .NET Framework {version} or newer is missing. Update Windows and run setup again.",
         "runtime.webview": (
             "Microsoft Edge WebView2 Evergreen Runtime is missing. Install it from "
             "https://developer.microsoft.com/microsoft-edge/webview2/ and restart Studio."
         ),
         "runtime.gui": "WebView2 could not load the local interface. Repair WebView2 and run Studio setup again.",
         "update.version": "Invalid version number.",
-        "update.release": "No valid stable GitHub release with setup and SHA256SUMS.txt found.",
+        "update.release": "No valid stable GitHub release with an update package for this architecture found.",
         "update.checksum": "Checksum missing or incorrect. The installation was not changed.",
         "update.signature": (
             "The update signature is invalid or from a different publisher. The installation was not changed."
         ),
         "update.archive": "Invalid or unsafe installation files.",
-        "update.conflict": "Update would overwrite an unrelated file: {name}. Move that file and try again.",
-        "update.recovered": "Interrupted update rolled back. Download the update again.",
-        "update.health": "Startup check failed; restoring previous program files.",
         "update.installed": "Update installed. Studio was restarted.",
+        "update.notApplied": "The new version was not installed; Studio continues with the previous version.",
         "update.failed": "Update failed: {error}",
-        "update.setup": "Windows setup failed (exit {code}). See setup.log in the update directory.",
         "update.busy": "An update check or installation is already running.",
         "update.unsupported": "Automatic updates are only available in the installed Windows app.",
         "update.notReady": "Download and verify the update first.",
         "update.active": "Production is active. Install after it finishes; jobs will not be interrupted.",
-        "update.rollback": "Rollback failed: {error}. Do not start Studio; run the update helper again.",
     },
 }
 

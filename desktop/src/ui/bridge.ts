@@ -59,7 +59,6 @@ export type UpdateStatus = {
         | "current"
         | "downloading"
         | "verifying"
-        | "staging"
         | "ready"
         | "restarting"
         | "installed"
@@ -150,11 +149,16 @@ declare global {
     }
 }
 
+/** pywebview creates an empty `api` object before it adds the methods and fires `pywebviewready`. */
+export function bridgeReady(): boolean {
+    return typeof window.pywebview?.api?.get_snapshot === "function";
+}
+
 export function desktopApi(): DesktopApi {
-    if (!window.pywebview?.api) {
+    if (!bridgeReady()) {
         throw new Error(t("bridge.missing"));
     }
-    return window.pywebview.api;
+    return window.pywebview!.api;
 }
 
 export const isActive = (job: Job) =>

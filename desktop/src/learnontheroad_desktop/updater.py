@@ -1,43 +1,37 @@
-"""Public-release updates, staged outside the installation and applied after exit."""
+"""Velopack updates from this repository's public releases, applied only after the user confirms."""
 
 import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zipfile
 from collections.abc import Callable
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 import psutil
-from filelock import FileLock
 
-from learnontheroad_desktop.i18n import read_setting, resolve, set_language, tr
-from learnontheroad_desktop.splash import launch_environment
+from learnontheroad_desktop.i18n import tr
 
 REPO = "harrybin/LearnOnTheRoad"
-ASSET = "LearnOnTheRoad-Studio-Setup-windows-x64.exe"
+PACK_ID = "LearnOnTheRoadStudio"
+# Feed and packages of the newest stable release; GitHub's "latest" skips drafts and pre-releases.
+FEED = f"https://github.com/{REPO}/releases/latest/download"
+ARCHITECTURES = ("x64", "arm64")
 EXE = "LearnOnTheRoad-Studio.exe"
 INVENTORY = "studio-install.json"
-MAX_DOWNLOAD = 2 * 1024**3
-TOP_FILES = {
-    EXE,
-    EXE + ".config",
-    "README.md",
-    "THIRD-PARTY-NOTICES.md",
-    "FONT-LICENSE-OFL.txt",
-    INVENTORY,
-    "unins000.exe",
-    "unins000.dat",
-}
+PENDING = "update-pending.json"
+SHORTCUT = "LearnOnTheRoad Studio.lnk"
+# Inno Setup installs up to v0.1.6 (per user, AppId from the former installer.iss).
+LEGACY_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{69A24659-EC80-4541-8EAE-D2743FB04339}_is1"
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?")
+TIMEOUT_MS = 20 * 60 * 1000
 
 
 def version_key(value: str) -> tuple[int, int, int, int]:
@@ -65,74 +59,99 @@ def installed_version(root: Path | None = None) -> str:
     return version("learnontheroad-desktop")
 
 
-def safe_name(name: str) -> str:
-    path = PurePosixPath(name)
-    if (
-        not name
-        or "\\" in name
-        or ":" in name
-        or path.is_absolute()
-        or any(part in {"", ".", ".."} or part.endswith((".", " ")) for part in name.split("/"))
-        or any(re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part) for part in path.parts)
-        or any(ord(char) < 32 or char in '<>"|?*' for char in name)
-        or (name not in TOP_FILES and (len(path.parts) < 2 or path.parts[0] != "_internal"))
-    ):
+def manifest_architecture(data: Any) -> str:
+    """Build architecture recorded at packaging; manifests before ARM64 support were x64-only."""
+    value = data.get("architecture", "x64") if isinstance(data, dict) else None
+    if value not in ARCHITECTURES:
         raise ValueError(tr("update.archive"))
-    return name
+    return str(value)
 
 
-def inventory(root: Path) -> tuple[str, set[str]]:
-    data = json.loads((root / INVENTORY).read_text(encoding="utf-8"))
-    version = data["version"]
-    entries = data["files"]
-    if not isinstance(version, str) or not isinstance(entries, list) or not entries or len(entries) > 30000:
+def installed_architecture(root: Path | None = None) -> str:
+    """Updates follow the installed build, not the OS: x64 Studio on ARM64 Windows keeps x64 packages."""
+    if getattr(sys, "frozen", False) or root is not None:
+        path = (root or installation()) / INVENTORY
+        if path.exists():
+            return manifest_architecture(json.loads(path.read_text(encoding="utf-8")))
+    from learnontheroad_desktop.runtime import process_architecture
+
+    return process_architecture()
+
+
+def channel(architecture: str) -> str:
+    """Velopack channel; each architecture has its own feed, so updates never cross architectures."""
+    if architecture not in ARCHITECTURES:
         raise ValueError(tr("update.archive"))
-    version_key(version)
-    names = {safe_name(name) for name in entries if isinstance(name, str)}
-    if (
-        len(names) != len(entries)
-        or len({name.casefold() for name in names}) != len(names)
-        or EXE not in names
-        or INVENTORY in names
-    ):
-        raise ValueError(tr("update.archive"))
-    return version, names | {INVENTORY}
+    return f"win-{architecture}"
 
 
-def release_info(data: Any, current: str) -> dict[str, str] | None:
-    if (
-        not isinstance(data, dict)
-        or data.get("draft") is not False
-        or data.get("prerelease") is not False
-        or not isinstance(data.get("tag_name"), str)
-        or not isinstance(data.get("assets"), list)
-    ):
+def package_name(version: str, architecture: str) -> str:
+    return f"{PACK_ID}-{version}-{channel(architecture)}-full.nupkg"
+
+
+def setup_name(version: str, architecture: str) -> str:
+    channel(architecture)
+    return f"LearnOnTheRoad-Studio-Setup-{version}-windows-{architecture}.exe"
+
+
+def target_version(asset: Any, current: str, architecture: str) -> str | None:
+    """Validated newer stable version of a feed asset, or None when it is not newer."""
+    version = getattr(asset, "Version", None)
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError(tr("update.release"))
-    tag = data["tag_name"]
-    match = VERSION.fullmatch(tag)
-    if match is None or match[4]:
-        raise ValueError(tr("update.release"))
-    if version_key(tag) <= version_key(current):
+    if version_key(version) <= version_key(current):
         return None
-    found: dict[str, str] = {"version": tag.lstrip("v")}
-    for name, key in ((ASSET, "download"), ("SHA256SUMS.txt", "checksums")):
-        matches = [asset for asset in data["assets"] if isinstance(asset, dict) and asset.get("name") == name]
-        expected = f"https://github.com/{REPO}/releases/download/{quote(tag, safe='')}/{name}"
-        if len(matches) != 1 or matches[0].get("browser_download_url") != expected:
-            raise ValueError(tr("update.release"))
-        found[key] = expected
-    return found
+    if (
+        getattr(asset, "PackageId", None) != PACK_ID
+        or getattr(asset, "Type", None) != "Full"
+        or getattr(asset, "FileName", None) != package_name(version, architecture)
+        or not re.fullmatch(r"[0-9A-Fa-f]{64}", str(getattr(asset, "SHA256", "")))
+    ):
+        raise ValueError(tr("update.release"))
+    return version
 
 
-def checksum(text: str) -> str:
+class FeedAsset:
+    """Feed entry with the field names of velopack.VelopackAsset."""
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self.PackageId: Any = data.get("PackageId")
+        self.Version: Any = data.get("Version")
+        self.Type: Any = data.get("Type")
+        self.FileName: Any = data.get("FileName")
+        self.SHA256: Any = data.get("SHA256")
+
+
+def feed_latest(data: Any, current: str, architecture: str) -> FeedAsset | None:
+    """Newest full release in a releases.win-<arch>.json feed; used where Velopack is not installed."""
+    if not isinstance(data, dict) or not isinstance(data.get("Assets"), list):
+        raise ValueError(tr("update.release"))
+    full = [FeedAsset(item) for item in data["Assets"] if isinstance(item, dict) and item.get("Type") == "Full"]
+    if not full:
+        raise ValueError(tr("update.release"))
+    for asset in full:
+        target_version(asset, "0.0.0", architecture)
+    newest = max(full, key=lambda asset: version_key(str(asset.Version)))
+    return newest if target_version(newest, current, architecture) else None
+
+
+def checksum(text: str, name: str) -> str:
     matches = []
     for line in text.splitlines():
         match = re.fullmatch(r"([a-fA-F0-9]{64}) [ *](.+)", line)
-        if match and match[2] == ASSET:
+        if match and match[2] == name:
             matches.append(match[1].lower())
     if len(matches) != 1:
         raise ValueError(tr("update.checksum"))
     return matches[0]
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024**2), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def authenticode(path: Path) -> tuple[str, str]:
@@ -164,211 +183,134 @@ def authenticode(path: Path) -> tuple[str, str]:
     return str(data.get("status") or ""), str(data.get("subject") or "")
 
 
-def verify_signature(setup: Path, installed: Path) -> None:
-    """Signed installations only accept setups validly signed by the same publisher."""
+def verify_signature(package: Path, installed: Path) -> None:
+    """Signed installations only accept packages whose Studio EXE is validly signed by the same publisher."""
     status, subject = authenticode(installed)
     if status != "Valid":
-        return  # Unsigned builds (PR/local or before signing was configured) rely on the checksum.
-    setup_status, setup_subject = authenticode(setup)
-    if setup_status != "Valid" or setup_subject != subject:
+        return  # Unsigned builds (PR/local or before signing was configured) rely on the checksums.
+    with tempfile.TemporaryDirectory(prefix="studio-update-") as work:
+        candidate = Path(work) / EXE
+        try:
+            with zipfile.ZipFile(package) as archive, archive.open(f"lib/app/{EXE}") as source:
+                candidate.write_bytes(source.read())
+        except (KeyError, OSError, zipfile.BadZipFile) as error:
+            raise ValueError(tr("update.archive")) from error
+        package_status, package_subject = authenticode(candidate)
+    if package_status != "Valid" or package_subject != subject:
         raise ValueError(tr("update.signature"))
 
 
-def run_setup(setup: Path, target: Path, *, staging: bool = False) -> None:
-    command = [
-        str(setup),
-        "/VERYSILENT",
-        "/SUPPRESSMSGBOXES",
-        "/NORESTART",
-        "/CLOSEAPPLICATIONS",
-        "/NOFORCECLOSEAPPLICATIONS",
-        f"/DIR={target}",
-        f"/LOG={target.parent / 'setup.log'}",
-    ]
-    if staging:
-        command.append("/STAGEONLY")
-    result = subprocess.run(command, timeout=300)  # noqa: S603
-    if result.returncode:
-        raise RuntimeError(tr("update.setup", code=result.returncode))
+def velopack_manager() -> Any | None:
+    """UpdateManager of a Setup-installed Studio; None for source runs and unpacked builds."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return None
+    import velopack
 
-
-def validate_stage(destination: Path, expected_version: str) -> None:
-    version, names = inventory(destination)
-    for name in names:
-        checked_target(destination, name)
-    actual = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
-    if version != expected_version or names != actual or not any(name.startswith("_internal/") for name in names):
-        raise ValueError(tr("update.archive"))
-
-
-def write_json(path: Path, value: Any) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=True), encoding="utf-8")
-    temporary.replace(path)
-
-
-def owned_files(root: Path) -> set[str]:
-    if (root / INVENTORY).exists():
-        return inventory(root)[1]
-    # Pre-updater portable releases reserve _internal for their bundled runtime.
-    return {
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file()
-        and (path.parent == root and path.name in TOP_FILES or path.relative_to(root).parts[0] == "_internal")
-    }
-
-
-def checked_target(root: Path, name: str) -> Path:
-    if root.is_symlink() or any(parent.is_junction() for parent in (root, *root.parents)):
-        raise ValueError(tr("update.archive"))
-    root = root.resolve()
-    target = root.joinpath(*PurePosixPath(safe_name(name)).parts)
-    if (
-        target.is_symlink()
-        or target.resolve() != target.absolute()
-        or any(parent.is_junction() for parent in (target, *target.parents) if parent.is_dir())
-    ):
-        raise ValueError(tr("update.archive"))
-    return target
-
-
-def replace_file(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".studio-update-tmp")
-    if temporary.exists():
-        raise FileExistsError(str(temporary))
-    shutil.copy2(source, temporary)
-    for attempt in range(40):
-        try:
-            temporary.replace(target)
-            return
-        except PermissionError:
-            if attempt == 39:
-                temporary.unlink()
-                raise
-            time.sleep(0.25)
-
-
-def apply_transaction(
-    plan_path: Path,
-    health_check: Callable[[Path], None],
-    installer: Callable[[Path, Path], None] | None = None,
-) -> None:
-    """Journal before writes; backup only owned files, preserve everything else."""
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    target, stage = Path(plan["target"]), Path(plan["stage"])
-    _, new = inventory(stage)
-    backup = plan_path.parent / "backup"
-    journal = plan_path.parent / "journal.json"
-    if journal.exists():
-        rollback(target, backup, json.loads(journal.read_text(encoding="utf-8")))
-        journal.unlink()
-        raise RuntimeError(tr("update.recovered"))
-    managed = (target / INVENTORY).exists()
-    old = owned_files(target) - {"unins000.exe", "unins000.dat"}
-    metadata = {"unins000.exe", "unins000.dat"}
-    for name in old | new:
-        path = checked_target(target, name)
-        if name in new and path.exists() and name not in old:
-            raise ValueError(tr("update.conflict", name=name))
-    backup.mkdir()
-    existing = [name for name in old | new | metadata if checked_target(target, name).is_file()]
-    for name in existing:
-        path = backup.joinpath(*PurePosixPath(name).parts)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(checked_target(target, name), path)
-    changes = {"existing": existing, "new": sorted((new | metadata) - set(existing))}
-    write_json(journal, changes)
     try:
-        if installer:
-            installer(Path(plan["setup"]), target)
-        else:
-            for name in sorted(new):
-                replace_file(stage.joinpath(*PurePosixPath(name).parts), checked_target(target, name))
-        if managed:
-            for name in old - new:
-                checked_target(target, name).unlink(missing_ok=True)
-        health_check(target)
-    except Exception as error:
-        try:
-            rollback(target, backup, changes)
-        except Exception as recovery_error:
-            raise RuntimeError(tr("update.rollback", error=str(recovery_error))) from error
-        journal.unlink()
-        raise
-    journal.unlink()
+        manager = velopack.UpdateManager(
+            velopack.HttpSource(FEED, velopack.HttpOptions(Headers=[], TimeoutMilliseconds=TIMEOUT_MS))
+        )
+    except Exception:  # Velopack raises when Studio was not installed by its Setup.
+        return None
+    return None if manager.get_is_portable() else manager
 
 
-def rollback(target: Path, backup: Path, changes: dict[str, list[str]]) -> None:
-    for name in changes["existing"]:
-        replace_file(backup.joinpath(*PurePosixPath(name).parts), checked_target(target, name))
-    for name in changes["new"]:
-        checked_target(target, name).unlink(missing_ok=True)
+def legacy_installation() -> Path | None:
+    """Install directory of a pre-Velopack (Inno Setup) Studio, if one is registered."""
+    if sys.platform != "win32":
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, LEGACY_KEY) as key:
+            location = Path(str(winreg.QueryValueEx(key, "InstallLocation")[0]))
+    except OSError:
+        return None
+    return location if (location / "unins000.exe").is_file() else None
 
 
-def health_check(target: Path) -> None:
-    for flag in ("--selfcheck", "--smoke", "--gui-smoke"):
-        result = subprocess.run(  # noqa: S603
-            [str(target / EXE), flag],
-            capture_output=True,
-            timeout=180,
+def remove_legacy(
+    location: Path,
+    programs: Path,
+    run: Callable[..., Any] = subprocess.run,
+    running: Callable[[Path], bool] | None = None,
+) -> bool:
+    """Silently uninstall the old Inno Setup copy; user data lives elsewhere and stays untouched.
+
+    Both installers use the same Start menu shortcut name, so the Velopack shortcut is restored afterwards.
+    """
+    uninstaller = location / "unins000.exe"
+    if not uninstaller.is_file() or (running or legacy_running)(location):
+        return False
+    shortcut = programs / SHORTCUT
+    saved = shortcut.read_bytes() if shortcut.is_file() else None
+    try:
+        result = run(
+            [str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+            timeout=300,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
-        if result.returncode:
-            raise RuntimeError(tr("update.health"))
+        # The uninstaller finishes in a second process; wait until it removed itself.
+        for _ in range(60):
+            if not uninstaller.exists():
+                break
+            time.sleep(0.5)
+    finally:
+        if saved is not None and not shortcut.exists():
+            shortcut.write_bytes(saved)
+    return getattr(result, "returncode", 1) == 0 and not uninstaller.exists()
 
 
-def run_helper(plan_path: Path) -> int:
-    plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    set_language(resolve(read_setting(Path(plan["data"]))))
-    result_path = Path(plan["data"]) / "update-result.json"
+def legacy_running(location: Path) -> bool:
+    target = os.path.normcase(str(location / EXE))
+    for process in psutil.process_iter(["exe"]):
+        exe = process.info.get("exe")
+        if exe and os.path.normcase(exe) == target:
+            return True
+    return False
+
+
+def migrate_legacy() -> bool:
+    location = legacy_installation()
+    if location is None:
+        return False
+    programs = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs"
     try:
-        try:
-            parent = psutil.Process(plan["pid"])
-            if parent.create_time() == plan["created"]:
-                parent.wait(timeout=120)
-        except psutil.NoSuchProcess:
-            pass
-        with FileLock(Path(plan["data"]) / "desktop.lock", timeout=120):
-            apply_transaction(plan_path, health_check, run_setup)
-            write_json(result_path, {"state": "installed", "message": tr("update.installed")})
-    except Exception as error:
-        recovery = plan_path.parent / "journal.json"
-        write_json(
-            result_path,
-            {
-                "state": "error",
-                "message": tr("update.failed", error=str(error)) + f"\n{plan_path}",
-            },
-        )
-        if recovery.exists():
-            return 1  # Never restart a partially restored installation.
-    try:
-        subprocess.Popen([str(Path(plan["target"]) / EXE)], cwd=plan["target"], env=launch_environment())  # noqa: S603
-    except OSError as error:
-        write_json(result_path, {"state": "error", "message": tr("update.failed", error=str(error))})
-        return 1
-    return 0 if json.loads(result_path.read_text(encoding="utf-8"))["state"] == "installed" else 1
+        return remove_legacy(location, programs)
+    except Exception:
+        return False  # The old copy stays usable; docs describe removing it manually.
 
 
 class Updater:
-    def __init__(self, data: Path) -> None:
+    def __init__(self, data: Path, manager: Any | None = None, migrate: bool = True) -> None:
         self.data = data
         self._lock = threading.Lock()
-        self._release: dict[str, str] | None = None
-        self._plan: Path | None = None
+        self._manager = manager if manager is not None else velopack_manager()
+        self._info: Any = None
+        self._target: Any = None
         self.state: dict[str, Any] = {
             "state": "idle",
             "current": installed_version(),
-            "supported": sys.platform == "win32" and bool(getattr(sys, "frozen", False)),
+            "architecture": installed_architecture(),
+            "supported": self._manager is not None,
         }
-        result = data / "update-result.json"
-        if result.exists():
-            try:
-                self.state.update(json.loads(result.read_text(encoding="utf-8")))
-            except (OSError, ValueError) as error:
-                self.state.update(state="error", message=tr("update.failed", error=str(error)))
+        self._pending_result()
+        if migrate and self._manager is not None:
+            threading.Thread(target=migrate_legacy, daemon=True).start()
+
+    def _pending_result(self) -> None:
+        pending = self.data / PENDING
+        if not pending.exists():
+            return
+        try:
+            expected = json.loads(pending.read_text(encoding="utf-8"))["version"]
+            if expected == self.state["current"]:
+                self.state.update(state="installed", message=tr("update.installed"))
+            else:
+                self.state.update(state="error", message=tr("update.failed", error=tr("update.notApplied")))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.state.update(state="error", message=tr("update.failed", error=str(error)))
+        pending.unlink(missing_ok=True)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -380,110 +322,77 @@ class Updater:
 
     def begin(self, download: bool = False) -> None:
         with self._lock:
-            if self.state["state"] in {"checking", "downloading", "verifying", "staging", "restarting"}:
+            if self.state["state"] in {"checking", "downloading", "verifying", "restarting"}:
                 raise RuntimeError(tr("update.busy"))
-            if download and (not self.state["supported"] or self._release is None):
+            if download and (self._manager is None or self._info is None):
                 raise RuntimeError(tr("update.unsupported"))
             self.state.update(state="downloading" if download else "checking", message="", progress=0)
         threading.Thread(target=self._work, args=(download,), daemon=True).start()
 
     def _work(self, download: bool) -> None:
         try:
-            with httpx.Client(
-                timeout=60, follow_redirects=True, headers={"User-Agent": "LearnOnTheRoad-Studio"}
-            ) as client:
-                if download:
-                    self.stage(client)
-                else:
-                    response = client.get(f"https://api.github.com/repos/{REPO}/releases/latest")
-                    response.raise_for_status()
-                    if len(response.content) > 1024**2:
-                        raise ValueError(tr("update.release"))
-                    self._release = release_info(response.json(), self.state["current"])
-                    self._plan = None
-                    self._set(
-                        state="available" if self._release else "current",
-                        available=self._release["version"] if self._release else "",
-                    )
+            if download:
+                self.download()
+            else:
+                self.check()
         except Exception as error:
             self._set(state="error", message=tr("update.failed", error=str(error)))
 
-    def stage(self, client: httpx.Client) -> None:
-        release = self._release
-        if release is None:
-            raise RuntimeError(tr("update.release"))
-        response = client.get(release["checksums"])
-        response.raise_for_status()
-        if len(response.content) > 1024**2:
-            raise ValueError(tr("update.checksum"))
-        expected = checksum(response.text)
-        self.data.mkdir(parents=True, exist_ok=True)
-        current = installation()
-        staging_home = self.data.resolve()
-        if staging_home.is_relative_to(current.resolve()):
-            staging_home = Path(tempfile.gettempdir()).resolve()
-        if staging_home.is_relative_to(current.resolve()):
-            raise ValueError(tr("update.archive"))
-        work = Path(tempfile.mkdtemp(prefix="studio-update-", dir=staging_home))
-        try:
-            archive = work / ASSET
-            digest = hashlib.sha256()
-            size = 0
-            with client.stream("GET", release["download"]) as response:
-                response.raise_for_status()
-                if response.url.scheme != "https":
+    def check(self) -> None:
+        current, architecture = self.state["current"], self.state["architecture"]
+        self._info = self._target = None
+        if self._manager is not None:
+            info = self._manager.check_for_updates()
+            target = info.TargetFullRelease if info is not None else None
+            if target is not None and target_version(target, current, architecture):
+                self._info, self._target = info, target
+        else:
+            with httpx.Client(
+                timeout=60, follow_redirects=True, headers={"User-Agent": "LearnOnTheRoad-Studio"}
+            ) as client:
+                response = client.get(f"{FEED}/releases.{channel(architecture)}.json")
+                if response.status_code == 404:
                     raise ValueError(tr("update.release"))
-                total = int(response.headers.get("Content-Length", "0"))
-                if total > MAX_DOWNLOAD:
-                    raise ValueError(tr("update.archive"))
-                with archive.open("xb") as output:
-                    for chunk in response.iter_bytes(1024**2):
-                        size += len(chunk)
-                        if size > MAX_DOWNLOAD:
-                            raise ValueError(tr("update.archive"))
-                        output.write(chunk)
-                        digest.update(chunk)
-                        self._set(progress=min(99, int(size / total * 100)) if total else 0)
-            self._set(state="verifying")
-            if digest.hexdigest() != expected:
+                response.raise_for_status()
+                if len(response.content) > 1024**2:
+                    raise ValueError(tr("update.release"))
+                self._target = feed_latest(response.json(), current, architecture)
+        self._set(
+            state="available" if self._target else "current",
+            available=self._target.Version if self._target else "",
+        )
+
+    def download(self) -> None:
+        manager, info, target = self._manager, self._info, self._target
+        if manager is None or info is None or target is None:
+            raise RuntimeError(tr("update.release"))
+        manager.download_updates(info, lambda value: self._set(progress=max(0, min(99, int(value)))))
+        self._set(state="verifying")
+        with httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "LearnOnTheRoad-Studio"}) as client:
+            response = client.get(f"https://github.com/{REPO}/releases/download/v{target.Version}/SHA256SUMS.txt")
+            response.raise_for_status()
+            if len(response.content) > 1024**2:
                 raise ValueError(tr("update.checksum"))
-            verify_signature(archive, current / EXE)
-            stage = work / "stage"
-            stage.mkdir()
-            self._set(state="staging")
-            run_setup(archive, stage, staging=True)
-            validate_stage(stage, release["version"])
-            helper = work / "helper"
-            helper.mkdir()
-            checked_target(current, "_internal/python312.dll")
-            shutil.copy2(current / EXE, helper / EXE)
-            shutil.copy2(current / (EXE + ".config"), helper / (EXE + ".config"))
-            shutil.copytree(current / "_internal", helper / "_internal")
-            plan = work / "plan.json"
-            write_json(
-                plan,
-                {
-                    "target": str(current),
-                    "stage": str(stage),
-                    "setup": str(archive),
-                    "data": str(self.data.resolve()),
-                    "pid": os.getpid(),
-                    "created": psutil.Process().create_time(),
-                },
-            )
-            self._plan = plan
-            self._set(state="ready", progress=100)
-        except Exception:
-            shutil.rmtree(work)
-            raise
+        expected = checksum(response.text, target.FileName)
+        package = installation().parent / "packages" / target.FileName
+        if not package.is_file():
+            raise ValueError(tr("update.archive"))
+        # Velopack already checked the feed's SHA-256; the release's published SHA256SUMS.txt must agree.
+        if file_sha256(package) != expected or expected != str(target.SHA256).lower():
+            raise ValueError(tr("update.checksum"))
+        verify_signature(package, installation() / EXE)
+        self._set(state="ready", progress=100)
 
     def launch(self) -> None:
-        if self.snapshot()["state"] != "ready" or self._plan is None:
+        if self.snapshot()["state"] != "ready" or self._manager is None or self._info is None:
             raise RuntimeError(tr("update.notReady"))
-        executable = self._plan.parent / "helper" / EXE
-        subprocess.Popen(  # noqa: S603
-            [str(executable), "--apply-update", str(self._plan)],
-            cwd=executable.parent,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
-        )
+        self.data.mkdir(parents=True, exist_ok=True)
+        pending = self.data / PENDING
+        pending.write_text(json.dumps({"version": self._target.Version}), encoding="utf-8")
+        try:
+            # Update.exe waits for Studio to exit, replaces the program, then restarts it.
+            self._manager.wait_exit_then_apply_updates(self._info, silent=False, restart=True)
+        except Exception:
+            pending.unlink(missing_ok=True)
+            raise
         self._set(state="restarting")

@@ -3,6 +3,7 @@ import {
     courseLabel,
     defaultVoice,
     deliveryText,
+    bridgeReady,
     desktopApi,
     EXAM_CODE,
     isActive,
@@ -91,11 +92,14 @@ export function App() {
             }
             if (!stopped) timer = setTimeout(poll, 1000);
         };
+        let connected = false;
         const connect = () => {
+            if (connected || !bridgeReady()) return;
+            connected = true;
             void poll();
         };
-        window.addEventListener("pywebviewready", connect, { once: true });
-        if (window.pywebview?.api) connect();
+        window.addEventListener("pywebviewready", connect);
+        connect();
         return () => {
             stopped = true;
             clearTimeout(timer);

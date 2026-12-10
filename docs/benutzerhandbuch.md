@@ -16,10 +16,14 @@ Produktion. Die Mediensteuerung wurde zuvor auf einem Emulator aufgenommen.
 - **Android:** Installiere LearnOnTheRoad über den für dich verfügbaren
   Google-Play-Testzugang. Eine allgemeine Verfügbarkeit im Produktions-Store ist
   damit nicht zugesichert. Der Beispielkurs ist bereits enthalten.
-- **Windows:** Lade `LearnOnTheRoad-Studio-Setup-windows-x64.exe` aus einem
-  stabilen [GitHub-Release](https://github.com/harrybin/LearnOnTheRoad/releases).
-  Benötigt werden Windows 10/11 x64, .NET Framework 4.6.2 oder neuer und
-  WebView2 Evergreen. Python und Node sind für die installierte App nicht nötig.
+- **Windows:** Lade `LearnOnTheRoad-Studio-Setup-<Version>-windows-x64.exe` (Intel/AMD-PCs)
+  oder `LearnOnTheRoad-Studio-Setup-<Version>-windows-arm64.exe` (Windows 11 auf ARM, z. B.
+  Snapdragon) aus einem stabilen [GitHub-Release](https://github.com/harrybin/LearnOnTheRoad/releases).
+  Benötigt werden für x64 Windows 10/11 und .NET Framework 4.6.2 oder neuer,
+  für ARM64 Windows 11 und .NET Framework 4.8.1 (vorinstalliert), jeweils mit
+  WebView2 Evergreen; fehlende Voraussetzungen installiert das Setup von Microsoft nach.
+  Python und Node sind für die installierte App nicht nötig. Schließe Studio, bevor du das
+  Setup erneut ausführst: Es beendet ein laufendes Studio, auch während einer Produktion.
   Windows-Builds sind ohne eingerichtete Signierung unsigniert; Windows kann
   deshalb eine Warnung anzeigen. Prüfe Quelle und Prüfsumme, statt Warnungen
   automatisch zu umgehen. Details: [Windows-Installation](desktop.md#installation-windows-setup).
@@ -193,7 +197,10 @@ einer manuellen Entfernung.
 
 Studio prüft unter **Einstellungen → Studio aktualisieren** auf stabile
 Releases. Download, Prüfung und Installation erfordern deine Bestätigung;
-während einer Produktion ist die Installation gesperrt. Android-Updates
+während einer Produktion ist die Installation gesperrt. Studio startet nach dem
+Update automatisch neu. Von Version 0.1.6 oder älter ist ein Update in der App nicht
+möglich: Studio schließen und das neue Setup einmal ausführen; beim nächsten Start
+entfernt Studio die alte Installation, Kurse und Einstellungen bleiben erhalten. Android-Updates
 erfolgen über den jeweils verfügbaren Play-Zugang.
 
 ## Häufige Probleme

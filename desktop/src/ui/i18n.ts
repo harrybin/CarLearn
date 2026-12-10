@@ -8,9 +8,8 @@ const de = {
     "update.idle": "Prüft stabile Versionen im öffentlichen GitHub-Repository.",
     "update.checking": "Version wird geprüft …",
     "update.current": "Studio ist aktuell.",
-    "update.downloading": "Setup wird heruntergeladen …",
+    "update.downloading": "Update wird heruntergeladen …",
     "update.verifying": "SHA-256 wird geprüft …",
-    "update.staging": "Update wird sicher vorbereitet …",
     "update.ready": "Update geprüft und bereit.",
     "update.restarting": "Studio beendet sich für das Update …",
     "update.installed": "Update installiert.",
@@ -20,7 +19,7 @@ const de = {
     "update.active":
         "Produktion läuft. Installation ist bis zum Abschluss gesperrt.",
     "update.check": "Nach Updates suchen",
-    "update.download": "Setup herunterladen und prüfen",
+    "update.download": "Update herunterladen und prüfen",
     "update.install": "Installieren und neu starten",
     "update.confirm":
         "Studio wird geschlossen und aktualisiert. Kurse, Einstellungen und Entwürfe bleiben erhalten. Jetzt installieren?",
@@ -288,9 +287,8 @@ const en: Record<MessageKey, string> = {
     "update.available": "Available: {version}",
     "update.idle": "Checks stable releases in the public GitHub repository.",
     "update.checking": "Checking version …",
-    "update.downloading": "Downloading setup …",
+    "update.downloading": "Downloading update …",
     "update.verifying": "Verifying SHA-256 …",
-    "update.staging": "Preparing the update safely …",
     "update.ready": "Update verified and ready.",
     "update.restarting": "Studio is exiting for the update …",
     "update.installed": "Update installed.",
@@ -299,7 +297,7 @@ const en: Record<MessageKey, string> = {
     "update.active":
         "Production is active. Installation is blocked until it finishes.",
     "update.check": "Check for updates",
-    "update.download": "Download and verify setup",
+    "update.download": "Download and verify update",
     "update.install": "Install and restart",
     "update.confirm":
         "Studio will close and update. Courses, settings and drafts will be preserved. Install now?",

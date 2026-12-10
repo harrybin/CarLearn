@@ -163,13 +163,18 @@ class CollectArtifactsTest(unittest.TestCase):
             "LearnOnTheRoad-Studio-windows-x64.zip", "learnontheroad-hermes-plugin.tar.gz",
             "learnontheroad_studio-0.2.0-py3-none-any.whl", "learnontheroad_studio-0.2.0.tar.gz",
             "learnontheroad-hermes-install.sh", "learnontheroad_studio-constraints.txt",
-            "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
+            "LearnOnTheRoad-Studio-Setup-0.1.1-windows-x64.exe",
+            "LearnOnTheRoad-Studio-windows-arm64.zip", "LearnOnTheRoad-Studio-Setup-0.1.1-windows-arm64.exe",
+            "LearnOnTheRoadStudio-0.1.1-win-x64-full.nupkg", "releases.win-x64.json",
+            "LearnOnTheRoadStudio-0.1.1-win-arm64-full.nupkg", "releases.win-arm64.json",
         ]
         self.released = sorted(self.names)
         self.public_dir = Path(self.temp.name) / "public"
         self.public = sorted([
-            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-windows-x64.exe",
-            "learnontheroad-hermes-plugin-0.1.1.tar.gz",
+            "LearnOnTheRoad-0.1.1.apk", "LearnOnTheRoad-Studio-Setup-0.1.1-windows-arm64.exe",
+            "LearnOnTheRoad-Studio-Setup-0.1.1-windows-x64.exe", "learnontheroad-hermes-plugin-0.1.1.tar.gz",
+            "LearnOnTheRoadStudio-0.1.1-win-x64-full.nupkg", "releases.win-x64.json",
+            "LearnOnTheRoadStudio-0.1.1-win-arm64-full.nupkg", "releases.win-arm64.json",
         ])
         for index, name in enumerate(self.names):
             folder = self.source / str(index)
@@ -241,12 +246,37 @@ class CollectArtifactsTest(unittest.TestCase):
             collect_artifacts.collect(self.source, self.dest, "0.1.1")
         self.assertFalse(self.dest.exists())
 
+    def test_setup_names_must_carry_the_release_version(self) -> None:
+        for stale in ("LearnOnTheRoad-Studio-Setup-windows-x64.exe", "LearnOnTheRoad-Studio-Setup-0.1.0-windows-x64.exe"):
+            setup = next(self.source.rglob("LearnOnTheRoad-Studio-Setup-0.1.1-windows-x64.exe"))
+            renamed = setup.rename(setup.with_name(stale))
+            with self.assertRaisesRegex(SystemExit, f"unexpected release artifact: {stale}"):
+                collect_artifacts.collect(self.source, self.dest, "0.1.1")
+            self.assertFalse(self.dest.exists())
+            renamed.rename(setup)
+
     def test_portable_zip_cannot_replace_missing_setup(self) -> None:
-        setup = next(self.source.rglob("LearnOnTheRoad-Studio-Setup-windows-x64.exe"))
-        setup.unlink()
-        with self.assertRaisesRegex(SystemExit, "missing release artifacts: LearnOnTheRoad-Studio-Setup"):
+        for arch in ("x64", "arm64"):
+            setup = next(self.source.rglob(f"LearnOnTheRoad-Studio-Setup-0.1.1-windows-{arch}.exe"))
+            data = setup.read_bytes()
+            setup.unlink()
+            with self.assertRaisesRegex(SystemExit, f"missing release artifacts: LearnOnTheRoad-Studio-Setup-0.1.1-windows-{arch}"):
+                collect_artifacts.collect(self.source, self.dest, "0.1.1")
+            self.assertFalse(self.dest.exists())
+            setup.write_bytes(data)
+
+    def test_velopack_update_package_and_feed_are_required_per_architecture(self) -> None:
+        for name in ("LearnOnTheRoadStudio-0.1.1-win-arm64-full.nupkg", "releases.win-x64.json"):
+            item = next(self.source.rglob(name))
+            data = item.read_bytes()
+            item.unlink()
+            with self.assertRaisesRegex(SystemExit, f"missing release artifacts: {name}"):
+                collect_artifacts.collect(self.source, self.dest, "0.1.1")
+            item.write_bytes(data)
+        stale = next(self.source.rglob("LearnOnTheRoadStudio-0.1.1-win-x64-full.nupkg"))
+        stale.rename(stale.with_name("LearnOnTheRoadStudio-0.1.0-win-x64-full.nupkg"))
+        with self.assertRaisesRegex(SystemExit, "unexpected release artifact"):
             collect_artifacts.collect(self.source, self.dest, "0.1.1")
-        self.assertFalse(self.dest.exists())
 
     def test_missing_wheel_is_rejected(self) -> None:
         (self.source / "8" / self.names[8]).unlink()
