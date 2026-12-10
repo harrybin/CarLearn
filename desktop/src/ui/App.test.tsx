@@ -190,6 +190,19 @@ afterEach(() => {
 });
 
 describe("desktop actions", () => {
+    it("waits for pywebview to fill its initially empty bridge", async () => {
+        const api = installBridge();
+        window.pywebview = { api: {} as DesktopApi };
+        render(<App />);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(document.body.textContent).not.toContain("is not a function");
+        window.pywebview = { api };
+        window.dispatchEvent(new Event("pywebviewready"));
+        await screen.findByText("Studio verbunden");
+        expect(api.get_snapshot).toHaveBeenCalled();
+        expect(document.body.textContent).not.toContain("is not a function");
+    });
+
     it("shows the renamed app and phone-first learning message", async () => {
         installBridge();
         render(<App />);
