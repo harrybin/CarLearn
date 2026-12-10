@@ -491,8 +491,7 @@ def test_evergreen_probe_missing_and_proper(
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     monkeypatch.setattr(runtime, "validate_bundle", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(runtime, "bundled_interop", lambda root, name: root / name)
-    monkeypatch.setattr(webview.util, "interop_dll_path", webview.util.interop_dll_path)
+    monkeypatch.setattr(runtime, "_install_netfx_host", lambda _bridge: None)
 
     def probe(_folder: object, pointer: object) -> int:
         if available:

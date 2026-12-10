@@ -55,6 +55,8 @@ Add-Content -LiteralPath '$log' -Value (Split-Path -Leaf `$Path)
         Pop-Location
     }
     Write-Host 'Inno Setup signs the x64 and arm64 setups and uninstallers; each setup refuses the other Windows architecture.'
+    # The expected rejection of AppArch=x86 above leaves a nonzero native exit code.
+    $global:LASTEXITCODE = 0
 } finally {
     if ($certificate) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey -Force }
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
