@@ -152,7 +152,23 @@ plugin straight from a release ([Hermes](docs/hermes.md#install-from-a-github-re
 [Windows PC app: installation and usage](docs/desktop.md) ·
 [ADR 005: desktop architecture](docs/adr/005-windows-desktop.md)
 
+## Community and releases
+
+See [Contributing](CONTRIBUTING.md) for setup, tests and pull requests,
+[Support](SUPPORT.md) for questions and bug reports, and the
+[Code of Conduct](CODE_OF_CONDUCT.md) for community expectations. Please read
+the [Security Policy](SECURITY.md) before reporting a vulnerability.
+
+GitHub Actions runs [CI workflows](.github/workflows/) for the affected
+components; their path filters mean not every workflow runs on every pull
+request. CodeQL also runs on pull requests. Release history and release notes
+are maintained in [GitHub Releases](https://github.com/harrybin/LearnOnTheRoad/releases),
+with the publication process documented in [Release](docs/release.md).
+Citation metadata is available in [CITATION.cff](CITATION.cff).
+
 ## License notes
+
+The project is licensed under the [MIT License](LICENSE).
 
 The learning content from Microsoft Learn is licensed under CC BY 4.0. LearnOnTheRoad packages state source and license and are intended for private use only. The sample course is an original summary in our own words. The Piper voices *Thorsten* (`de_DE-thorsten-high`) and *Kerstin* (`de_DE-kerstin-low`) are licensed under CC0, *Norman* (`en_US-norman-medium`) is based on public-domain LibriVox recordings, and *Lessac* (`en_US-lessac-high`) is subject to the Blizzard 2013 Lessac license. The Atkinson Hyperlegible font is licensed under the SIL Open Font License.
 

@@ -2,7 +2,11 @@
 
 ## Reporting vulnerabilities
 
-Please **do not open public issues** for security vulnerabilities. Use [GitHub Private Vulnerability Reporting](https://github.com/harrybin/LearnOnTheRoad/security/advisories/new) instead. We respond within 7 days.
+Please **do not open public issues** or include vulnerability details in public
+discussions. GitHub Private Vulnerability Reporting is currently disabled for
+this repository, and no alternative private reporting channel has been
+confirmed. The repository owner needs to enable a private reporting channel;
+until then, please do not post sensitive details publicly.
 
 Only the latest released version (app and Studio) is supported.
 
@@ -18,7 +22,7 @@ Only the latest released version (app and Studio) is supported.
 | `MediaLibraryService` (exported) | Foreign controllers | Media3 default; custom commands only playback-related, no file or network operations |
 | Network | Cleartext | `network_security_config`: no cleartext, system CAs only |
 | Backups | Data exfiltration | `allowBackup=false`, data extraction rules exclude everything |
-| Supply chain | Compromised dependencies | Dependabot (Gradle, uv, Actions), CodeQL (Kotlin + Python, `security-extended`), secret scanning + push protection, uv lockfile, R8 |
+| Supply chain | Compromised dependencies | Dependabot (Gradle, uv, npm, Actions), CodeQL (Kotlin + Python, `security-extended`), uv lockfiles, R8 |
 | Signing key | Theft | Play App Signing; upload key only as a secret in the `play-internal` environment, deleted in the workflow after the build |
 
 Secrets never belong in the repository or in logs. `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore.properties`, `.env` and `play-service-account.json`.

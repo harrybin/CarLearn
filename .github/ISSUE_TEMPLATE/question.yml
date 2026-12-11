@@ -1,0 +1,15 @@
+name: Question
+description: Ask a question about using or developing the project.
+title: "[Question]: "
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Include the component and version, and omit secrets and personal information.

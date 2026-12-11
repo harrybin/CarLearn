@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Support guide
+    url: https://github.com/harrybin/LearnOnTheRoad/blob/main/SUPPORT.md
+    about: Documentation, ordinary questions and reporting guidance.
+  - name: Security policy
+    url: https://github.com/harrybin/LearnOnTheRoad/blob/main/SECURITY.md
+    about: Read before reporting a vulnerability; do not post details publicly.
