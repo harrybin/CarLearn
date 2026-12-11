@@ -58,10 +58,9 @@ representative at an online or offline event.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-.
-All complaints will be reviewed and investigated promptly and fairly.
+No private conduct-reporting channel has been confirmed for this repository.
+Please do not publish personal or sensitive details in a public issue. The
+repository owner needs to establish a private channel for conduct reports.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
